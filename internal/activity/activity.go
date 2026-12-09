@@ -415,3 +415,11 @@ func (m *Model) chips() []*lipgloss.Layer {
 	}
 	return out
 }
+
+// Link is the selected comment's, for y.
+func (m *Model) Link() (string, string) {
+	if !m.hasSelection() {
+		return "", ""
+	}
+	return m.cur().URL, "comment"
+}

@@ -455,3 +455,12 @@ func (m *Model) applyFocus() {
 	m.refilter(k)
 	m.open()
 }
+
+// Link is the selected item's, for y.
+func (m *Model) Link() (string, string) {
+	it := m.cur()
+	if it == nil {
+		return "", ""
+	}
+	return it.url, map[kind]string{kindDescription: "pull request", kindComment: "comment", kindReview: "review", kindThread: "thread"}[it.kind]
+}

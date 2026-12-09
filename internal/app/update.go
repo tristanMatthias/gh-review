@@ -1,6 +1,8 @@
 package app
 
 import (
+	"time"
+
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -22,13 +24,25 @@ type (
 )
 
 type updatePrompt struct {
+	shown      string // the release already offered this run: it isn't offered again
 	rel        update.Release
 	open, busy bool
 	scroll     int
 }
 
-// checkUpdate is the launch-time check. Failures are silent: being offline
-// shouldn't get in the way of reviewing.
+// updateEvery is how often a running gh-review looks for a new release.
+const updateEvery = 5 * time.Minute
+
+type updateTickMsg struct{}
+
+// pollUpdates checks again after updateEvery, and so on while it runs.
+func pollUpdates() tea.Cmd {
+	return tea.Tick(updateEvery, func(time.Time) tea.Msg { return updateTickMsg{} })
+}
+
+// checkUpdate looks for a newer release, at launch and then every few
+// minutes. Failures are silent: being offline shouldn't get in the way of
+// reviewing.
 func checkUpdate() tea.Msg {
 	r, ok, err := update.Check()
 	if err != nil || !ok {

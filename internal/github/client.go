@@ -162,6 +162,20 @@ func (c *Client) SubmitReview(prID string, event ReviewEvent, body string, draft
 	return c.mutate(in)
 }
 
+// Merge merges the pull request. headline and body are the commit's
+// message (for squash and merge commits); empty means GitHub's default.
+func (c *Client) Merge(prID string, method MergeMethod, headline, body string) error {
+	return c.mutate(MergePullRequestInput{PullRequestID: prID, MergeMethod: method, CommitHeadline: headline, CommitBody: body})
+}
+
+// SetDraft converts the pull request to a draft, or marks it ready for review.
+func (c *Client) SetDraft(prID string, draft bool) error {
+	if draft {
+		return c.mutate(ConvertPullRequestToDraftInput{PullRequestID: prID})
+	}
+	return c.mutate(MarkPullRequestReadyForReviewInput{PullRequestID: prID})
+}
+
 // mutate derives an entire GraphQL mutation from its input value:
 //
 //	AddCommentInput{…}  →  mutation AddComment($input: AddCommentInput!) {
@@ -233,7 +247,15 @@ func threadOf(id, path, side string, line, start *int, resolved, outdated bool, 
 }
 
 func (p prDetail) toDomain() *Detail {
-	d := &Detail{PullRequest: p.prCore.toDomain(), Body: p.Body}
+	d := &Detail{PullRequest: p.prCore.toDomain(), Body: p.Body, MergeState: p.MergeStateStatus, CanUpdate: p.ViewerCanUpdate}
+	for _, m := range []struct {
+		ok bool
+		m  MergeMethod
+	}{{p.MergeSettings.SquashMergeAllowed, MergeSquash}, {p.MergeSettings.MergeCommitAllowed, MergeCommit}, {p.MergeSettings.RebaseMergeAllowed, MergeRebase}} {
+		if m.ok {
+			d.MergeMethods = append(d.MergeMethods, m.m)
+		}
+	}
 	d.IssueComments = mapSlice(p.Comments.Nodes, commentNode.toDomain)
 	for _, r := range p.Reviews.Nodes {
 		if r.State == string(ReviewPending) {
@@ -243,7 +265,7 @@ func (p prDetail) toDomain() *Detail {
 		if r.SubmittedAt != nil {
 			at = *r.SubmittedAt
 		}
-		d.Reviews = append(d.Reviews, Review{ID: r.ID, Author: r.Author.login(), Body: r.Body, State: ReviewState(r.State), CreatedAt: at})
+		d.Reviews = append(d.Reviews, Review{ID: r.ID, URL: r.URL, Author: r.Author.login(), Body: r.Body, State: ReviewState(r.State), CreatedAt: at})
 	}
 	for _, t := range p.ReviewThreads.Nodes {
 		d.Threads = append(d.Threads, threadOf(t.ID, t.Path, t.DiffSide, t.Line, t.StartLine, t.IsResolved, t.IsOutdated, t.Comments.Nodes))

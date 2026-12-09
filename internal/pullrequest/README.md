@@ -23,6 +23,8 @@ then submit them together as one review with your verdict.
 | 🔀 | [Switch tab](#pullrequest-switch-tab) | <kbd>⇥/⇤</kbd> |
 | 🔢 | [Jump to tab](#pullrequest-jump-to-tab) | <kbd>1/2</kbd> |
 | 🚀 | [Submit review](#pr-submit-review) | <kbd>S</kbd> |
+| 🔀 | [Merge](#pr-merge) | <kbd>M</kbd> |
+| 📝 | [Draft / ready](#pullrequest-draft-ready) | <kbd>D</kbd> |
 | 🌐 | [Browser](#pullrequest-browser) | <kbd>o</kbd> |
 | 🔄 | [Refresh](#pullrequest-refresh) | <kbd>R</kbd> |
 | 🔙 | [Back](#pullrequest-back) | <kbd>esc</kbd> |
@@ -59,6 +61,28 @@ Submits your review with any pending line comments. Choose the verdict when you 
 ![Submit review](screenshots/pr-submit-review.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>S</kbd></sub>
+
+<a id="pr-merge"></a>
+
+### 🔀 Merge <kbd>M</kbd>
+
+<!-- featured: Merge when it's ready: squash, merge commit or rebase, with your own commit message. -->
+
+Merges the pull request. Choose how as you confirm: `ctrl+s` squash and merge, `ctrl+g` a merge commit, `ctrl+r` rebase (only the ones the repository allows are offered). Type a commit message, first line the title, or leave it empty for GitHub's. Anything in the way, like failing checks, conflicts or missing approvals, is shown first.
+
+![Merge](screenshots/pr-merge.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>M</kbd></sub>
+
+<a id="pullrequest-draft-ready"></a>
+
+### 📝 Draft / ready <kbd>D</kbd>
+
+Marks a draft pull request ready for review, or turns an open one back into a draft.
+
+![Draft / ready](screenshots/pullrequest-draft-ready.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>D</kbd></sub>
 
 <a id="pullrequest-browser"></a>
 

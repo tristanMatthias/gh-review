@@ -4,6 +4,7 @@
 package diff
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"slices"
 	"strings"
@@ -621,4 +622,21 @@ func (m *Model) longest() int {
 		}
 	}
 	return n
+}
+
+// Link is the selected thread's, or the selected line's on github.com's
+// Files changed page, for y.
+func (m *Model) Link() (string, string) {
+	r := m.cur()
+	switch {
+	case r == nil || len(m.s.Files) == 0:
+		return "", ""
+	case r.thread != nil && len(r.thread.Comments) > 0:
+		return r.thread.Comments[0].URL, "thread"
+	case r.kind == rowCode:
+		side, line := r.anchor()
+		sum := sha256.Sum256([]byte(pathOf(m.s.Files[m.file])))
+		return fmt.Sprintf("%s/files#diff-%x%s%d", m.s.PR.URL, sum, map[gh.Side]string{gh.SideLeft: "L", gh.SideRight: "R"}[side], line), "line"
+	}
+	return "", ""
 }

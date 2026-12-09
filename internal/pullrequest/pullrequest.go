@@ -74,6 +74,11 @@ var keys = ui.Keymap[*Model]{
 	{Keys: []string{"2"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = 1; return nil }},
 	{Keys: []string{"S"}, Help: "submit review", Icon: "🚀", Do: (*Model).submit, Shot: "pr-submit-review", Featured: "Send your line comments as one review: approve, comment or request changes.", ShotType: "Looks good, just the two notes above.",
 		Doc: "Submits your review with any pending line comments. Choose the verdict when you send it: `ctrl+s` comment, `ctrl+y` approve, `ctrl+x` request changes. The summary is optional when approving or when there are pending comments."},
+	{Keys: []string{"M"}, Help: "merge", Icon: "🔀", When: (*Model).canMerge, Do: (*Model).merge, Shot: "pr-merge",
+		Featured: "Merge when it's ready: squash, merge commit or rebase, with your own commit message.",
+		Doc:      "Merges the pull request. Choose how as you confirm: `ctrl+s` squash and merge, `ctrl+g` a merge commit, `ctrl+r` rebase (only the ones the repository allows are offered). Type a commit message, first line the title, or leave it empty for GitHub's. Anything in the way, like failing checks, conflicts or missing approvals, is shown first."},
+	{Keys: []string{"D"}, Help: "draft / ready", Icon: "📝", When: (*Model).canEdit, Do: func(m *Model) tea.Cmd { return m.s.SetDraft(!m.s.PR.IsDraft) },
+		Doc: "Marks a draft pull request ready for review, or turns an open one back into a draft."},
 	{Keys: []string{"o"}, Help: "browser", Icon: "🌐", Doc: "Opens the pull request on github.com.", Do: func(m *Model) tea.Cmd {
 		return func() tea.Msg {
 			if err := gh.OpenInBrowser(m.s.PR.URL); err != nil {
@@ -271,4 +276,62 @@ func (m *Model) FocusComment(key, comment string) *Model {
 	m.tab = 0
 	m.conv.Focus(key, comment)
 	return m
+}
+
+// Link is what's selected in the open tab, else the pull request, for y.
+func (m *Model) Link() (string, string) {
+	if l, ok := m.pane().(ui.Linker); ok {
+		if u, what := l.Link(); u != "" {
+			return u, what
+		}
+	}
+	return m.s.PR.URL, "pull request"
+}
+
+// canEdit is whether you may change the pull request: it's open and you
+// have write access.
+func (m *Model) canEdit() bool {
+	return m.s.Detail != nil && m.s.Detail.CanUpdate && m.s.PR.State == gh.StateOpen
+}
+
+func (m *Model) canMerge() bool {
+	return m.canEdit() && !m.s.PR.IsDraft && len(m.s.Detail.MergeMethods) > 0
+}
+
+// mergeBlockers explains GitHub's merge state, when it's anything but clean.
+var mergeBlockers = map[string]string{
+	"BLOCKED":  "blocked: required reviews or checks aren't satisfied yet",
+	"BEHIND":   "the branch is behind its base and may need updating first",
+	"DIRTY":    "there are merge conflicts to resolve first",
+	"UNSTABLE": "some checks are failing",
+	"DRAFT":    "it's a draft",
+	"UNKNOWN":  "GitHub is still working out whether it can merge",
+}
+
+func (m *Model) merge() tea.Cmd {
+	d := m.s.Detail
+	cw := ui.ComposerInner(m.w)
+	ctx := []string{ui.L(ui.S(fmt.Sprintf("%s → %s", m.s.PR.HeadRef, m.s.PR.BaseRef), ui.FgS(ui.Cyan)), ui.S("  "+m.s.PR.Title, ui.Soft)).Render(cw, nil)}
+	if why, ok := mergeBlockers[d.MergeState]; ok {
+		ctx = append(ctx, ui.L(ui.S("⚠ "+why, ui.FgS(ui.Yellow))).Render(cw, nil))
+	}
+	how := map[gh.MergeMethod]ui.ComposeAction{
+		gh.MergeSquash: {Key: "ctrl+s", Label: "squash and merge"},
+		gh.MergeCommit: {Key: "ctrl+g", Label: "merge commit"},
+		gh.MergeRebase: {Key: "ctrl+r", Label: "rebase"},
+	}
+	var acts []ui.ComposeAction
+	for _, mm := range d.MergeMethods {
+		a := how[mm]
+		a.AllowEmpty = true
+		a.Do = func(msg string) tea.Cmd { return m.s.Merge(mm, msg) }
+		acts = append(acts, a)
+	}
+	return ui.Compose(ui.ComposeRequest{
+		Title:       fmt.Sprintf("Merge #%d into %s", m.s.PR.Number, m.s.PR.BaseRef),
+		Context:     ctx,
+		Label:       "commit message",
+		Placeholder: "Optional: first line is the title. Empty uses GitHub's default.",
+		Actions:     acts,
+	})
 }

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"strings"
 
 	"charm.land/bubbles/v2/textarea"
@@ -18,10 +19,12 @@ type ComposeAction struct {
 }
 
 type ComposeRequest struct {
-	Title   string
-	Context []string // pre-rendered lines shown above the editor (quoted code, parent comment…)
-	Initial string
-	Actions []ComposeAction
+	Title       string
+	Context     []string // pre-rendered lines shown above the editor (quoted code, parent comment…)
+	Initial     string
+	Label       string // the text box's label; "comment" if empty
+	Placeholder string // shown while it's empty; a markdown hint if empty
+	Actions     []ComposeAction
 }
 
 type ComposeMsg ComposeRequest
@@ -37,7 +40,7 @@ type Composer struct {
 func (c *Composer) Start(r ComposeRequest, w, h int) tea.Cmd {
 	ta := textarea.New()
 	ta.ShowLineNumbers = false
-	ta.Placeholder = "Leave a comment — markdown supported"
+	ta.Placeholder = cmp.Or(r.Placeholder, "Leave a comment — markdown supported")
 	ta.Prompt = ""
 	st := textarea.DefaultDarkStyles()
 	st.Focused.CursorLine = lipgloss.NewStyle()
@@ -97,7 +100,7 @@ func (c *Composer) View(w int) string {
 	if len(c.req.Context) > 0 {
 		parts = append(parts, "")
 	}
-	parts = append(parts, TextBox(c.ta.View(), inner, c.ta.Focused(), "comment"), "")
+	parts = append(parts, TextBox(c.ta.View(), inner, c.ta.Focused(), cmp.Or(c.req.Label, "comment")), "")
 	var help []HelpItem
 	for _, a := range c.req.Actions {
 		help = append(help, HelpItem{Key: PrettyKey(a.Key), Desc: a.Label})

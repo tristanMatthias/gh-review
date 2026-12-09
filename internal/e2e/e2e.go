@@ -40,6 +40,7 @@ func Start(t uitest.TB, stateDir string) *Session {
 	w := sim.New()
 	ui.Now = func() time.Time { return w.Now } // ages stay put across runs
 	gh.OpenInBrowser = func(string) error { return nil }
+	ui.Clipboard = func(string) error { return nil }
 	c := w.Client()
 	root := app.Root{Model: app.New(c,
 		app.Page{Title: "Inbox", Emoji: "📥", Key: "I", Screen: inbox.New(c)},

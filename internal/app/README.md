@@ -20,6 +20,7 @@ comment or fold; scroll the pane under the pointer.
 | | Feature | Key |
 |---|---|---|
 | ⌨️ | [Keyboard shortcuts](#help) | <kbd>?</kbd> |
+| 🔗 | [Copy link](#copy-link) | <kbd>y</kbd> |
 | ⬆️ | [Updates](#update-available) |  |
 
 <a id="help"></a>
@@ -31,6 +32,16 @@ Every key the current screen understands, plus the ones that work everywhere. Ke
 ![Keyboard shortcuts](screenshots/help.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>?</kbd></sub>
+
+<a id="copy-link"></a>
+
+### 🔗 Copy link <kbd>y</kbd>
+
+Copies the link to whatever is selected, on any screen: the pull request in the inbox, the comment in the activity feed, the comment or thread in a conversation, the thread or line in a diff. Paste it into chat or an issue. It works over ssh too, through the terminal.
+
+![Copy link](screenshots/copy-link.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>y</kbd></sub>
 
 <a id="update-available"></a>
 
