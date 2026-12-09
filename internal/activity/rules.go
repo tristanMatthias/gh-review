@@ -109,13 +109,14 @@ func newContext(me string, acts []gh.Activity) context {
 var filters = []struct {
 	Title string
 	Match func(entry) bool
+	Shot  string // screenshot of the filter (see ui.Shot)
 }{
-	{"Needs you", func(e entry) bool { return e.needs }},
-	{"Mentions", func(e entry) bool { return e.why.Key == "mention" }},
-	{"Your PRs", func(e entry) bool { return e.yours }},
-	{"Your threads", func(e entry) bool { return e.why.Key == "reply" }},
-	{"By you", func(e entry) bool { return e.why.Key == "mine" }},
-	{"All", func(entry) bool { return true }},
+	{"Needs you", func(e entry) bool { return e.needs }, "activity"},
+	{"Mentions", func(e entry) bool { return e.why.Key == "mention" }, "activity-mentions"},
+	{"Your PRs", func(e entry) bool { return e.yours }, "activity-your-prs"},
+	{"Your threads", func(e entry) bool { return e.why.Key == "reply" }, "activity-your-threads"},
+	{"By you", func(e entry) bool { return e.why.Key == "mine" }, "activity-by-you"},
+	{"All", func(entry) bool { return true }, "activity-all"},
 }
 
 // kindEmoji is what the activity is.

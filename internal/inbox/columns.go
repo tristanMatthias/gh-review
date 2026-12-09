@@ -145,14 +145,15 @@ func widths(total int) []int {
 type Tab struct {
 	Title string
 	Match func(gh.PullRequest) bool
+	Shot  string // screenshot of the tab (see ui.Shot)
 }
 
 var tabs = []Tab{
-	{"Mine", func(p gh.PullRequest) bool { return p.Roles.Has(gh.RoleAuthor) }},
-	{"Review requested", func(p gh.PullRequest) bool { return p.Roles.Has(gh.RoleReviewer) }},
-	{"Involved", func(p gh.PullRequest) bool { return p.Roles.Has(gh.RoleInvolved) }},
+	{"Mine", func(p gh.PullRequest) bool { return p.Roles.Has(gh.RoleAuthor) }, "inbox"},
+	{"Review requested", func(p gh.PullRequest) bool { return p.Roles.Has(gh.RoleReviewer) }, "inbox-review-requested"},
+	{"Involved", func(p gh.PullRequest) bool { return p.Roles.Has(gh.RoleInvolved) }, "inbox-involved"},
 	{"Needs attention", func(p gh.PullRequest) bool {
 		return p.Roles.Has(gh.RoleAuthor) && (p.Unresolved > 0 || p.Checks == gh.ChecksFailure || p.Decision == gh.DecisionChangesRequested)
-	}},
-	{"All", func(gh.PullRequest) bool { return true }},
+	}, "inbox-needs-attention"},
+	{"All", func(gh.PullRequest) bool { return true }, "inbox-all"},
 }

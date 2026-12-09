@@ -18,6 +18,10 @@ type Seg struct {
 	Style lipgloss.Style
 }
 
+// Now is the clock relative times are measured against. Demos and
+// screenshots pin it to the simulated world's time.
+var Now = time.Now
+
 func S(text string, st lipgloss.Style) Seg { return Seg{text, st} }
 
 type Line []Seg
@@ -79,7 +83,7 @@ func Ago(t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
-	d := time.Since(t)
+	d := Now().Sub(t)
 	for _, u := range []struct {
 		d time.Duration
 		s string

@@ -6,6 +6,7 @@ package pullrequest
 import (
 	"fmt"
 	"image/color"
+	"strconv"
 	"strings"
 
 	"charm.land/bubbles/v2/spinner"
@@ -33,14 +34,15 @@ var tabs = []struct {
 	Title string
 	Count func(*session.Session) int
 	Pane  func(*Model) pane
+	Shot  string // screenshot of the tab (see ui.Shot); the first is the screen's own
 }{
 	{"Conversation", func(s *session.Session) int {
 		if s.Detail == nil {
 			return 0
 		}
 		return len(s.Detail.IssueComments) + len(s.Detail.Threads)
-	}, func(m *Model) pane { return m.conv }},
-	{"Files changed", func(s *session.Session) int { return len(s.Files) }, func(m *Model) pane { return m.diff }},
+	}, func(m *Model) pane { return m.conv }, ""},
+	{"Files changed", func(s *session.Session) int { return len(s.Files) }, func(m *Model) pane { return m.diff }, "pr-files"},
 }
 
 // headerH is the boxed title card (border + title + meta + border), the tab
@@ -67,7 +69,7 @@ var keys = ui.Keymap[*Model]{
 	{Keys: []string{"shift+tab"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = (m.tab + len(tabs) - 1) % len(tabs); return nil }},
 	{Keys: []string{"1"}, Label: "1/2", Help: "jump to tab", Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = 0; return nil }},
 	{Keys: []string{"2"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = 1; return nil }},
-	{Keys: []string{"S"}, Help: "submit review", Do: (*Model).submit},
+	{Keys: []string{"S"}, Help: "submit review", Do: (*Model).submit, Shot: "pr-submit-review", ShotType: "Looks good, just the two notes above."},
 	{Keys: []string{"o"}, Help: "browser", Do: func(m *Model) tea.Cmd {
 		return func() tea.Msg {
 			if err := gh.OpenInBrowser(m.s.PR.URL); err != nil {
@@ -78,6 +80,22 @@ var keys = ui.Keymap[*Model]{
 	}},
 	{Keys: []string{"R"}, Help: "refresh", Do: func(m *Model) tea.Cmd { return tea.Batch(m.s.Load(), m.spin.Tick) }},
 	{Keys: []string{"esc", "q"}, Help: "back", Do: func(*Model) tea.Cmd { return ui.Pop() }},
+}
+
+// Shots: each tab and what it declares, reached by its number key, plus the
+// screen's own tagged keys.
+func (m *Model) Shots() []ui.Shot {
+	out := keys.Shots(m)
+	for i, t := range tabs {
+		key := strconv.Itoa(i + 1)
+		if t.Shot != "" {
+			out = append(out, ui.Shot{Name: t.Shot, Doc: t.Title + " tab", Keys: []string{key}})
+		}
+		if s, ok := t.Pane(m).(ui.Shooter); ok {
+			out = append(out, ui.Prefixed(s.Shots(), key)...)
+		}
+	}
+	return out
 }
 
 func (m *Model) Init() tea.Cmd { return tea.Batch(m.s.Load(), m.spin.Tick) }

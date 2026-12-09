@@ -1,4 +1,4 @@
-.PHONY: build test fuzz cover lint vuln fmt tidy check
+.PHONY: build test fuzz cover lint vuln fmt tidy check screenshots demo
 
 build:
 	go build -trimpath -o gh-review .
@@ -28,3 +28,14 @@ tidy:
 
 # Everything CI runs.
 check: tidy lint test vuln
+
+# Screenshots of every state tagged with a Shot in the code, taken against
+# the simulated GitHub. CI fails if these are stale.
+FREEZE_VERSION := v0.2.2
+screenshots:
+	GOBIN=$(CURDIR)/bin go install github.com/charmbracelet/freeze@$(FREEZE_VERSION)
+	PATH="$(CURDIR)/bin:$$PATH" go run ./internal/tools/shots -out docs/screenshots
+
+# The demo video (docs/demo.gif), recorded with https://github.com/charmbracelet/vhs.
+demo:
+	vhs docs/demo.tape

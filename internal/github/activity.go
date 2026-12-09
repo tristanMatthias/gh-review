@@ -1,6 +1,7 @@
 package github
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"sync"
@@ -41,7 +42,7 @@ func (c *Client) Activity() ([]Activity, error) {
 	if len(out) == 0 && len(errs) > 0 {
 		return nil, errs[0]
 	}
-	slices.SortFunc(out, func(a, b Activity) int { return b.At.Compare(a.At) })
+	slices.SortFunc(out, func(a, b Activity) int { return cmp.Or(b.At.Compare(a.At), cmp.Compare(a.ID, b.ID)) }) // ID: stable on ties
 	return out, nil
 }
 

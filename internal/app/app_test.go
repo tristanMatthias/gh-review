@@ -4,25 +4,12 @@ import (
 	"strings"
 	"testing"
 
-	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
-
 	"github.com/tristanmatthias/gh-review/internal/activity"
 	"github.com/tristanmatthias/gh-review/internal/github/githubtest"
 	"github.com/tristanmatthias/gh-review/internal/inbox"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/ui/uitest"
 )
-
-// program adapts the root model to ui.Screen so uitest can drive it.
-type program struct{ *Model }
-
-func (p program) Update(msg tea.Msg) tea.Cmd { _, c := p.Model.Update(msg); return c }
-func (p program) SetSize(w, h int)           { p.Model.Update(tea.WindowSizeMsg{Width: w, Height: h}) }
-func (p program) View() *lipgloss.Layer      { return lipgloss.NewLayer(p.Model.View().Content) }
-func (p program) Help() []ui.HelpSection     { return p.helpSections() }
-func (p program) Crumb() string              { return p.top().Crumb() }
-func (p program) Typing() bool               { return p.top().Typing() }
 
 func start(t *testing.T) (*uitest.Driver, *Model) {
 	t.Helper()
@@ -36,7 +23,7 @@ func start(t *testing.T) (*uitest.Driver, *Model) {
 		Page{Title: "Inbox", Emoji: "📥", Key: "I", Screen: inbox.New(c)},
 		Page{Title: "Activity", Emoji: "💬", Key: "A", Screen: activity.New(c)},
 	)
-	return uitest.NewRoot(t, program{m}, 160, 40), m
+	return uitest.NewRoot(t, Root{m}, 160, 40), m
 }
 
 func TestAppStartsOnInbox(t *testing.T) {

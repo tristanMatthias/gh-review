@@ -1,0 +1,345 @@
+package sim
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/cli/go-gh/v2/pkg/api"
+
+	gh "github.com/tristanmatthias/gh-review/internal/github"
+)
+
+// Client returns a gh-review client talking to w.
+func (w *World) Client() *gh.Client {
+	c, err := gh.NewWithOptions(api.ClientOptions{Host: "github.com", AuthToken: "sim", Transport: w})
+	if err != nil {
+		panic(err) // only fails on bad options, which are fixed here
+	}
+	return c
+}
+
+type request struct {
+	Query     string         `json:"query"`
+	Variables map[string]any `json:"variables"`
+}
+
+var (
+	opName   = regexp.MustCompile(`^(query|mutation)\s+(\w+)`)
+	pullPath = regexp.MustCompile(`/repos/([^/]+/[^/]+)/pulls/(\d+)$`)
+)
+
+// RoundTrip makes World an http.RoundTripper standing in for api.github.com.
+func (w *World) RoundTrip(r *http.Request) (*http.Response, error) {
+	if w.Latency > 0 {
+		time.Sleep(w.Latency)
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	if m := pullPath.FindStringSubmatch(r.URL.Path); m != nil {
+		n, _ := strconv.Atoi(m[2])
+		if p := w.prByNumber(m[1], n); p != nil {
+			return reply(r, 200, p.Diff()), nil
+		}
+		return reply(r, 404, `{"message":"Not Found"}`), nil
+	}
+	if !strings.HasSuffix(r.URL.Path, "/graphql") {
+		return reply(r, 404, `{"message":"Not Found"}`), nil
+	}
+
+	var req request
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		return reply(r, 400, `{"message":"bad request"}`), nil
+	}
+	m := opName.FindStringSubmatch(req.Query)
+	if m == nil {
+		return reply(r, 400, `{"message":"no operation name"}`), nil
+	}
+	var (
+		data any
+		err  error
+	)
+	if m[1] == "mutation" {
+		err = w.mutate(m[2], req.Variables["input"])
+		data = map[string]any{}
+	} else {
+		data, err = w.query(m[2], req.Variables)
+	}
+	if err != nil {
+		b, _ := json.Marshal(map[string]any{"errors": []map[string]string{{"message": err.Error()}}})
+		return reply(r, 200, string(b)), nil
+	}
+	b, _ := json.Marshal(map[string]any{"data": data})
+	return reply(r, 200, string(b)), nil
+}
+
+func reply(r *http.Request, code int, body string) *http.Response {
+	return &http.Response{
+		StatusCode: code,
+		Status:     fmt.Sprintf("%d %s", code, http.StatusText(code)),
+		Header:     http.Header{"Content-Type": {"application/json"}},
+		Body:       io.NopCloser(bytes.NewBufferString(body)),
+		Request:    r,
+	}
+}
+
+// ---- queries ----
+
+func (w *World) query(op string, vars map[string]any) (any, error) {
+	switch op {
+	case "Viewer":
+		return obj{"viewer": obj{"login": w.Viewer.Login}}, nil
+	case "Inbox":
+		return w.search(vars, func(p *PR) obj { return w.summary(p) }), nil
+	case "Activity":
+		return w.search(vars, func(p *PR) obj { return w.feed(p) }), nil
+	case "Detail":
+		id, _ := vars["id"].(string)
+		p := w.pr(id)
+		if p == nil {
+			return nil, fmt.Errorf("could not resolve to a node with the global id of '%s'", id)
+		}
+		return obj{"node": w.detail(p)}, nil
+	}
+	return nil, fmt.Errorf("sim: unsupported query %s", op)
+}
+
+type obj = map[string]any
+
+// search answers the inbox searches by the role they ask about, newest first.
+func (w *World) search(vars map[string]any, shape func(*PR) obj) obj {
+	q, _ := vars["query"].(string)
+	me := w.Viewer.Login
+	var nodes []obj
+	prs := slices.Clone(w.PRs)
+	slices.SortFunc(prs, func(a, b *PR) int { return b.Updated.Compare(a.Updated) })
+	for _, p := range prs {
+		if p.State != "OPEN" && strings.Contains(q, "is:open") {
+			continue
+		}
+		mine := p.Author.Login == me
+		var match bool
+		switch {
+		case strings.Contains(q, "review-requested:@me"):
+			match = p.ReviewRequested
+		case strings.Contains(q, "involves:@me"):
+			match = (p.Involved || mine) && !(mine && strings.Contains(q, "-author:@me"))
+		case strings.Contains(q, "author:@me"):
+			match = mine
+		}
+		if match {
+			nodes = append(nodes, shape(p))
+		}
+	}
+	if nodes == nil {
+		nodes = []obj{}
+	}
+	return obj{"search": obj{"nodes": nodes}}
+}
+
+func actor(u User) obj {
+	t := "User"
+	if u.Bot {
+		t = "Bot"
+	}
+	return obj{"login": u.Login, "__typename": t}
+}
+
+func (w *World) core(p *PR) obj {
+	var rollup any
+	if p.Checks != "" {
+		rollup = obj{"state": p.Checks}
+	}
+	return obj{
+		"id": p.ID, "number": p.Number, "title": p.Title, "url": p.url(),
+		"state": p.State, "isDraft": p.Draft, "reviewDecision": p.Decision, "mergeable": p.Mergeable,
+		"additions": p.additions(), "deletions": p.deletions(), "changedFiles": len(p.Files),
+		"createdAt": p.Created, "updatedAt": p.Updated,
+		"headRefName": p.Head, "baseRefName": p.Base, "headRefOid": fmt.Sprintf("%040x", p.Number),
+		"author": actor(p.Author), "repository": obj{"nameWithOwner": p.Repo},
+		"commits": obj{"nodes": []obj{{"commit": obj{"statusCheckRollup": rollup}}}},
+	}
+}
+
+func (w *World) summary(p *PR) obj {
+	o := w.core(p)
+	threads := make([]obj, len(p.Threads))
+	for i, t := range p.Threads {
+		threads[i] = obj{"isResolved": t.Resolved}
+	}
+	o["comments"] = obj{"totalCount": len(p.Comments)}
+	o["reviewThreads"] = obj{"nodes": threads}
+	return o
+}
+
+func (w *World) commentNode(p *PR, c Comment) obj {
+	return obj{"id": c.ID, "body": c.Body, "url": p.url() + "#" + c.ID, "createdAt": c.At, "author": actor(c.Author)}
+}
+
+func (w *World) reviewNode(r Review) obj {
+	var submitted any
+	if r.State != "PENDING" {
+		submitted = r.At
+	}
+	return obj{"id": r.ID, "state": r.State, "body": r.Body, "submittedAt": submitted, "createdAt": r.At, "author": actor(r.Author)}
+}
+
+func (w *World) threadNode(p *PR, t Thread, last int) obj {
+	cs := t.Comments
+	if last > 0 && len(cs) > last {
+		cs = cs[len(cs)-last:]
+	}
+	nodes := make([]obj, len(cs))
+	for i, c := range cs {
+		n := w.commentNode(p, c)
+		n["diffHunk"] = t.Hunk
+		if t.ReviewID != "" {
+			n["pullRequestReview"] = obj{"id": t.ReviewID}
+		} else {
+			n["pullRequestReview"] = nil
+		}
+		nodes[i] = n
+	}
+	var line, start any
+	if t.Line > 0 {
+		line = t.Line
+	}
+	if t.StartLine > 0 {
+		start = t.StartLine
+	}
+	return obj{"id": t.ID, "path": t.Path, "line": line, "startLine": start, "diffSide": t.Side,
+		"isResolved": t.Resolved, "isOutdated": t.Outdated, "comments": obj{"nodes": nodes}}
+}
+
+func lastN[T any](s []T, n int) []T { return s[max(0, len(s)-n):] }
+
+func (w *World) feed(p *PR) obj {
+	o := w.core(p)
+	var cs, rs, ts []obj
+	for _, c := range lastN(p.Comments, 20) {
+		cs = append(cs, w.commentNode(p, c))
+	}
+	for _, r := range lastN(p.Reviews, 20) {
+		rs = append(rs, w.reviewNode(r))
+	}
+	for _, t := range lastN(p.Threads, 40) {
+		ts = append(ts, w.threadNode(p, t, 15))
+	}
+	o["comments"] = obj{"nodes": orEmpty(cs)}
+	o["reviews"] = obj{"nodes": orEmpty(rs)}
+	o["reviewThreads"] = obj{"nodes": orEmpty(ts)}
+	return o
+}
+
+func (w *World) detail(p *PR) obj {
+	o := w.feed(p)
+	var ts, fs []obj
+	for _, t := range p.Threads {
+		ts = append(ts, w.threadNode(p, t, 0))
+	}
+	for _, f := range p.Files {
+		state := "UNVIEWED"
+		if f.Viewed {
+			state = "VIEWED"
+		}
+		fs = append(fs, obj{"path": f.Path, "viewerViewedState": state})
+	}
+	o["body"] = p.Body
+	o["reviewThreads"] = obj{"nodes": orEmpty(ts)}
+	o["files"] = obj{"nodes": orEmpty(fs)}
+	return o
+}
+
+func orEmpty(s []obj) []obj {
+	if s == nil {
+		return []obj{}
+	}
+	return s
+}
+
+// ---- mutations ----
+
+func (w *World) mutate(op string, input any) error {
+	in, _ := input.(map[string]any)
+	str := func(k string) string { s, _ := in[k].(string); return s }
+	me := w.Viewer
+	now := w.Now // the clock stands still: screenshots stay stable
+
+	switch op {
+	case "AddComment":
+		p := w.pr(str("subjectId"))
+		if p == nil {
+			return fmt.Errorf("no pull request %s", str("subjectId"))
+		}
+		p.Comments = append(p.Comments, Comment{ID: w.id("IC"), Author: me, Body: str("body"), At: now})
+		p.Updated, p.Involved = now, true
+	case "AddPullRequestReviewThreadReply":
+		p, t := w.thread(str("pullRequestReviewThreadId"))
+		if t == nil {
+			return fmt.Errorf("no thread %s", str("pullRequestReviewThreadId"))
+		}
+		t.Comments = append(t.Comments, Comment{ID: w.id("RC"), Author: me, Body: str("body"), At: now})
+		p.Updated, p.Involved = now, true
+	case "ResolveReviewThread", "UnresolveReviewThread":
+		_, t := w.thread(str("threadId"))
+		if t == nil {
+			return fmt.Errorf("no thread %s", str("threadId"))
+		}
+		t.Resolved = op == "ResolveReviewThread"
+	case "MarkFileAsViewed", "UnmarkFileAsViewed":
+		p := w.pr(str("pullRequestId"))
+		if p == nil {
+			return fmt.Errorf("no pull request %s", str("pullRequestId"))
+		}
+		for i := range p.Files {
+			if p.Files[i].Path == str("path") {
+				p.Files[i].Viewed = op == "MarkFileAsViewed"
+			}
+		}
+	case "AddPullRequestReview":
+		p := w.pr(str("pullRequestId"))
+		if p == nil {
+			return fmt.Errorf("no pull request %s", str("pullRequestId"))
+		}
+		state := map[string]string{"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED", "COMMENT": "COMMENTED"}[str("event")]
+		r := Review{ID: w.id("PRR"), Author: me, State: state, Body: str("body"), At: now}
+		p.Reviews = append(p.Reviews, r)
+		threads, _ := in["threads"].([]any)
+		for _, x := range threads {
+			t, _ := x.(map[string]any)
+			line, _ := t["line"].(float64)
+			start, _ := t["startLine"].(float64)
+			side, _ := t["side"].(string)
+			path, _ := t["path"].(string)
+			body, _ := t["body"].(string)
+			p.Threads = append(p.Threads, Thread{ID: w.id("PRRT"), ReviewID: r.ID, Path: path, Line: int(line), StartLine: int(start),
+				Side: side, Hunk: hunkAt(p, path), Comments: []Comment{{ID: w.id("RC"), Author: me, Body: body, At: now}}})
+		}
+		switch state {
+		case "APPROVED", "CHANGES_REQUESTED":
+			p.Decision = state
+		}
+		p.Updated, p.ReviewRequested, p.Involved = now, false, true
+	default:
+		return fmt.Errorf("sim: unsupported mutation %s", op)
+	}
+	return nil
+}
+
+// hunkAt is the first hunk of path, as GitHub would attach to a new thread.
+func hunkAt(p *PR, path string) string {
+	for _, f := range p.Files {
+		if f.Path == path {
+			return f.Patch
+		}
+	}
+	return ""
+}

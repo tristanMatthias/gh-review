@@ -55,27 +55,30 @@ var keys = ui.Keymap[*Model]{
 	{Keys: []string{"p"}, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, true) }},
 	{Keys: []string{"J"}, Help: "any file", Label: "J/K", Do: func(m *Model) tea.Cmd { return m.stepFile(1, false) }},
 	{Keys: []string{"K"}, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, false) }},
-	{Keys: []string{"`"}, Help: "tree view", Do: (*Model).cycleLayout},
-	{Keys: []string{"m"}, Help: "viewed", When: func(m *Model) bool { return len(m.s.Files) > 0 && m.s.Detail != nil }, Do: (*Model).toggleViewed},
+	{Keys: []string{"`"}, Help: "tree view", Do: (*Model).cycleLayout, Shot: "pr-files-tree-view"},
+	{Keys: []string{"m"}, Help: "viewed", When: func(m *Model) bool { return len(m.s.Files) > 0 && m.s.Detail != nil }, Do: (*Model).toggleViewed, Shot: "pr-file-viewed"},
 	{Keys: []string{"}"}, Help: "hunk", Label: "{/}", Do: func(m *Model) tea.Cmd { m.nextHunk(1); return nil }},
 	{Keys: []string{"{"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.nextHunk(-1); return nil }},
-	{Keys: []string{"c"}, Help: "comment", When: (*Model).onCode, Do: (*Model).commentLine},
+	{Keys: []string{"c"}, Help: "comment", When: (*Model).onCode, Do: (*Model).commentLine, Shot: "pr-line-comment", ShotType: "Can we read this from the environment instead?"},
 	{Keys: []string{"v"}, Help: "select range", When: (*Model).onCode, Do: func(m *Model) tea.Cmd {
 		m.visual = map[bool]int{true: -1, false: m.scroll.Cursor}[m.visual >= 0]
 		return nil
-	}},
-	{Keys: []string{"r"}, Help: "reply", When: (*Model).onThread, Do: (*Model).reply},
+	}, Shot: "pr-select-range"},
+	{Keys: []string{"r"}, Help: "reply", When: (*Model).onThread, Do: (*Model).reply, Shot: "pr-diff-reply"},
 	{Keys: []string{"x"}, Help: "resolve", When: (*Model).onThread, Do: func(m *Model) tea.Cmd { return m.s.ToggleResolved(*m.cur().thread) }},
 	{Keys: []string{"space", "enter"}, Help: "fold", When: (*Model).onThread, Do: (*Model).toggleFold},
 	{Keys: []string{"d"}, Help: "discard draft", When: func(m *Model) bool { return m.cur() != nil && m.cur().draft >= 0 },
 		Do: func(m *Model) tea.Cmd { return m.s.DropDraft(m.cur().draft) }},
 	{Keys: []string{"esc"}, Help: "cancel range", When: func(m *Model) bool { return m.visual >= 0 }, Do: func(m *Model) tea.Cmd { m.visual = -1; return nil }},
-	{Keys: []string{"t"}, Help: "tree", Do: func(m *Model) tea.Cmd { m.hideTree = !m.hideTree; return nil }},
+	{Keys: []string{"t"}, Help: "tree", Do: func(m *Model) tea.Cmd { m.hideTree = !m.hideTree; return nil }, Shot: "pr-files-no-tree"},
 }
 
 // ---- lifecycle ----
 
 func (m *Model) SetSize(w, h int) { m.w, m.h = w, h }
+
+// Shots are the tagged keys.
+func (m *Model) Shots() []ui.Shot { return keys.Shots(m) }
 
 func (m *Model) Help() []ui.HelpSection {
 	m.ensure()

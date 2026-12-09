@@ -5,6 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/tristanmatthias/gh-review/internal/ui"
+
+	statedir "github.com/tristanmatthias/gh-review/internal/state"
 )
 
 // The feed remembers when you last looked, so new activity can be marked.
@@ -13,13 +17,7 @@ type state struct {
 	ActivitySeen time.Time `json:"activitySeen"`
 }
 
-func statePath() string {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		dir = os.TempDir()
-	}
-	return filepath.Join(dir, "gh-review", "state.json")
-}
+func statePath() string { return statedir.Path("state.json") }
 
 func loadSeen() time.Time {
 	var s state
@@ -27,7 +25,7 @@ func loadSeen() time.Time {
 		_ = json.Unmarshal(b, &s)
 	}
 	if s.ActivitySeen.IsZero() {
-		return time.Now().Add(-24 * time.Hour) // first run: the last day counts as new
+		return ui.Now().Add(-24 * time.Hour) // first run: the last day counts as new
 	}
 	return s.ActivitySeen
 }
