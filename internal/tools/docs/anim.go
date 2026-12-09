@@ -111,5 +111,5 @@ func badge(attrs, key string) string {
 	x, y := w-bw-28, h-92
 	return fmt.Sprintf(`<g><rect x="%.1f" y="%.1f" width="%.1f" height="44" rx="9" fill="#16161e" stroke="#bb9af7" stroke-width="2"/>`+
 		`<text x="%.1f" y="%.1f" text-anchor="middle" font-family="%s" font-size="22" font-weight="bold" fill="#bb9af7">%s</text></g>`,
-		x, y, bw, x+bw/2, y+30, html.EscapeString(fontStack), html.EscapeString(label))
+		x, y, bw, x+bw/2, y+30, html.EscapeString(fontList), html.EscapeString(label))
 }

@@ -16,8 +16,7 @@
 // committed.
 //
 // Hand-written guides in docs/*.md get screenshots through markers (see
-// fillMarkers). Frames are rendered with the `freeze` CLI
-// (github.com/charmbracelet/freeze).
+// fillMarkers). Frames are drawn as SVG on a terminal grid (see svgFrame).
 package main
 
 import (
@@ -27,7 +26,6 @@ import (
 	"html"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -64,9 +62,6 @@ func main() {
 	guides := flag.String("guides", "docs", "directory of hand-written guides")
 	anim := flag.String("anim", "", "also write an animation per feature here")
 	flag.Parse()
-	if _, err := exec.LookPath("freeze"); err != nil {
-		tb{}.Fatal("freeze not found: go install github.com/charmbracelet/freeze@latest")
-	}
 	features := readFeatures(*src)
 
 	var visits []e2e.Visit
@@ -84,7 +79,6 @@ func main() {
 		tb{}.Fatalf("features without docs: give each a Doc and an Icon, and its package a README.md:\n  %s", strings.Join(missing, "\n  "))
 	}
 
-	// render in parallel: freeze is the slow part
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, 8)
 	for _, v := range visits {
@@ -112,42 +106,18 @@ func main() {
 	fmt.Printf("%d features in %d packages\n", len(visits), len(features))
 }
 
-// render draws one frame to an SVG. The ANSI source is kept beside it (and
-// git-ignored), handy for diffing.
+// render draws one frame to an SVG (see svgFrame). The ANSI source is kept
+// beside it (and git-ignored), handy for diffing.
 func render(view, dst, ansiName, ansiDir string) error {
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+	for _, d := range []string{filepath.Dir(dst), ansiDir} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			return err
+		}
+	}
+	if err := os.WriteFile(filepath.Join(ansiDir, ansiName), []byte(view), 0o644); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(ansiDir, 0o755); err != nil {
-		return err
-	}
-	src := filepath.Join(ansiDir, ansiName)
-	if err := os.WriteFile(src, []byte(view), 0o644); err != nil {
-		return err
-	}
-	cmd := exec.Command("freeze", "--language", "ansi", "--window", "--padding", "20", "--margin", "0",
-		"--border.radius", "8", "--font.size", "14", "--background", "#1a1b26", "--output", dst, src)
-	if b, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("freeze %s: %w: %s", dst, err, b)
-	}
-	return slim(dst)
-}
-
-var embeddedFont = regexp.MustCompile(`(?s)<style>.*?</style>`)
-
-// fontStack replaces the embedded font: every common monospace font has the
-// same advance width, and the viewer's emoji font fills in.
-const fontStack = `'JetBrains Mono', 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace`
-
-// slim drops the font freeze embeds (~370 KB per image).
-func slim(path string) error {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	s := embeddedFont.ReplaceAllString(string(b), "")
-	s = strings.ReplaceAll(s, `font-family="JetBrains Mono"`, `font-family="`+fontStack+`"`)
-	return os.WriteFile(path, []byte(s), 0o644)
+	return os.WriteFile(dst, []byte(svgFrame(view)), 0o644)
 }
 
 // feature is a package's README.md: its metadata, then its intro.
