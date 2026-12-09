@@ -3,6 +3,8 @@ package update
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -151,7 +153,11 @@ func Apply(r Release) error {
 	want := AssetName(runtime.GOOS, runtime.GOARCH)
 	for _, a := range r.Assets {
 		if a.Name == want {
-			return replace(exe, a.URL)
+			sum, err := expectedSum(r, want)
+			if err != nil {
+				return err
+			}
+			return replace(exe, a.URL, sum)
 		}
 	}
 	return fmt.Errorf("no %s build in %s; see %s", runtime.GOOS+"/"+runtime.GOARCH, r.Tag, r.URL)
@@ -161,10 +167,50 @@ func isExtension(exe string) bool {
 	return strings.Contains(filepath.ToSlash(exe), "/extensions/gh-review/")
 }
 
-// replace downloads url next to exe and swaps it in atomically.
-func replace(exe, url string) error {
-	client := &http.Client{Timeout: 5 * time.Minute}
-	resp, err := client.Get(url)
+var httpClient = &http.Client{Timeout: 5 * time.Minute}
+
+// expectedSum is name's SHA-256 from the release's checksums.txt, or "" for
+// releases published before checksums were.
+func expectedSum(r Release, name string) (string, error) {
+	for _, a := range r.Assets {
+		if a.Name != "checksums.txt" {
+			continue
+		}
+		resp, err := httpClient.Get(a.URL)
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode != http.StatusOK {
+			return "", fmt.Errorf("download checksums: %s", resp.Status)
+		}
+		b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		if err != nil {
+			return "", err
+		}
+		if sum := findSum(string(b), name); sum != "" {
+			return sum, nil
+		}
+		return "", fmt.Errorf("checksums.txt has no entry for %s", name)
+	}
+	return "", nil
+}
+
+// findSum reads `sha256sum` output ("<hex>  <name>" per line).
+func findSum(sums, name string) string {
+	for line := range strings.Lines(sums) {
+		f := strings.Fields(line)
+		if len(f) == 2 && strings.TrimPrefix(f[1], "*") == name {
+			return strings.ToLower(f[0])
+		}
+	}
+	return ""
+}
+
+// replace downloads url next to exe, checks it against sum (when there is
+// one), and swaps it in atomically.
+func replace(exe, url, sum string) error {
+	resp, err := httpClient.Get(url)
 	if err != nil {
 		return err
 	}
@@ -177,9 +223,14 @@ func replace(exe, url string) error {
 		return fmt.Errorf("can't write next to %s (try sudo or reinstall): %w", exe, err)
 	}
 	defer func() { _ = os.Remove(tmp.Name()) }()
-	if _, err := io.Copy(tmp, resp.Body); err != nil {
+	h := sha256.New()
+	if _, err := io.Copy(io.MultiWriter(tmp, h), resp.Body); err != nil {
 		_ = tmp.Close()
 		return err
+	}
+	if got := hex.EncodeToString(h.Sum(nil)); sum != "" && got != sum {
+		_ = tmp.Close()
+		return fmt.Errorf("checksum mismatch for %s: got %s, want %s; not installed", url, got, sum)
 	}
 	if err := tmp.Close(); err != nil {
 		return err
@@ -196,6 +247,17 @@ func replace(exe, url string) error {
 		}
 	}
 	return os.Rename(tmp.Name(), exe)
+}
+
+// Cleanup removes what a previous update on Windows left behind (the old
+// binary can't be deleted while it is running, so it is renamed instead).
+func Cleanup() {
+	if runtime.GOOS != "windows" {
+		return
+	}
+	if exe, err := os.Executable(); err == nil {
+		_ = os.Remove(exe + ".old")
+	}
 }
 
 // Skip remembers that the user doesn't want to hear about tag again.

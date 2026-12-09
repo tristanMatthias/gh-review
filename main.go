@@ -25,6 +25,7 @@ Set GH_REVIEW_NO_UPDATE_CHECK=1 to skip the update check on launch.
 `
 
 func main() {
+	update.Cleanup()
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "update", "upgrade":

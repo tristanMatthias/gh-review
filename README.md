@@ -2,6 +2,7 @@
 
 [![ci](https://github.com/tristanmatthias/gh-review/actions/workflows/ci.yml/badge.svg)](https://github.com/tristanmatthias/gh-review/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/tristanmatthias/gh-review.svg)](https://pkg.go.dev/github.com/tristanmatthias/gh-review)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/tristanMatthias/gh-review/badge)](https://scorecard.dev/viewer/?uri=github.com/tristanMatthias/gh-review)
 [![Go Report Card](https://goreportcard.com/badge/github.com/tristanmatthias/gh-review)](https://goreportcard.com/report/github.com/tristanmatthias/gh-review)
 
 A keyboard- and mouse-driven TUI for GitHub pull request reviews. It uses the
@@ -34,7 +35,8 @@ Press `?` on any screen to see its keys.
 
 On launch, gh-review checks for a newer release and shows its notes, with
 `u` to upgrade in place, `s` to skip that version, or `esc` for later. You can
-also run `gh review update`. Set `GH_REVIEW_NO_UPDATE_CHECK=1` to turn the
+also run `gh review update`. Downloads are checked against the release's
+`checksums.txt` before they replace the running binary. Set `GH_REVIEW_NO_UPDATE_CHECK=1` to turn the
 check off.
 
 ## Screens
