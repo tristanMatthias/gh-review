@@ -56,12 +56,30 @@ type prSummary struct {
 	} `graphql:"reviewThreads(first: 100)"`
 }
 
+// reactionGroups is a comment's reactions: for each kind, whether you
+// left one.
+type reactionGroups []struct {
+	Content          Reaction
+	ViewerHasReacted bool
+}
+
+func (g reactionGroups) mine() []Reaction {
+	var out []Reaction
+	for _, r := range g {
+		if r.ViewerHasReacted {
+			out = append(out, r.Content)
+		}
+	}
+	return out
+}
+
 type commentNode struct {
-	ID        string
-	Body      string
-	URL       string `graphql:"url"`
-	CreatedAt time.Time
-	Author    *actor
+	ID             string
+	ReactionGroups reactionGroups
+	Body           string
+	URL            string `graphql:"url"`
+	CreatedAt      time.Time
+	Author         *actor
 }
 
 type reviewCommentNode struct {
@@ -71,13 +89,14 @@ type reviewCommentNode struct {
 }
 
 type reviewNode struct {
-	ID          string
-	URL         string `graphql:"url"`
-	State       string
-	Body        string
-	SubmittedAt *time.Time
-	CreatedAt   time.Time
-	Author      *actor
+	ID             string
+	ReactionGroups reactionGroups
+	URL            string `graphql:"url"`
+	State          string
+	Body           string
+	SubmittedAt    *time.Time
+	CreatedAt      time.Time
+	Author         *actor
 }
 
 type threadNode struct {
@@ -205,6 +224,16 @@ type ConvertPullRequestToDraftInput struct {
 
 type MarkPullRequestReadyForReviewInput struct {
 	PullRequestID string `json:"pullRequestId"`
+}
+
+type AddReactionInput struct {
+	SubjectID string   `json:"subjectId"`
+	Content   Reaction `json:"content"`
+}
+
+type RemoveReactionInput struct {
+	SubjectID string   `json:"subjectId"`
+	Content   Reaction `json:"content"`
 }
 
 type ResolveReviewThreadInput struct {

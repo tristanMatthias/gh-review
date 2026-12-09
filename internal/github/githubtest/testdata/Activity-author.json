@@ -47,7 +47,17 @@
         "author": {
          "login": "bob",
          "__typename": "User"
-        }
+        },
+        "reactionGroups": [
+         {
+          "content": "EYES",
+          "viewerHasReacted": true
+         },
+         {
+          "content": "THUMBS_UP",
+          "viewerHasReacted": false
+         }
+        ]
        },
        {
         "id": "C2",

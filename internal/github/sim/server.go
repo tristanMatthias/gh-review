@@ -181,7 +181,7 @@ func (w *World) summary(p *PR) obj {
 }
 
 func (w *World) commentNode(p *PR, c Comment) obj {
-	return obj{"id": c.ID, "body": c.Body, "url": p.url() + "#" + c.ID, "createdAt": c.At, "author": actor(c.Author)}
+	return obj{"id": c.ID, "body": c.Body, "url": p.url() + "#" + c.ID, "createdAt": c.At, "author": actor(c.Author), "reactionGroups": w.reactions(c.Reactions)}
 }
 
 func (w *World) reviewNode(p *PR, r Review) obj {
@@ -189,7 +189,7 @@ func (w *World) reviewNode(p *PR, r Review) obj {
 	if r.State != "PENDING" {
 		submitted = r.At
 	}
-	return obj{"id": r.ID, "state": r.State, "body": r.Body, "submittedAt": submitted, "createdAt": r.At, "author": actor(r.Author), "url": p.url() + "#pullrequestreview-" + r.ID}
+	return obj{"id": r.ID, "state": r.State, "body": r.Body, "submittedAt": submitted, "createdAt": r.At, "author": actor(r.Author), "url": p.url() + "#pullrequestreview-" + r.ID, "reactionGroups": w.reactions(r.Reactions)}
 }
 
 func (w *World) threadNode(p *PR, t Thread, last int) obj {
@@ -274,6 +274,39 @@ func orEmpty(s []obj) []obj {
 	return s
 }
 
+// reactions are GitHub's reactionGroups: every kind, and whether you left one.
+func (w *World) reactions(rs map[string][]string) []obj {
+	out := []obj{}
+	for _, k := range []string{"THUMBS_UP", "THUMBS_DOWN", "LAUGH", "HOORAY", "CONFUSED", "HEART", "ROCKET", "EYES"} {
+		out = append(out, obj{"content": k, "viewerHasReacted": slices.Contains(rs[k], w.Viewer.Login)})
+	}
+	return out
+}
+
+// reactable finds a comment or review by ID, for reactions.
+func (w *World) reactable(id string) *map[string][]string {
+	for _, p := range w.PRs {
+		for i := range p.Comments {
+			if p.Comments[i].ID == id {
+				return &p.Comments[i].Reactions
+			}
+		}
+		for i := range p.Reviews {
+			if p.Reviews[i].ID == id {
+				return &p.Reviews[i].Reactions
+			}
+		}
+		for i := range p.Threads {
+			for j := range p.Threads[i].Comments {
+				if c := &p.Threads[i].Comments[j]; c.ID == id {
+					return &c.Reactions
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // ---- mutations ----
 
 func (w *World) mutate(op string, input any) error {
@@ -337,6 +370,19 @@ func (w *World) mutate(op string, input any) error {
 			p.Decision = state
 		}
 		p.Updated, p.ReviewRequested, p.Involved = now, false, true
+	case "AddReaction", "RemoveReaction":
+		rs := w.reactable(str("subjectId"))
+		if rs == nil {
+			return fmt.Errorf("no reactable %s", str("subjectId"))
+		}
+		if *rs == nil {
+			*rs = map[string][]string{}
+		}
+		k, who := str("content"), w.Viewer.Login
+		(*rs)[k] = slices.DeleteFunc((*rs)[k], func(u string) bool { return u == who })
+		if op == "AddReaction" {
+			(*rs)[k] = append((*rs)[k], who)
+		}
 	case "MergePullRequest":
 		p := w.pr(str("pullRequestId"))
 		switch {

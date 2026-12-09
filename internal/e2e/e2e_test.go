@@ -76,17 +76,20 @@ func TestResolveThread(t *testing.T) {
 	s.Contains("● 1/3")
 }
 
-// Replying to someone in a thread takes it off "Needs you".
-func TestReplyClearsNeedsYou(t *testing.T) {
+// The activity list's marks are GitHub's: they survive a reload.
+func TestActivityTodo(t *testing.T) {
 	s := Start(t, t.TempDir())
 	s.Press("A")
-	s.Contains("Needs you 7", "@sam replied to you")
-	s.Press("r")
-	s.Type("Yes, trimming is right.")
-	s.Press("ctrl+s")
-	s.Press("R")
-	s.Contains("Needs you 6")
+	s.Contains("15 to do", "@sam replied to you")
+	s.Press("j", "j", "v") // @sam's reply: 👀
+	s.Contains("14 to do · 1 viewed")
+	s.Press("x") // done: its thread is resolved
 	s.Lacks("@sam replied to you")
+	s.Press("R")
+	s.Contains("14 to do · 0 viewed")
+	s.Lacks("@sam replied to you")
+	s.Press("H")
+	s.Contains("@sam replied to you", "showing done")
 }
 
 // A line comment queued in the diff goes out with the review, not before.
@@ -127,20 +130,20 @@ func TestPagesKeepTheirState(t *testing.T) {
 	s.Press("enter", "2")
 	s.Contains("Files changed", "viewed")
 	s.Press("A")
-	s.Contains("Needs you")
+	s.Contains("to do")
 	s.Press("I")
 	s.Contains("Add rate limiting to public endpoints", "plans.yaml") // still on its diff
 	s.Press("I")
 	s.Contains("Review requested") // the page key again goes back to the list
 }
 
-// Preferences survive a restart: the inbox tab, the activity filter and
+// Preferences survive a restart: the inbox tab, showing done activity and
 // the diff's tree view.
 func TestSettingsPersist(t *testing.T) {
 	dir := t.TempDir()
 	s := Start(t, dir)
 	s.Press("2")      // Review requested
-	s.Press("A", "f") // Mentions
+	s.Press("A", "H") // show done
 	s.Press("I", "1", "enter", "2", "`", "t", "esc", "enter", "2")
 	body := func() string { v := s.View(); return v[:strings.LastIndex(v, "\n")] } // without the footer's toasts
 	before := body()
@@ -151,7 +154,7 @@ func TestSettingsPersist(t *testing.T) {
 		t.Errorf("diff layout not restored:\n%s\nwant\n%s", body(), before)
 	}
 	s.Press("A")
-	s.Contains("Mentions")
+	s.Contains("showing done")
 }
 
 // "Hide viewed" drops files you've ticked off from the list, once you move on.
