@@ -44,9 +44,9 @@ func (r Root) Pages() []Page { return r.pages }
 // Shots: the app's own overlays, then the current screen's.
 func (r Root) Shots() []ui.Shot {
 	out := []ui.Shot{
-		{Name: "help", Title: "Keyboard shortcuts", KeyLabel: "?", Pkg: "app", Keys: []string{"?"},
+		{Name: "help", Title: "Keyboard shortcuts", Icon: "⌨️", KeyLabel: "?", Pkg: "app", Keys: []string{"?"},
 			Doc: "Every key the current screen understands, plus the ones that work everywhere. Keys that don't apply right now (say, *resolve* when no thread is selected) are dimmed. The footer always shows the most useful few."},
-		{Name: "update-available", Title: "Updates", Pkg: "app", Msg: updateFoundMsg{demoRelease},
+		{Name: "update-available", Title: "Updates", Icon: "⬆️", Pkg: "app", Msg: updateFoundMsg{demoRelease},
 			Doc: "When a new version is released, its notes open on launch: `u` upgrades in place, `s` skips that version, `esc` asks again next time. `gh review update` does the same from the shell."},
 	}
 	if s, ok := r.top().(ui.Shooter); ok {

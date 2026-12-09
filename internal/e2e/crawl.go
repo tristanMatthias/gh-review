@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/ui/uitest"
@@ -18,7 +19,14 @@ type Visit struct {
 	Screen  string
 	Keys    []string // everything pressed since launch
 	Before  string   // the frame just before the shot's own keys
+	Frames  []Frame  // every step from the screen to the shot, for an animation
 	Session *Session
+}
+
+// Frame is one step of a shot's animation: the screen after pressing Key.
+type Frame struct {
+	Key  string // "" for the first frame
+	View string // as the terminal draws it, with colour
 }
 
 // maxCursorSteps bounds the search for a row where a shot's key applies.
@@ -82,30 +90,39 @@ func (c *crawler) take(path []string, name, screen string) {
 		c.t.Fatalf("shot %s: gone on replay", name)
 	}
 	keys := slices.Clone(path)
-	s.Press(shot.Before...)
-	keys = append(keys, shot.Before...)
+	frame := func() string { return s.App.Model.View().Content } // with colour
+	frames := []Frame{{View: frame()}}
+	press := func(ks ...string) {
+		for _, k := range ks {
+			s.Press(k)
+			keys = append(keys, k)
+			frames = append(frames, Frame{k, frame()})
+		}
+	}
+	press(shot.Before...)
 	if shot.Ready != nil {
 		shot, _ = find(s.App.Shots(), name) // bound to the state after Before
 		for i := 0; !shot.Ready(); i++ {
 			if i == maxCursorSteps {
 				c.t.Fatalf("shot %s: no row where %v applies after %d moves", name, shot.Keys, maxCursorSteps)
 			}
-			s.Press("j")
-			keys = append(keys, "j")
+			press("j")
 		}
 	}
 	before := s.View()
 	depth := s.App.Depth()
-	s.Press(shot.Keys...)
-	keys = append(keys, shot.Keys...)
+	press(shot.Keys...)
 	if shot.Type != "" {
-		s.Type(shot.Type)
+		for _, w := range strings.SplitAfter(shot.Type, " ") { // a word at a time
+			s.Type(w)
+			frames = append(frames, Frame{View: frame()})
+		}
 	}
 	if shot.Msg != nil {
 		s.Send(shot.Msg)
 	}
 	shot.Name = name
-	c.visit(Visit{Shot: shot, Screen: screen, Keys: keys, Before: before, Session: s})
+	c.visit(Visit{Shot: shot, Screen: screen, Keys: keys, Before: before, Frames: frames, Session: s})
 	if s.App.Depth() > depth && shot.Type == "" && shot.Msg == nil {
 		c.crawl(keys)
 	}

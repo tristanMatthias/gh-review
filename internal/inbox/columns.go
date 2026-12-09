@@ -147,19 +147,20 @@ type Tab struct {
 	Match func(gh.PullRequest) bool
 	Shot  string // screenshot of the tab (see ui.Shot)
 	Doc   string // what the tab is for, in the docs
+	Icon  string // its emoji in the docs
 }
 
 var tabs = []Tab{
 	{"Mine", func(p gh.PullRequest) bool { return p.Roles.Has(gh.RoleAuthor) }, "inbox",
-		"Pull requests you opened, including drafts. Start here to see what's blocked on you: failing CI, requested changes, unresolved threads."},
+		"Pull requests you opened, including drafts. Start here to see what's blocked on you: failing CI, requested changes, unresolved threads.", "🙋"},
 	{"Review requested", func(p gh.PullRequest) bool { return p.Roles.Has(gh.RoleReviewer) }, "inbox-review-requested",
-		"Pull requests waiting on your review. Once you submit a review, the PR leaves this tab on the next refresh."},
+		"Pull requests waiting on your review. Once you submit a review, the PR leaves this tab on the next refresh.", "👀"},
 	{"Involved", func(p gh.PullRequest) bool { return p.Roles.Has(gh.RoleInvolved) }, "inbox-involved",
-		"Other people's pull requests you've commented on, were mentioned in, or are assigned to."},
+		"Other people's pull requests you've commented on, were mentioned in, or are assigned to.", "🤝"},
 	{"Needs attention", func(p gh.PullRequest) bool {
 		return p.Roles.Has(gh.RoleAuthor) && (p.Unresolved > 0 || p.Checks == gh.ChecksFailure || p.Decision == gh.DecisionChangesRequested)
 	}, "inbox-needs-attention",
-		"Your pull requests that need you to act: CI is failing, a reviewer requested changes, or threads are still unresolved."},
+		"Your pull requests that need you to act: CI is failing, a reviewer requested changes, or threads are still unresolved.", "🚨"},
 	{"All", func(gh.PullRequest) bool { return true }, "inbox-all",
-		"Everything from the other tabs in one list."},
+		"Everything from the other tabs in one list.", "📋"},
 }

@@ -9,18 +9,19 @@ A keyboard- and mouse-driven terminal UI for reviewing GitHub pull requests.
 It uses the `gh` CLI's login, so there's nothing to configure.
 
 <!-- shot:inbox -->
-![Mine](screenshots/inbox.svg)
-<p class="keys">From launch: <kbd>I</kbd> <kbd>1</kbd></p>
+![Mine](../internal/inbox/screenshots/inbox.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>1</kbd></sub>
 <!-- /shot -->
 
 - **One inbox** for every open PR you wrote, were asked to review, or are
   involved in, with CI, review state, unresolved threads and stacks at a
-  glance: [Inbox](features/inbox.md).
+  glance: [Inbox](../internal/inbox/README.md).
 - **One feed** of everything said across those PRs, filtered down to what
-  needs a reply from you: [Activity](features/activity.md).
+  needs a reply from you: [Activity](../internal/activity/README.md).
 - **Full reviews** without a browser: threads, replies, resolving,
   line comments, ranges, viewed files and submitting a verdict:
-  [Pull requests](features/pullrequest.md).
+  [Pull requests](../internal/pullrequest/README.md).
 
 ## Try it
 

@@ -57,25 +57,25 @@ func New(c *gh.Client) *Model {
 }
 
 var keys = ui.Keymap[*Model]{
-	{Keys: []string{"j", "down"}, Label: "j/k", Help: "move", Do: func(m *Model) tea.Cmd { m.move(1); return nil }},
+	{Keys: []string{"j", "down"}, Label: "j/k", Help: "move", Icon: "↕️", Doc: "Moves the selection through the feed.", Do: func(m *Model) tea.Cmd { m.move(1); return nil }},
 	{Keys: []string{"k", "up"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1); return nil }},
-	{Keys: []string{"ctrl+d", "pgdown"}, Label: "^d/^u", Help: "half page", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(m.listRows() / 2); return nil }},
+	{Keys: []string{"ctrl+d", "pgdown"}, Label: "^d/^u", Help: "half page", Icon: "⏬", Doc: "Moves half a screen at a time. `ctrl+u` goes back up.", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(m.listRows() / 2); return nil }},
 	{Keys: []string{"ctrl+u", "pgup"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-m.listRows() / 2); return nil }},
-	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1 << 20); return nil }},
+	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Icon: "⏫", Doc: "Jumps to the newest item with `g`, or the oldest with `G`.", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1 << 20); return nil }},
 	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(1 << 20); return nil }},
-	{Keys: []string{"enter", "l"}, Help: "open", Label: "⏎", When: (*Model).hasSelection, Do: (*Model).open, Shot: "activity-open",
+	{Keys: []string{"enter", "l"}, Help: "open", Icon: "📂", Label: "⏎", When: (*Model).hasSelection, Do: (*Model).open, Shot: "activity-open",
 		Doc: "Opens the pull request with the [conversation](@pullrequest/conversation) scrolled to that comment."},
-	{Keys: []string{"r"}, Help: "reply", When: (*Model).hasSelection, Do: (*Model).reply, Shot: "activity-reply", ShotType: "Thanks, that looks right to me.",
+	{Keys: []string{"r"}, Help: "reply", Icon: "↩️", When: (*Model).hasSelection, Do: (*Model).reply, Shot: "activity-reply", ShotType: "Thanks, that looks right to me.",
 		Doc: "Replies without leaving the feed: in the thread for review comments, on the pull request otherwise. `ctrl+s` posts."},
-	{Keys: []string{"x"}, Help: "resolve", When: func(m *Model) bool { return m.hasSelection() && m.cur().Thread != nil }, Do: (*Model).toggleResolved},
-	{Keys: []string{"f"}, Label: "f/F", Help: "filter", Do: func(m *Model) tea.Cmd { m.setFilter(m.filter + 1); return nil }},
+	{Keys: []string{"x"}, Help: "resolve", Icon: "✅", Doc: "Resolves the selected comment's review thread, or reopens it if it's resolved. A resolved thread stops needing you.", When: func(m *Model) bool { return m.hasSelection() && m.cur().Thread != nil }, Do: (*Model).toggleResolved},
+	{Keys: []string{"f"}, Label: "f/F", Help: "filter", Icon: "🎚️", Doc: "Cycles the filters: Needs you, Mentions, Your PRs, Your threads, By you and All. `F` goes backwards.", Do: func(m *Model) tea.Cmd { m.setFilter(m.filter + 1); return nil }},
 	{Keys: []string{"F"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.setFilter(m.filter - 1); return nil }},
-	{Keys: []string{"b"}, Help: "bots", Do: func(m *Model) tea.Cmd { m.hideBots = !m.hideBots; m.apply(); return nil }, Shot: "activity-bots-hidden",
+	{Keys: []string{"b"}, Help: "bots", Icon: "🤖", Do: func(m *Model) tea.Cmd { m.hideBots = !m.hideBots; m.apply(); return nil }, Shot: "activity-bots-hidden",
 		Doc: "Hides comments from bots (CI reports, coverage, dependency updates). Press `b` again to bring them back."},
-	{Keys: []string{"m"}, Help: "mark read", Do: (*Model).markRead},
-	{Keys: []string{"o"}, Help: "browser", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd { return browse(m.cur().URL) }},
-	{Keys: []string{"R"}, Help: "refresh", Do: (*Model).load},
-	{Keys: []string{"q"}, Help: "quit", Do: func(*Model) tea.Cmd { return tea.Quit }},
+	{Keys: []string{"m"}, Help: "mark read", Icon: "👀", Doc: "Marks everything in the feed read, clearing the blue dots.", Do: (*Model).markRead},
+	{Keys: []string{"o"}, Help: "browser", Icon: "🌐", Doc: "Opens the selected comment on github.com.", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd { return browse(m.cur().URL) }},
+	{Keys: []string{"R"}, Help: "refresh", Icon: "🔄", Doc: "Reloads the feed now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
+	{Keys: []string{"q"}, Help: "quit", Icon: "🚪", Doc: "Quits gh-review.", Do: func(*Model) tea.Cmd { return tea.Quit }},
 }
 
 func browse(u string) tea.Cmd {
@@ -286,7 +286,7 @@ func (m *Model) Crumb() string    { return "activity" }
 func (m *Model) Shots() []ui.Shot {
 	var out []ui.Shot
 	for i, f := range filters {
-		out = append(out, ui.Shot{Name: f.Shot, Title: f.Title, Doc: f.Doc, KeyLabel: "f", Pkg: ui.PkgOf(m), Keys: ui.Repeat("f", i)})
+		out = append(out, ui.Shot{Name: f.Shot, Title: f.Title, Doc: f.Doc, Icon: f.Icon, KeyLabel: "f", Pkg: ui.PkgOf(m), Keys: ui.Repeat("f", i)})
 	}
 	return append(out, ui.Prefixed(keys.Shots(m), ui.Repeat("f", len(filters)-1)...)...) // on All
 }

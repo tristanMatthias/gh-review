@@ -17,6 +17,8 @@ type Shot struct {
 	Name     string      // file name, e.g. "inbox-filter"; unique across the app
 	Title    string      // short name of the feature, e.g. "filter"
 	Doc      string      // the feature's documentation (markdown)
+	Icon     string      // its emoji in the docs
+	Auto     bool        // named by default, not by a Shot tag: may not change the screen (quit, refresh)
 	KeyLabel string      // the key as shown in help, e.g. "/" or "1-5"
 	Pkg      string      // the package declaring it, e.g. "pullrequest/diff": where its docs go
 	Before   []string    // pressed first, from the screen's resting state
@@ -35,6 +37,38 @@ func PkgOf(v any) string {
 	}
 	_, rel, _ := strings.Cut(t.PkgPath(), "/internal/")
 	return rel
+}
+
+// Slug makes a shot name from words: "Diff top / bottom" → "diff-top-bottom".
+func Slug(s string) string {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(s) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' {
+			if dash && b.Len() > 0 {
+				b.WriteByte('-')
+			}
+			b.WriteRune(r)
+			dash = false
+		} else {
+			dash = true
+		}
+	}
+	return b.String()
+}
+
+// Named returns shots with prefix added to their default names, for a
+// second keymap in the same package (e.g. the conversation's reader).
+func Named(shots []Shot, prefix string) []Shot {
+	out := make([]Shot, len(shots))
+	for i, s := range shots {
+		if s.Auto {
+			pkg := s.Pkg[strings.LastIndex(s.Pkg, "/")+1:]
+			s.Name = Slug(pkg + " " + prefix + " " + s.Name[len(pkg)+1:])
+		}
+		out[i] = s
+	}
+	return out
 }
 
 // Shooter is a screen (or pane) that declares shots.

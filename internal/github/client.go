@@ -179,7 +179,8 @@ func (c *Client) mutate(input any) error {
 	return c.gql.Mutate(op, reflect.New(shape).Interface(), map[string]any{"input": input})
 }
 
-func OpenInBrowser(url string) error { return browser.New("", io.Discard, io.Discard).Browse(url) }
+// OpenInBrowser opens url in the user's browser. Tests replace it.
+var OpenInBrowser = func(url string) error { return browser.New("", io.Discard, io.Discard).Browse(url) }
 
 // ---- schema → domain ----
 

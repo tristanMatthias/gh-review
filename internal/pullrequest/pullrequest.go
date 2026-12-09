@@ -36,15 +36,16 @@ var tabs = []struct {
 	Pane  func(*Model) pane
 	Shot  string // screenshot of the tab (see ui.Shot); the first is the screen's own
 	Doc   string // what the tab is for, in the docs
+	Icon  string // its emoji in the docs
 }{
 	{"Conversation", func(s *session.Session) int {
 		if s.Detail == nil {
 			return 0
 		}
 		return len(s.Detail.IssueComments) + len(s.Detail.Threads)
-	}, func(m *Model) pane { return m.conv }, "", ""},
+	}, func(m *Model) pane { return m.conv }, "", "", ""},
 	{"Files changed", func(s *session.Session) int { return len(s.Files) }, func(m *Model) pane { return m.diff }, "pr-files",
-		"The [changed files](@pullrequest/diff): a file list beside a syntax-highlighted diff, with review threads shown inline at their lines."},
+		"The [changed files](@pullrequest/diff): a file list beside a syntax-highlighted diff, with review threads shown inline at their lines.", "📄"},
 }
 
 // headerH is the boxed title card (border + title + meta + border), the tab
@@ -67,13 +68,13 @@ func New(c *gh.Client, pr gh.PullRequest) *Model {
 }
 
 var keys = ui.Keymap[*Model]{
-	{Keys: []string{"tab"}, Label: "⇥/⇤", Help: "switch tab", Do: func(m *Model) tea.Cmd { m.tab = (m.tab + 1) % len(tabs); return nil }},
+	{Keys: []string{"tab"}, Label: "⇥/⇤", Help: "switch tab", Icon: "🔀", Doc: "Switches between Conversation and Files changed. `shift+tab` goes the other way.", Do: func(m *Model) tea.Cmd { m.tab = (m.tab + 1) % len(tabs); return nil }},
 	{Keys: []string{"shift+tab"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = (m.tab + len(tabs) - 1) % len(tabs); return nil }},
-	{Keys: []string{"1"}, Label: "1/2", Help: "jump to tab", Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = 0; return nil }},
+	{Keys: []string{"1"}, Label: "1/2", Help: "jump to tab", Icon: "🔢", Doc: "`1` opens Conversation, `2` Files changed.", Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = 0; return nil }},
 	{Keys: []string{"2"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = 1; return nil }},
-	{Keys: []string{"S"}, Help: "submit review", Do: (*Model).submit, Shot: "pr-submit-review", ShotType: "Looks good, just the two notes above.",
+	{Keys: []string{"S"}, Help: "submit review", Icon: "🚀", Do: (*Model).submit, Shot: "pr-submit-review", ShotType: "Looks good, just the two notes above.",
 		Doc: "Submits your review with any pending line comments. Choose the verdict when you send it: `ctrl+s` comment, `ctrl+y` approve, `ctrl+x` request changes. The summary is optional when approving or when there are pending comments."},
-	{Keys: []string{"o"}, Help: "browser", Do: func(m *Model) tea.Cmd {
+	{Keys: []string{"o"}, Help: "browser", Icon: "🌐", Doc: "Opens the pull request on github.com.", Do: func(m *Model) tea.Cmd {
 		return func() tea.Msg {
 			if err := gh.OpenInBrowser(m.s.PR.URL); err != nil {
 				return ui.ToastMsg{Text: err.Error(), Err: true}
@@ -81,8 +82,8 @@ var keys = ui.Keymap[*Model]{
 			return nil
 		}
 	}},
-	{Keys: []string{"R"}, Help: "refresh", Do: func(m *Model) tea.Cmd { return tea.Batch(m.s.Load(), m.spin.Tick) }},
-	{Keys: []string{"esc", "q"}, Help: "back", Do: func(*Model) tea.Cmd { return ui.Pop() }},
+	{Keys: []string{"R"}, Help: "refresh", Icon: "🔄", Doc: "Reloads the pull request.", Do: func(m *Model) tea.Cmd { return tea.Batch(m.s.Load(), m.spin.Tick) }},
+	{Keys: []string{"esc", "q"}, Help: "back", Icon: "🔙", Doc: "Goes back to where you opened it from.", Do: func(*Model) tea.Cmd { return ui.Pop() }},
 }
 
 // Shots: each tab and what it declares, reached by its number key, plus the
@@ -92,7 +93,7 @@ func (m *Model) Shots() []ui.Shot {
 	for i, t := range tabs {
 		key := strconv.Itoa(i + 1)
 		if t.Shot != "" {
-			out = append(out, ui.Shot{Name: t.Shot, Title: t.Title, Doc: t.Doc, KeyLabel: key, Pkg: ui.PkgOf(m), Keys: []string{key}})
+			out = append(out, ui.Shot{Name: t.Shot, Title: t.Title, Doc: t.Doc, Icon: t.Icon, KeyLabel: key, Pkg: ui.PkgOf(m), Keys: []string{key}})
 		}
 		if s, ok := t.Pane(m).(ui.Shooter); ok {
 			out = append(out, ui.Prefixed(s.Shots(), key)...)

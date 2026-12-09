@@ -9,6 +9,7 @@ import (
 
 	"github.com/tristanmatthias/gh-review/internal/activity"
 	"github.com/tristanmatthias/gh-review/internal/app"
+	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/github/sim"
 	"github.com/tristanmatthias/gh-review/internal/inbox"
 	"github.com/tristanmatthias/gh-review/internal/ui"
@@ -38,6 +39,7 @@ func Start(t uitest.TB, stateDir string) *Session {
 	update.SetVersion(DemoVersion)
 	w := sim.New()
 	ui.Now = func() time.Time { return w.Now } // ages stay put across runs
+	gh.OpenInBrowser = func(string) error { return nil }
 	c := w.Client()
 	root := app.Root{Model: app.New(c,
 		app.Page{Title: "Inbox", Emoji: "📥", Key: "I", Screen: inbox.New(c)},

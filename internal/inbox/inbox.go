@@ -53,29 +53,29 @@ func New(c *gh.Client) *Model {
 }
 
 var keys = ui.Keymap[*Model]{
-	{Keys: []string{"j", "down"}, Label: "j/k", Help: "move", Do: func(m *Model) tea.Cmd { m.move(1); return nil }},
+	{Keys: []string{"j", "down"}, Label: "j/k", Help: "move", Icon: "↕️", Doc: "Moves the selection up and down the list. The arrow keys work too.", Do: func(m *Model) tea.Cmd { m.move(1); return nil }},
 	{Keys: []string{"k", "up"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1); return nil }},
-	{Keys: []string{"ctrl+d", "pgdown"}, Label: "^d/^u", Help: "half page", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(m.listH() / 2); return nil }},
+	{Keys: []string{"ctrl+d", "pgdown"}, Label: "^d/^u", Help: "half page", Icon: "⏬", Doc: "Moves half a screen at a time, for long lists. `ctrl+u` goes back up.", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(m.listH() / 2); return nil }},
 	{Keys: []string{"ctrl+u", "pgup"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-m.listH() / 2); return nil }},
-	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1 << 20); return nil }},
+	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Icon: "⏫", Doc: "Jumps to the first pull request with `g`, or the last with `G`.", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1 << 20); return nil }},
 	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(1 << 20); return nil }},
-	{Keys: []string{"enter", "l"}, Help: "open", Label: "⏎", When: (*Model).hasSelection, Do: (*Model).open, Shot: "pr",
+	{Keys: []string{"enter", "l"}, Help: "open", Icon: "📂", Label: "⏎", When: (*Model).hasSelection, Do: (*Model).open, Shot: "pr",
 		Doc: "Opens the pull request on its [conversation](@pullrequest/conversation). `l` works too, and so does double-clicking a row."},
-	{Keys: []string{"enter", "l", "space"}, Help: "fold stack", Label: "space", When: (*Model).inStack, Do: (*Model).toggleFold, Shot: "inbox-stack-folded",
+	{Keys: []string{"enter", "l", "space"}, Help: "fold stack", Icon: "🥞", Label: "space", When: (*Model).inStack, Do: (*Model).toggleFold, Shot: "inbox-stack-folded",
 		Doc: "Stacked pull requests (each one based on the previous one's branch) are grouped under a stack row that summarises the whole stack: worst CI, approvals, threads and total size. Fold it to a single row with `space`; `z` folds every stack."},
-	{Keys: []string{"z"}, Help: "fold all", When: func(m *Model) bool { return m.stacks() > 0 }, Do: (*Model).toggleAll},
-	{Keys: []string{"1"}, Label: "1-5", Help: "jump to tab"}, // handled in Update
-	{Keys: []string{"tab", "]"}, Label: "⇥/]", Help: "next tab", Do: func(m *Model) tea.Cmd { m.setTab(m.tab + 1); return nil }},
-	{Keys: []string{"shift+tab", "["}, Label: "⇤/[", Help: "prev tab", Hidden: true, Do: func(m *Model) tea.Cmd { m.setTab(m.tab - 1); return nil }},
-	{Keys: []string{"/"}, Help: "filter", Do: func(m *Model) tea.Cmd { return m.filter.Focus() }, Shot: "inbox-filter", ShotType: "auth",
+	{Keys: []string{"z"}, Help: "fold all", Icon: "🗜️", Doc: "Folds every stack to a single row, or unfolds them all again.", When: func(m *Model) bool { return m.stacks() > 0 }, Do: (*Model).toggleAll},
+	{Keys: []string{"1"}, Label: "1-5", Help: "jump to tab", Icon: "🔢", Doc: "Jumps straight to a tab by its number: `1` Mine, `2` Review requested, `3` Involved, `4` Needs attention, `5` All."}, // handled in Update
+	{Keys: []string{"tab", "]"}, Label: "⇥/]", Help: "next tab", Icon: "➡️", Doc: "Moves to the next tab. `shift+tab` or `[` goes back one.", Do: func(m *Model) tea.Cmd { m.setTab(m.tab + 1); return nil }},
+	{Keys: []string{"shift+tab", "["}, Label: "⇤/[", Help: "prev tab", Icon: "⬅️", Doc: "Moves to the previous tab.", Hidden: true, Do: func(m *Model) tea.Cmd { m.setTab(m.tab - 1); return nil }},
+	{Keys: []string{"/"}, Help: "filter", Icon: "🔍", Do: func(m *Model) tea.Cmd { return m.filter.Focus() }, Shot: "inbox-filter", ShotType: "auth",
 		Doc: "Narrows the list as you type, matching titles, repositories, authors and branch names. `enter` keeps the filter and returns to the list; `esc` clears it."},
-	{Keys: []string{"esc"}, Help: "clear filter", When: func(m *Model) bool { return m.filter.Value() != "" },
+	{Keys: []string{"esc"}, Help: "clear filter", Icon: "🧹", Doc: "Clears the filter and shows the whole tab again.", ShotSetup: []string{"/", "a", "u", "t", "h", "enter"}, When: func(m *Model) bool { return m.filter.Value() != "" },
 		Do: func(m *Model) tea.Cmd { m.filter.SetValue(""); m.apply(); return nil }},
-	{Keys: []string{"o"}, Help: "browser", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd {
+	{Keys: []string{"o"}, Help: "browser", Icon: "🌐", Doc: "Opens the selected pull request on github.com.", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd {
 		return openURL(m.selected().URL)
 	}},
-	{Keys: []string{"r"}, Help: "refresh", Do: (*Model).load},
-	{Keys: []string{"q"}, Help: "quit", Do: func(*Model) tea.Cmd { return tea.Quit }},
+	{Keys: []string{"r"}, Help: "refresh", Icon: "🔄", Doc: "Reloads the list now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
+	{Keys: []string{"q"}, Help: "quit", Icon: "🚪", Doc: "Quits gh-review. `ctrl+c` quits from anywhere.", Do: func(*Model) tea.Cmd { return tea.Quit }},
 }
 
 func openURL(u string) tea.Cmd {
@@ -275,7 +275,7 @@ func (m *Model) Crumb() string { return "inbox" }
 func (m *Model) Shots() []ui.Shot {
 	var out []ui.Shot
 	for i, t := range tabs {
-		out = append(out, ui.Shot{Name: t.Shot, Title: t.Title, Doc: t.Doc, KeyLabel: strconv.Itoa(i + 1), Pkg: ui.PkgOf(m), Keys: []string{strconv.Itoa(i + 1)}})
+		out = append(out, ui.Shot{Name: t.Shot, Title: t.Title, Doc: t.Doc, Icon: t.Icon, KeyLabel: strconv.Itoa(i + 1), Pkg: ui.PkgOf(m), Keys: []string{strconv.Itoa(i + 1)}})
 	}
 	return append(out, ui.Prefixed(keys.Shots(m), "5")...) // on All, so every row is there
 }

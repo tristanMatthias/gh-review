@@ -1,5 +1,5 @@
-# Keeps docs/ in step with the code (screenshots and feature pages are
-# generated from the Shot and Doc tags). pages.yml publishes them.
+# Keeps the docs in step with the code: each feature package's README.md and
+# screenshots/ are generated from its Doc tags. pages.yml publishes them.
 name: docs
 on:
   pull_request:
@@ -20,10 +20,10 @@ jobs:
       - run: make docs
       - name: Docs are up to date
         run: |
-          if [ -n "$(git status --porcelain -- docs)" ]; then
-            git status --short -- docs
-            git diff --stat -- docs
-            echo "::error::docs/ is stale: run 'make docs' and commit the result."
+          if [ -n "$(git status --porcelain -- docs internal)" ]; then
+            git status --short -- docs internal
+            git diff --stat -- docs internal
+            echo "::error::the docs are stale: run 'make docs' and commit the result."
             exit 1
           fi
 

@@ -149,16 +149,17 @@ var filters = []struct {
 	Match func(item) bool
 	Shot  string // screenshot of the filter (see ui.Shot)
 	Doc   string // what the filter is for, in the docs
+	Icon  string // its emoji in the docs
 }{
-	{"All", func(item) bool { return true }, "", ""}, // the PR screen's own shot
+	{"All", func(item) bool { return true }, "", "", ""}, // the PR screen's own shot
 	{"Unresolved", func(it item) bool { return it.thread != nil && !it.thread.IsResolved }, "pr-unresolved",
-		"Only threads that still need resolving: the to-do list before a pull request can merge. `x` resolves the selected one."},
+		"Only threads that still need resolving: the to-do list before a pull request can merge. `x` resolves the selected one.", "🟡"},
 	{"Threads", func(it item) bool { return it.thread != nil }, "pr-threads",
-		"Every review thread, resolved or not, sorted by file and line."},
+		"Every review thread, resolved or not, sorted by file and line.", "🧵"},
 	{"Comments", func(it item) bool { return it.kind == kindComment || it.kind == kindDescription }, "pr-comments",
-		"The description and top-level comments, without review threads."},
+		"The description and top-level comments, without review threads.", "💬"},
 	{"Reviews", func(it item) bool { return it.kind == kindReview }, "pr-reviews",
-		"Submitted reviews, each with its verdict and summary, and the threads it started nested underneath."},
+		"Submitted reviews, each with its verdict and summary, and the threads it started nested underneath.", "🔍"},
 }
 
 func collect(d *gh.Detail) []item {
