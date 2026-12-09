@@ -53,7 +53,7 @@ var actions = ui.Keymap[*Model]{
 	{Keys: []string{"d"}, Help: "show in diff", Icon: "🎯", When: func(m *Model) bool { return m.hasItem() && m.cur().canJump() }, Do: func(m *Model) tea.Cmd {
 		t := m.cur().thread
 		return ui.Emit(session.JumpMsg{Path: t.Path, Line: t.Line, Side: t.Side})
-	}, Shot: "pr-show-in-diff",
+	}, Shot: "pr-show-in-diff", Featured: "Jump from a review thread to the exact line it's about.",
 		Doc: "Jumps to the thread's line in [Files changed](@pullrequest/diff), with the thread open beside the code."},
 	{Keys: []string{"c"}, Help: "comment", Icon: "💬", Do: (*Model).newComment, Shot: "pr-comment", ShotType: "Thanks for the reviews! All feedback is addressed.",
 		Doc: "Adds a top-level comment to the pull request. Markdown works; `ctrl+s` posts, `esc` cancels."},
@@ -66,7 +66,7 @@ var listKeys = append(ui.Keymap[*Model]{
 	{Keys: []string{"ctrl+u", "pgup"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-max(1, m.listH()/6)); return nil }},
 	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Icon: "⏫", Doc: "Jumps to the first item with `g`, or the last with `G`.", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1 << 20); return nil }},
 	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(1 << 20); return nil }},
-	{Keys: []string{"enter"}, Help: "read", Icon: "📖", When: (*Model).hasItem, Do: (*Model).open, Shot: "pr-reader",
+	{Keys: []string{"enter"}, Help: "read", Icon: "📖", When: (*Model).hasItem, Do: (*Model).open, Shot: "pr-reader", Featured: "Read long comments with their markdown rendered: code, tables and all.",
 		Doc: "Opens the selected item full-width with its markdown rendered: code blocks, tables and all. `n`/`p` step through items without going back to the list."},
 	{Keys: []string{"space"}, Help: "fold", Icon: "📁", Doc: "Folds the selected item to one line, or unfolds it.", When: (*Model).hasItem, Do: (*Model).toggleCollapse},
 	{Keys: []string{"h", "left"}, Help: "fold · unfold", Icon: "🌳", Doc: "Walks the tree: `h` folds the item, or moves to its parent; `l` unfolds it, or moves to its first reply.", Label: "h/l", When: (*Model).hasItem, Do: (*Model).foldOrParent},

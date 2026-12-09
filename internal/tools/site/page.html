@@ -1,25 +1,81 @@
 {{define "item"}}
-<li>{{if .Children}}<details{{if .Open}} open{{end}}><summary><a href="{{.Href}}"{{if .Current}} class="current"{{end}}><span class="ic">{{.Icon}}</span>{{.Label}}</a></summary>
+<li>{{if .Children}}<details{{if .Open}} open{{end}}><summary><a href="{{.Href}}"{{if .Current}} class="current"{{end}}><span class="ic">{{.Icon}}</span><span class="l">{{.Label}}</span></a></summary>
   <ul>{{range .Children}}{{template "item" .}}{{end}}</ul></details>
-{{else}}<a href="{{.Href}}"{{if .Current}} class="current"{{end}}>{{if .Icon}}<span class="ic">{{.Icon}}</span>{{end}}{{.Label}}</a>{{end}}</li>
+{{else}}<a href="{{.Href}}"{{if .Current}} class="current"{{end}}>{{if .Icon}}<span class="ic">{{.Icon}}</span>{{end}}<span class="l">{{.Label}}</span>{{.Key}}</a>{{end}}</li>
 {{end}}<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{if eq .Page.URL "index.html"}}gh-review: review GitHub pull requests in your terminal{{else}}{{.Page.Title}} · gh-review{{end}}</title>
+<meta name="root" content="{{.Root}}">
+<title>{{if .Page.Home}}gh-review: code review, without leaving the terminal{{else}}{{.Page.Title}} · gh-review{{end}}</title>
 <meta name="description" content="A keyboard- and mouse-driven terminal UI for reviewing GitHub pull requests.">
 <link rel="stylesheet" href="{{.Root}}style.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M8 1 15 8 8 15 1 8z' fill='%237aa2f7'/></svg>">
+<script src="{{.Root}}search.js" defer></script>
 </head>
-<body>
-<header class="top">
-  <a class="brand" href="{{.Root}}index.html"><span class="diamond">◆</span> gh-review</a>
+<body{{if .Page.Home}} class="home"{{end}}>
+<header class="top"><div class="wrap">
+  <a class="brand" href="{{.Root}}"><span class="diamond">◆</span> gh-review</a>
+  <button class="search-btn" data-search type="button"><span>🔍 Search the docs</span><span class="keys"><kbd class="mod">ctrl</kbd><kbd>K</kbd></span></button>
   <nav class="links">
-    <a href="{{.Root}}install.html">Install</a>
+    <a href="{{.Root}}inbox/">Docs</a>
+    <a href="{{.Root}}install/">Install</a>
     <a href="{{.Repo}}">GitHub</a>
   </nav>
-</header>
+</div></header>
+
+<dialog id="search">
+  <input type="search" placeholder="Search features, keys and guides…" aria-label="Search">
+  <ul></ul>
+  <p class="hint"><kbd>↑</kbd><kbd>↓</kbd> move · <kbd>⏎</kbd> open · <kbd>esc</kbd> close</p>
+</dialog>
+
+{{if .Page.Home}}{{with .Page}}
+<main class="landing">
+  <section class="hero">
+    <p class="eyebrow">A GitHub CLI extension</p>
+    <h1>{{.Tagline}}</h1>
+    <p class="lede">{{.Lede}}</p>
+    <div class="cta">
+      <code class="install">gh extension install tristanMatthias/gh-review</code>
+      <a class="button" href="install/">Get started →</a>
+      <a class="button ghost" href="inbox/">Browse the features</a>
+    </div>
+    <div class="screen"><img src="demo.gif" alt="gh-review in use: the inbox, a pull request's threads, a reply, the diff and the activity feed" onerror="this.src='inbox/screenshots/inbox.svg'"></div>
+  </section>
+
+  <section class="body">{{.HTML}}</section>
+
+  {{if .FeaturedPages}}
+  <section class="featured">
+    <h2>Highlights</h2>
+    <p class="sub">Hover a card to see it in action. Every one is recorded from the app by the test suite.</p>
+    <div class="feature-grid">
+      {{range .FeaturedPages}}
+      <a class="feature-card" href="{{call $.Link .}}">
+        <div class="peek">
+          <img class="still" src="{{call $.Rel .StillSrc}}" alt="">
+          {{if .AnimSrc}}<img class="play" data-src="{{call $.Rel .AnimSrc}}" alt="">{{end}}
+        </div>
+        <div class="about">
+          <h3><span class="ic">{{.Icon}}</span>{{.Title}} {{.Key}}</h3>
+          <p>{{.Featured}}</p>
+        </div>
+      </a>
+      {{end}}
+    </div>
+  </section>
+  {{end}}
+
+  <section class="closing">
+    <h2>Try it on a fake project first</h2>
+    <p><code>gh review --demo</code> opens a simulated GitHub, with stacks, failing CI and open threads, so you can try everything without touching a real PR.</p>
+    <a class="button" href="install/">Install gh-review →</a>
+  </section>
+  <footer class="foot wrap"><span>MIT licensed · <a href="{{$.Repo}}">source on GitHub</a></span><span>These docs are generated from the code.</span></footer>
+</main>
+{{end}}{{else}}
 <div class="layout">
   <input type="checkbox" id="menu" hidden>
   <label for="menu" class="menu-toggle">☰ Contents</label>
@@ -54,5 +110,6 @@
     </footer>
   </main>
 </div>
+{{end}}
 </body>
 </html>

@@ -114,6 +114,8 @@ Cycles the file list between a directory tree and a flat list of paths.
 
 ### ☑️ Viewed <kbd>m</kbd>
 
+<!-- featured: Tick off files as you go. It's GitHub's own checkbox, so the web stays in sync. -->
+
 Marks the current file viewed, the same checkbox as on github.com, so it stays in sync with the web. Viewed files are ticked in the file list, and `n`/`p` skip them.
 
 ![Viewed](screenshots/pr-file-viewed.svg)
@@ -143,6 +145,8 @@ Comments on the selected line. **add to review** (`ctrl+s`) queues it as a pendi
 <a id="pr-select-range"></a>
 
 ### 📏 Select range <kbd>v</kbd>
+
+<!-- featured: Select a few lines and comment on all of them, like on github.com. -->
 
 Starts a line range at the cursor: move with `j`/`k` to extend it, then `c` to comment on the whole range. `esc` cancels.
 

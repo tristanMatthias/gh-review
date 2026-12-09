@@ -120,6 +120,7 @@ func (c *crawler) take(path []string, name, screen string) {
 	}
 	if shot.Msg != nil {
 		s.Send(shot.Msg)
+		frames = append(frames, Frame{View: frame()})
 	}
 	shot.Name = name
 	c.visit(Visit{Shot: shot, Screen: screen, Keys: keys, Before: before, Frames: frames, Session: s})

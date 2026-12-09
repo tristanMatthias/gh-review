@@ -72,7 +72,7 @@ var keys = ui.Keymap[*Model]{
 	{Keys: []string{"shift+tab"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = (m.tab + len(tabs) - 1) % len(tabs); return nil }},
 	{Keys: []string{"1"}, Label: "1/2", Help: "jump to tab", Icon: "🔢", Doc: "`1` opens Conversation, `2` Files changed.", Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = 0; return nil }},
 	{Keys: []string{"2"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = 1; return nil }},
-	{Keys: []string{"S"}, Help: "submit review", Icon: "🚀", Do: (*Model).submit, Shot: "pr-submit-review", ShotType: "Looks good, just the two notes above.",
+	{Keys: []string{"S"}, Help: "submit review", Icon: "🚀", Do: (*Model).submit, Shot: "pr-submit-review", Featured: "Send your line comments as one review: approve, comment or request changes.", ShotType: "Looks good, just the two notes above.",
 		Doc: "Submits your review with any pending line comments. Choose the verdict when you send it: `ctrl+s` comment, `ctrl+y` approve, `ctrl+x` request changes. The summary is optional when approving or when there are pending comments."},
 	{Keys: []string{"o"}, Help: "browser", Icon: "🌐", Doc: "Opens the pull request on github.com.", Do: func(m *Model) tea.Cmd {
 		return func() tea.Msg {

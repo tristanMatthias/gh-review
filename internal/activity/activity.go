@@ -65,7 +65,7 @@ var keys = ui.Keymap[*Model]{
 	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(1 << 20); return nil }},
 	{Keys: []string{"enter", "l"}, Help: "open", Icon: "📂", Label: "⏎", When: (*Model).hasSelection, Do: (*Model).open, Shot: "activity-open",
 		Doc: "Opens the pull request with the [conversation](@pullrequest/conversation) scrolled to that comment."},
-	{Keys: []string{"r"}, Help: "reply", Icon: "↩️", When: (*Model).hasSelection, Do: (*Model).reply, Shot: "activity-reply", ShotType: "Thanks, that looks right to me.",
+	{Keys: []string{"r"}, Help: "reply", Icon: "↩️", When: (*Model).hasSelection, Do: (*Model).reply, Shot: "activity-reply", Featured: "Answer a comment straight from the feed, without opening anything.", ShotType: "Thanks, that looks right to me.",
 		Doc: "Replies without leaving the feed: in the thread for review comments, on the pull request otherwise. `ctrl+s` posts."},
 	{Keys: []string{"x"}, Help: "resolve", Icon: "✅", Doc: "Resolves the selected comment's review thread, or reopens it if it's resolved. A resolved thread stops needing you.", When: func(m *Model) bool { return m.hasSelection() && m.cur().Thread != nil }, Do: (*Model).toggleResolved},
 	{Keys: []string{"f"}, Label: "f/F", Help: "filter", Icon: "🎚️", Doc: "Cycles the filters: Needs you, Mentions, Your PRs, Your threads, By you and All. `F` goes backwards.", Do: func(m *Model) tea.Cmd { m.setFilter(m.filter + 1); return nil }},
@@ -286,7 +286,7 @@ func (m *Model) Crumb() string    { return "activity" }
 func (m *Model) Shots() []ui.Shot {
 	var out []ui.Shot
 	for i, f := range filters {
-		out = append(out, ui.Shot{Name: f.Shot, Title: f.Title, Doc: f.Doc, Icon: f.Icon, KeyLabel: "f", Pkg: ui.PkgOf(m), Keys: ui.Repeat("f", i)})
+		out = append(out, ui.Shot{Name: f.Shot, Title: f.Title, Doc: f.Doc, Icon: f.Icon, Featured: f.Featured, KeyLabel: "f", Pkg: ui.PkgOf(m), Keys: ui.Repeat("f", i)})
 	}
 	return append(out, ui.Prefixed(keys.Shots(m), ui.Repeat("f", len(filters)-1)...)...) // on All
 }

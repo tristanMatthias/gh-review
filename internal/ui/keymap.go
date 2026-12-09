@@ -25,6 +25,7 @@ import (
 //     to reach a state where the key applies (say, opening a filter so
 //     "clear filter" can be shown); ShotThen is pressed after it and
 //     ShotType typed, to show it in use (a range selected, then commented).
+//     Featured is a one-line pitch: the feature is shown on the home page.
 type Binding[T any] struct {
 	Keys      []string
 	Help      string
@@ -38,6 +39,7 @@ type Binding[T any] struct {
 	ShotType  string
 	Doc       string
 	Icon      string
+	Featured  string
 }
 
 type Keymap[T any] []Binding[T]
@@ -86,7 +88,7 @@ func (k Keymap[T]) Shots(t T) []Shot {
 			label = PrettyKey(b.Keys[0])
 		}
 		s := Shot{Name: name, Title: b.Help, Doc: b.Doc, Icon: b.Icon, KeyLabel: label, Pkg: pkg,
-			Before: b.ShotSetup, Keys: append([]string{b.Keys[0]}, b.ShotThen...), Type: b.ShotType, Auto: b.Shot == ""}
+			Before: b.ShotSetup, Keys: append([]string{b.Keys[0]}, b.ShotThen...), Type: b.ShotType, Auto: b.Shot == "", Featured: b.Featured}
 		if b.When != nil {
 			s.Ready = func() bool { return b.When(t) }
 		}
