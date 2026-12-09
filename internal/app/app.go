@@ -45,6 +45,7 @@ type Model struct {
 	stack    []ui.Screen // stack[0] is the current page's screen
 	composer ui.Composer
 	help     bool // the ? overlay is open
+	update   updatePrompt
 	viewer   string
 	toast    ui.ToastMsg
 	toastID  int
@@ -68,7 +69,7 @@ func (m *Model) Init() tea.Cmd {
 	cmds := []tea.Cmd{func() tea.Msg {
 		login, _ := m.gh.Viewer()
 		return viewerMsg(login)
-	}}
+	}, checkUpdate}
 	for _, p := range m.pages {
 		cmds = append(cmds, p.Screen.Init())
 	}
@@ -118,6 +119,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			s.SetSize(m.w, m.bodyH())
 		}
 		return m, nil
+	case updateFoundMsg:
+		m.update = updatePrompt{rel: msg.rel, open: true}
+		return m, nil
+	case updateDoneMsg:
+		return m, m.updateDone(msg)
 	case viewerMsg:
 		m.viewer = string(msg)
 		return m, nil
@@ -149,6 +155,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.composer.Open {
 			return m, m.composer.Update(msg)
 		}
+		if m.update.open {
+			return m, m.updateKey(msg.String())
+		}
 		if m.help { // the overlay is modal: any of its close keys shut it, the rest are swallowed
 			m.help = !slices.Contains([]string{"?", "esc", "q"}, msg.String())
 			return m, nil
@@ -165,7 +174,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.top().Update(msg)
 	case tea.MouseClickMsg:
-		if m.composer.Open || msg.Button != tea.MouseLeft {
+		if m.composer.Open || m.update.open || msg.Button != tea.MouseLeft {
 			return m, nil
 		}
 		if m.help { // click anywhere closes it
@@ -174,7 +183,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.routeMouse(msg.X, msg.Y, 0)
 	case tea.MouseWheelMsg:
-		if m.composer.Open || m.help {
+		if m.composer.Open || m.help || m.update.open {
 			return m, nil
 		}
 		delta := map[tea.MouseButton]int{tea.MouseWheelUp: -3, tea.MouseWheelDown: 3}[msg.Button]
@@ -255,6 +264,12 @@ func (m *Model) View() tea.View {
 		x := max(0, (m.w-lipgloss.Width(box))/2)
 		y := max(1, (m.h-lipgloss.Height(box))/2)
 		layers = append(layers, lipgloss.NewLayer(box).X(x).Y(y).Z(10).ID("composer"))
+	}
+	if m.update.open {
+		box := updateView(&m.update, m.w, m.h)
+		x := max(0, (m.w-lipgloss.Width(box))/2)
+		y := max(1, (m.h-lipgloss.Height(box))/2)
+		layers = append(layers, lipgloss.NewLayer(box).X(x).Y(y).Z(30).ID("update"))
 	}
 	m.comp = lipgloss.NewCompositor(layers...)
 
