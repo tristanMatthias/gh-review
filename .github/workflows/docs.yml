@@ -35,6 +35,7 @@ jobs:
         with:
           go-version-file: go.mod
           check-latest: true
+      - run: go build -o bin/gh-review .
       - uses: charmbracelet/vhs-action@0aaf74bab0f8f2acdeb31659800925cce8923073 # v3.0.0
         with:
           path: docs/demo.tape
