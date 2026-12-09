@@ -1,5 +1,5 @@
-# Keeps the screenshots in docs/screenshots in step with the code (they are
-# generated from the Shot tags) and records the demo video.
+# Keeps docs/ in step with the code (screenshots and feature pages are
+# generated from the Shot and Doc tags). pages.yml publishes them.
 name: docs
 on:
   pull_request:
@@ -17,29 +17,13 @@ jobs:
         with:
           go-version-file: go.mod
           check-latest: true
-      - run: make screenshots
-      - name: Screenshots are up to date
+      - run: make docs
+      - name: Docs are up to date
         run: |
-          if ! git diff --quiet -- docs/screenshots || [ -n "$(git status --porcelain -- docs/screenshots)" ]; then
-            git status --short -- docs/screenshots
-            echo "::error::docs/screenshots is stale: run 'make screenshots' and commit the result."
+          if [ -n "$(git status --porcelain -- docs)" ]; then
+            git status --short -- docs
+            git diff --stat -- docs
+            echo "::error::docs/ is stale: run 'make docs' and commit the result."
             exit 1
           fi
 
-  demo:
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          check-latest: true
-      - run: go build -o bin/gh-review .
-      - uses: charmbracelet/vhs-action@0aaf74bab0f8f2acdeb31659800925cce8923073 # v3.0.0
-        with:
-          path: docs/demo.tape
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: demo
-          path: docs/demo.gif

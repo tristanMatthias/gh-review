@@ -47,13 +47,16 @@ func New(s *session.Session) *Model { return &Model{s: s, version: -1, toggled: 
 // ---- keymaps: navigation differs per mode, actions are shared ----
 
 var actions = ui.Keymap[*Model]{
-	{Keys: []string{"r"}, Help: "reply", When: (*Model).hasItem, Do: (*Model).reply, Shot: "pr-reply", ShotType: "Done, pushed a fix with a test for the missing header."},
+	{Keys: []string{"r"}, Help: "reply", When: (*Model).hasItem, Do: (*Model).reply, Shot: "pr-reply", ShotType: "Done, pushed a fix with a test for the missing header.",
+		Doc: "Replies to the selected thread, or comments on the pull request when a top-level comment or review is selected. The thread's code is shown above the text box. `ctrl+s` posts."},
 	{Keys: []string{"x"}, Help: "resolve", When: (*Model).onThread, Do: func(m *Model) tea.Cmd { return m.s.ToggleResolved(*m.cur().thread) }},
 	{Keys: []string{"d"}, Help: "show in diff", When: func(m *Model) bool { return m.hasItem() && m.cur().canJump() }, Do: func(m *Model) tea.Cmd {
 		t := m.cur().thread
 		return ui.Emit(session.JumpMsg{Path: t.Path, Line: t.Line, Side: t.Side})
-	}, Shot: "pr-show-in-diff"},
-	{Keys: []string{"c"}, Help: "comment", Do: (*Model).newComment, Shot: "pr-comment", ShotType: "Thanks for the reviews! All feedback is addressed."},
+	}, Shot: "pr-show-in-diff",
+		Doc: "Jumps to the thread's line in [Files changed](@pullrequest/diff), with the thread open beside the code."},
+	{Keys: []string{"c"}, Help: "comment", Do: (*Model).newComment, Shot: "pr-comment", ShotType: "Thanks for the reviews! All feedback is addressed.",
+		Doc: "Adds a top-level comment to the pull request. Markdown works; `ctrl+s` posts, `esc` cancels."},
 }
 
 var listKeys = append(ui.Keymap[*Model]{
@@ -63,11 +66,13 @@ var listKeys = append(ui.Keymap[*Model]{
 	{Keys: []string{"ctrl+u", "pgup"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-max(1, m.listH()/6)); return nil }},
 	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1 << 20); return nil }},
 	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(1 << 20); return nil }},
-	{Keys: []string{"enter"}, Help: "read", When: (*Model).hasItem, Do: (*Model).open, Shot: "pr-reader"},
+	{Keys: []string{"enter"}, Help: "read", When: (*Model).hasItem, Do: (*Model).open, Shot: "pr-reader",
+		Doc: "Opens the selected item full-width with its markdown rendered: code blocks, tables and all. `n`/`p` step through items without going back to the list."},
 	{Keys: []string{"space"}, Help: "fold", When: (*Model).hasItem, Do: (*Model).toggleCollapse},
 	{Keys: []string{"h", "left"}, Help: "fold · unfold", Label: "h/l", When: (*Model).hasItem, Do: (*Model).foldOrParent},
 	{Keys: []string{"l", "right"}, Hidden: true, When: (*Model).hasItem, Do: (*Model).unfoldOrChild},
-	{Keys: []string{"z"}, Help: "fold all", When: (*Model).hasItem, Do: (*Model).collapseAll, Shot: "pr-folded"},
+	{Keys: []string{"z"}, Help: "fold all", When: (*Model).hasItem, Do: (*Model).collapseAll, Shot: "pr-folded",
+		Doc: "Folds every item to its first line, for a quick overview of a long discussion. `space` folds or unfolds just one; `h`/`l` walk in and out of threads."},
 	{Keys: []string{"f"}, Label: "f/F", Help: "filter", Do: func(m *Model) tea.Cmd { m.setFilter(m.filter + 1); return nil }},
 	{Keys: []string{"F"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.setFilter(m.filter - 1); return nil }},
 }, actions...)
@@ -98,7 +103,7 @@ func (m *Model) Shots() []ui.Shot {
 	var out []ui.Shot
 	for i, f := range filters {
 		if f.Shot != "" {
-			out = append(out, ui.Shot{Name: f.Shot, Doc: f.Title + " filter", Keys: ui.Repeat("f", i)})
+			out = append(out, ui.Shot{Name: f.Shot, Title: f.Title, Doc: f.Doc, KeyLabel: "f", Pkg: ui.PkgOf(m), Keys: ui.Repeat("f", i)})
 		}
 	}
 	return append(out, listKeys.Shots(m)...)

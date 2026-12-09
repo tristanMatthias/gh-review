@@ -26,27 +26,41 @@ them for users:
   then `d.Press("j", "enter")`, `d.Type("text")`, `d.Compose("approve", "")`,
   and assert on `d.Contains(...)`, `d.Pushed()`, `d.Toasts()`.
 
-### End-to-end tests and screenshots
+### End-to-end tests
 
 `internal/github/sim` is a simulated GitHub: an `acme` project with PRs in
 every state (stacks, failing CI, review requests, threads, bots, mentions)
-that responds to comments, reviews, resolves and viewed-marks. It backs:
+that responds to comments, reviews, resolves and viewed-marks. It backs
+`gh review --demo`, the tests in `internal/e2e`, and the docs.
 
-- `gh review --demo`: try the app with no account
-- `internal/e2e`: tests that drive the whole app against it
-- `make screenshots`: a screenshot of every tagged state, in `docs/screenshots`
+### Documentation
 
-**Adding a feature? Tag it.** Give its key binding (or tab, or filter) a
-`Shot` name, and `ShotType` if it opens a text box:
+The docs live next to the code they describe, and `make docs` assembles
+them; the [website](https://tristanmatthias.github.io/gh-review/) is built
+from the result.
 
-```go
-{Keys: []string{"c"}, Help: "comment", Do: (*Model).newComment,
-	Shot: "pr-comment", ShotType: "Thanks for the reviews!"},
-```
+- **A feature package's intro** is its `doc.md`, e.g.
+  `internal/pullrequest/diff/doc.md`, with a title, an order and a `hero`
+  screenshot in its front matter. It becomes
+  `docs/features/pullrequest/diff.md`: the docs tree mirrors `internal/`.
+- **Each feature** is documented on its key binding, tab or filter: `Shot`
+  names its screenshot, `ShotType` is text to type after the key, and `Doc`
+  explains it.
 
-`TestEveryShot` then checks the state is reachable and changes the screen,
-and `make screenshots` captures it. CI fails if `docs/screenshots` is stale,
-so commit the regenerated files with your change.
+  ```go
+  {Keys: []string{"c"}, Help: "comment", Do: (*Model).newComment,
+  	Shot: "pr-comment", ShotType: "Thanks for the reviews!",
+  	Doc: "Adds a top-level comment to the pull request."},
+  ```
+
+- **Guides** (`docs/*.md`) are written by hand. `<!-- shot:NAME --><!-- /shot -->`
+  embeds a screenshot, and `(@pullrequest/diff)` links to a feature's page.
+
+`make docs` crawls the app against the simulated GitHub, performs every
+`Shot`, screenshots it, and writes the pages. `TestEveryShot` checks every
+state is reachable. A shot without a `Doc`, or a package without a `doc.md`,
+fails the build, and CI fails if `docs/` is stale, so commit the regenerated
+files with your change. `make site` builds the website into `_site/`.
 
 Tests that hit the real GitHub API are skipped by default. Run them with
 `GH_LIVE=1 go test ./internal/github/` while logged in with `gh auth login`.

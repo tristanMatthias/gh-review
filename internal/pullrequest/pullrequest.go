@@ -35,14 +35,16 @@ var tabs = []struct {
 	Count func(*session.Session) int
 	Pane  func(*Model) pane
 	Shot  string // screenshot of the tab (see ui.Shot); the first is the screen's own
+	Doc   string // what the tab is for, in the docs
 }{
 	{"Conversation", func(s *session.Session) int {
 		if s.Detail == nil {
 			return 0
 		}
 		return len(s.Detail.IssueComments) + len(s.Detail.Threads)
-	}, func(m *Model) pane { return m.conv }, ""},
-	{"Files changed", func(s *session.Session) int { return len(s.Files) }, func(m *Model) pane { return m.diff }, "pr-files"},
+	}, func(m *Model) pane { return m.conv }, "", ""},
+	{"Files changed", func(s *session.Session) int { return len(s.Files) }, func(m *Model) pane { return m.diff }, "pr-files",
+		"The [changed files](@pullrequest/diff): a file list beside a syntax-highlighted diff, with review threads shown inline at their lines."},
 }
 
 // headerH is the boxed title card (border + title + meta + border), the tab
@@ -69,7 +71,8 @@ var keys = ui.Keymap[*Model]{
 	{Keys: []string{"shift+tab"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = (m.tab + len(tabs) - 1) % len(tabs); return nil }},
 	{Keys: []string{"1"}, Label: "1/2", Help: "jump to tab", Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = 0; return nil }},
 	{Keys: []string{"2"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = 1; return nil }},
-	{Keys: []string{"S"}, Help: "submit review", Do: (*Model).submit, Shot: "pr-submit-review", ShotType: "Looks good, just the two notes above."},
+	{Keys: []string{"S"}, Help: "submit review", Do: (*Model).submit, Shot: "pr-submit-review", ShotType: "Looks good, just the two notes above.",
+		Doc: "Submits your review with any pending line comments. Choose the verdict when you send it: `ctrl+s` comment, `ctrl+y` approve, `ctrl+x` request changes. The summary is optional when approving or when there are pending comments."},
 	{Keys: []string{"o"}, Help: "browser", Do: func(m *Model) tea.Cmd {
 		return func() tea.Msg {
 			if err := gh.OpenInBrowser(m.s.PR.URL); err != nil {
@@ -89,7 +92,7 @@ func (m *Model) Shots() []ui.Shot {
 	for i, t := range tabs {
 		key := strconv.Itoa(i + 1)
 		if t.Shot != "" {
-			out = append(out, ui.Shot{Name: t.Shot, Doc: t.Title + " tab", Keys: []string{key}})
+			out = append(out, ui.Shot{Name: t.Shot, Title: t.Title, Doc: t.Doc, KeyLabel: key, Pkg: ui.PkgOf(m), Keys: []string{key}})
 		}
 		if s, ok := t.Pane(m).(ui.Shooter); ok {
 			out = append(out, ui.Prefixed(s.Shots(), key)...)

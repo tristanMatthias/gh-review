@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{if eq .Page.File "index.md"}}gh-review: review GitHub pull requests in your terminal{{else}}{{.Page.Title}} · gh-review{{end}}</title>
+<meta name="description" content="A keyboard- and mouse-driven terminal UI for reviewing GitHub pull requests.">
+<link rel="stylesheet" href="{{.Root}}style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M8 1 15 8 8 15 1 8z' fill='%237aa2f7'/></svg>">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="{{.Root}}index.html"><span class="diamond">◆</span> gh-review</a>
+  <nav class="links">
+    <a href="{{.Root}}install.html">Install</a>
+    <a href="{{.Repo}}">GitHub</a>
+  </nav>
+</header>
+<div class="layout">
+  <input type="checkbox" id="menu" hidden>
+  <label for="menu" class="menu-toggle">☰ Contents</label>
+  <aside class="sidebar">
+    {{range .Nav}}
+    <p class="group">{{.Label}}</p>
+    <ul>
+      {{range .Children}}
+      <li><a href="{{.Href}}"{{if .Current}} class="current"{{end}}>{{.Label}}</a>
+        {{if .Children}}<ul>{{range .Children}}<li><a href="{{.Href}}"{{if .Current}} class="current"{{end}}>{{.Label}}</a></li>{{end}}</ul>{{end}}
+      </li>
+      {{end}}
+    </ul>
+    {{end}}
+  </aside>
+  <main class="content">
+    {{.Page.HTML}}
+    <footer class="foot">
+      <a href="{{.Edit}}">Edit this page</a>
+      <span>Screenshots are taken from <code>gh review --demo</code> by the test suite.</span>
+    </footer>
+  </main>
+</div>
+</body>
+</html>
