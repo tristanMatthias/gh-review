@@ -1,0 +1,54 @@
+{
+ "data": {
+  "search": {
+   "nodes": [
+    {
+     "id": "PR3",
+     "number": 3,
+     "title": "PR 3",
+     "url": "https://github.com/o/r/pull/3",
+     "state": "OPEN",
+     "isDraft": true,
+     "reviewDecision": "REVIEW_REQUIRED",
+     "mergeable": "MERGEABLE",
+     "additions": 10,
+     "deletions": 2,
+     "changedFiles": 3,
+     "createdAt": "2026-12-01T00:00:00Z",
+     "updatedAt": "2026-12-04T00:00:00Z",
+     "headRefName": "feat-3",
+     "baseRefName": "main",
+     "headRefOid": "abc",
+     "author": null,
+     "repository": {
+      "nameWithOwner": "o/r"
+     },
+     "commits": {
+      "nodes": [
+       {
+        "commit": {
+         "statusCheckRollup": {
+          "state": "SUCCESS"
+         }
+        }
+       }
+      ]
+     },
+     "comments": {
+      "totalCount": 4
+     },
+     "reviewThreads": {
+      "nodes": [
+       {
+        "isResolved": true
+       },
+       {
+        "isResolved": false
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}
