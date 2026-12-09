@@ -24,7 +24,7 @@ type Model struct {
 	rows       []row
 	scroll     ui.Scroll
 	tree       ui.Scroll // Offset only; the cursor is m.file
-	built      [4]int    // file, width, session version, fold version
+	built      [5]int    // file, width, session version, fold version, theme version
 	hl         map[*gitdiff.TextFragment][]ui.Line
 	expanded   map[string]bool // resolved threads opened by the user
 	collapsed  map[string]bool // unresolved threads folded by the user
@@ -55,7 +55,7 @@ func (m *Model) toggleHideViewed() tea.Cmd {
 }
 
 func New(s *session.Session) *Model {
-	return &Model{s: s, visual: -1, built: [4]int{-1},
+	return &Model{s: s, visual: -1, built: [5]int{-1},
 		hideTree: hideTreeSetting.Get(false), hideViewed: hideViewedSetting.Get(false), treeMode: treeModeSetting.Get(0) % len(layouts),
 		hl: map[*gitdiff.TextFragment][]ui.Line{}, expanded: map[string]bool{}, collapsed: map[string]bool{}}
 }
@@ -193,7 +193,7 @@ func (m *Model) ensure() {
 		}
 	}
 	m.file = max(0, min(m.file, len(m.s.Files)-1))
-	key := [4]int{m.file, m.diffW(), m.s.Version, m.folds}
+	key := [5]int{m.file, m.diffW(), m.s.Version, m.folds, int(ui.ThemeVersion.Load())}
 	if key == m.built {
 		return
 	}
