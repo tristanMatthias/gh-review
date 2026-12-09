@@ -84,7 +84,7 @@ type Comment struct {
 }
 
 type Review struct {
-	ID           string
+	ID, URL      string
 	Author, Body string
 	State        ReviewState
 	CreatedAt    time.Time
@@ -108,9 +108,21 @@ func (t Thread) At() time.Time {
 	return t.Comments[0].CreatedAt
 }
 
+// MergeMethod is how a pull request is merged; GitHub's names.
+type MergeMethod string
+
+const (
+	MergeSquash MergeMethod = "SQUASH"
+	MergeCommit MergeMethod = "MERGE"
+	MergeRebase MergeMethod = "REBASE"
+)
+
 type Detail struct {
 	PullRequest
 	Body          string
+	MergeState    string        // GitHub's mergeStateStatus: CLEAN, BLOCKED, BEHIND, DIRTY, UNSTABLE, DRAFT…
+	MergeMethods  []MergeMethod // the ones the repository allows, in GitHub's order of preference
+	CanUpdate     bool          // you may merge it, or change its draft state
 	IssueComments []Comment
 	Reviews       []Review
 	Threads       []Thread

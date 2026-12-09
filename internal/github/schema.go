@@ -72,6 +72,7 @@ type reviewCommentNode struct {
 
 type reviewNode struct {
 	ID          string
+	URL         string `graphql:"url"`
 	State       string
 	Body        string
 	SubmittedAt *time.Time
@@ -131,7 +132,12 @@ type feedQuery struct {
 
 type prDetail struct {
 	prCore
-	Body     string
+	Body             string
+	MergeStateStatus string
+	ViewerCanUpdate  bool
+	MergeSettings    struct {
+		MergeCommitAllowed, SquashMergeAllowed, RebaseMergeAllowed bool
+	} `graphql:"mergeSettings: repository"`
 	Comments struct {
 		Nodes []commentNode
 	} `graphql:"comments(first: 100)"`
@@ -185,6 +191,21 @@ type MarkFileAsViewedInput struct {
 }
 
 type UnmarkFileAsViewedInput MarkFileAsViewedInput
+
+type MergePullRequestInput struct {
+	PullRequestID  string      `json:"pullRequestId"`
+	MergeMethod    MergeMethod `json:"mergeMethod"`
+	CommitHeadline string      `json:"commitHeadline,omitempty"`
+	CommitBody     string      `json:"commitBody,omitempty"`
+}
+
+type ConvertPullRequestToDraftInput struct {
+	PullRequestID string `json:"pullRequestId"`
+}
+
+type MarkPullRequestReadyForReviewInput struct {
+	PullRequestID string `json:"pullRequestId"`
+}
 
 type ResolveReviewThreadInput struct {
 	ThreadID string `json:"threadId"`

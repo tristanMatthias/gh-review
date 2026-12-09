@@ -70,7 +70,7 @@ func (m *Model) Init() tea.Cmd {
 	cmds := []tea.Cmd{func() tea.Msg {
 		login, _ := m.gh.Viewer()
 		return viewerMsg(login)
-	}, checkUpdate, tea.RequestBackgroundColor}
+	}, checkUpdate, pollUpdates(), tea.RequestBackgroundColor}
 	for _, p := range m.pages {
 		cmds = append(cmds, p.Screen.Init())
 	}
@@ -141,8 +141,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case updateFoundMsg:
-		m.update = updatePrompt{rel: msg.rel, open: true}
+		if msg.rel.Tag == m.update.shown || m.update.open {
+			return m, nil
+		}
+		m.update = updatePrompt{rel: msg.rel, open: true, shown: msg.rel.Tag}
 		return m, nil
+	case updateTickMsg:
+		return m, tea.Batch(checkUpdate, pollUpdates())
 	case updateDoneMsg:
 		return m, m.updateDone(msg)
 	case viewerMsg:
@@ -192,6 +197,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if i, ok := m.pageKey(msg.String()); ok {
 			return m, m.switchTo(i)
+		}
+		if msg.String() == "y" {
+			if l, ok := m.top().(ui.Linker); ok {
+				return m, ui.CopyLink(l.Link())
+			}
 		}
 		return m, m.top().Update(msg)
 	case tea.MouseClickMsg:
@@ -387,6 +397,7 @@ func (m *Model) helpSections() []ui.HelpSection {
 		global.Items = append(global.Items, ui.HelpItem{Key: p.Key, Desc: p.Emoji + " " + p.Title, Off: i == m.page && len(m.stack) == 1})
 	}
 	global.Items = append(global.Items,
+		ui.HelpItem{Key: "y", Desc: "copy link"},
 		ui.HelpItem{Key: "?", Desc: "this help"},
 		ui.HelpItem{Key: "^c", Desc: "quit"},
 	)

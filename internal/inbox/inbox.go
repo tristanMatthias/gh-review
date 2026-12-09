@@ -386,3 +386,11 @@ func (m *Model) tabBar() []*lipgloss.Layer {
 	}
 	return out
 }
+
+// Link is the selected pull request's, for y.
+func (m *Model) Link() (string, string) {
+	if !m.hasSelection() {
+		return "", ""
+	}
+	return m.selected().URL, "pull request"
+}

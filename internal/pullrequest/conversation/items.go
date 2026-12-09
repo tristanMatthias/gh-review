@@ -185,7 +185,7 @@ func collect(d *gh.Detail) []item {
 		ts := kids[r.ID]
 		slices.SortFunc(ts, func(a, b *gh.Thread) int { return cmp.Or(strings.Compare(a.Path, b.Path), a.Line-b.Line) })
 		shown[r.ID] = true
-		items = append(items, item{key: "review:" + r.ID, kind: kindReview, at: r.CreatedAt, author: r.Author, body: r.Body, review: r.State, kids: ts})
+		items = append(items, item{key: "review:" + r.ID, kind: kindReview, at: r.CreatedAt, author: r.Author, body: r.Body, review: r.State, kids: ts, url: r.URL})
 	}
 	for i := range d.Threads {
 		t := &d.Threads[i]

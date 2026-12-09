@@ -147,6 +147,21 @@ func (s *Session) Submit(event gh.ReviewEvent, body string) tea.Cmd {
 	}
 }
 
+// Merge merges the pull request. message is the commit's: its first line
+// the headline, the rest the body; empty leaves GitHub's default.
+func (s *Session) Merge(method gh.MergeMethod, message string) tea.Cmd {
+	head, body, _ := strings.Cut(strings.TrimSpace(message), "\n")
+	return s.do("merged #"+fmt.Sprint(s.PR.Number), func() error {
+		return s.GH.Merge(s.PR.ID, method, strings.TrimSpace(head), strings.TrimSpace(body))
+	})
+}
+
+// SetDraft turns the pull request into a draft, or marks it ready for review.
+func (s *Session) SetDraft(draft bool) tea.Cmd {
+	done := map[bool]string{true: "converted to draft", false: "ready for review"}[draft]
+	return s.do(done, func() error { return s.GH.SetDraft(s.PR.ID, draft) })
+}
+
 // Viewed reports whether you've marked path as viewed.
 func (s *Session) Viewed(path string) bool { return s.Detail != nil && s.Detail.Viewed[path] }
 

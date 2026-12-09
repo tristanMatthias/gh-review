@@ -184,12 +184,12 @@ func (w *World) commentNode(p *PR, c Comment) obj {
 	return obj{"id": c.ID, "body": c.Body, "url": p.url() + "#" + c.ID, "createdAt": c.At, "author": actor(c.Author)}
 }
 
-func (w *World) reviewNode(r Review) obj {
+func (w *World) reviewNode(p *PR, r Review) obj {
 	var submitted any
 	if r.State != "PENDING" {
 		submitted = r.At
 	}
-	return obj{"id": r.ID, "state": r.State, "body": r.Body, "submittedAt": submitted, "createdAt": r.At, "author": actor(r.Author)}
+	return obj{"id": r.ID, "state": r.State, "body": r.Body, "submittedAt": submitted, "createdAt": r.At, "author": actor(r.Author), "url": p.url() + "#pullrequestreview-" + r.ID}
 }
 
 func (w *World) threadNode(p *PR, t Thread, last int) obj {
@@ -228,7 +228,7 @@ func (w *World) feed(p *PR) obj {
 		cs = append(cs, w.commentNode(p, c))
 	}
 	for _, r := range lastN(p.Reviews, 20) {
-		rs = append(rs, w.reviewNode(r))
+		rs = append(rs, w.reviewNode(p, r))
 	}
 	for _, t := range lastN(p.Threads, 40) {
 		ts = append(ts, w.threadNode(p, t, 15))
@@ -253,6 +253,15 @@ func (w *World) detail(p *PR) obj {
 		fs = append(fs, obj{"path": f.Path, "viewerViewedState": state})
 	}
 	o["body"] = p.Body
+	o["viewerCanUpdate"] = true
+	o["mergeSettings"] = obj{"mergeCommitAllowed": true, "squashMergeAllowed": true, "rebaseMergeAllowed": false}
+	o["mergeStateStatus"] = map[bool]string{true: "DRAFT", false: map[string]string{"CONFLICTING": "DIRTY"}[p.Mergeable]}[p.Draft]
+	if o["mergeStateStatus"] == "" {
+		o["mergeStateStatus"] = map[string]string{"FAILURE": "UNSTABLE", "PENDING": "BLOCKED"}[p.Checks]
+	}
+	if o["mergeStateStatus"] == "" {
+		o["mergeStateStatus"] = "CLEAN"
+	}
 	o["reviewThreads"] = obj{"nodes": orEmpty(ts)}
 	o["files"] = obj{"nodes": orEmpty(fs)}
 	return o
@@ -328,6 +337,25 @@ func (w *World) mutate(op string, input any) error {
 			p.Decision = state
 		}
 		p.Updated, p.ReviewRequested, p.Involved = now, false, true
+	case "MergePullRequest":
+		p := w.pr(str("pullRequestId"))
+		switch {
+		case p == nil:
+			return fmt.Errorf("no pull request %s", str("pullRequestId"))
+		case p.State != "OPEN":
+			return fmt.Errorf("pull request is not open")
+		case p.Draft:
+			return fmt.Errorf("pull request is still a draft")
+		case p.Mergeable == "CONFLICTING":
+			return fmt.Errorf("pull request is not mergeable: it has conflicts")
+		}
+		p.State, p.Updated = "MERGED", now
+	case "ConvertPullRequestToDraft", "MarkPullRequestReadyForReview":
+		p := w.pr(str("pullRequestId"))
+		if p == nil {
+			return fmt.Errorf("no pull request %s", str("pullRequestId"))
+		}
+		p.Draft, p.Updated = op == "ConvertPullRequestToDraft", now
 	default:
 		return fmt.Errorf("sim: unsupported mutation %s", op)
 	}
