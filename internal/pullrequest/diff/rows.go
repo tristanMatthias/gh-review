@@ -1,0 +1,286 @@
+package diff
+
+import (
+	"fmt"
+	"image/color"
+	"path"
+	"strconv"
+	"strings"
+
+	"charm.land/lipgloss/v2"
+	"github.com/alecthomas/chroma/v2"
+	"github.com/bluekeyes/go-gitdiff/gitdiff"
+
+	gh "github.com/tristanmatthias/gh-review/internal/github"
+	"github.com/tristanmatthias/gh-review/internal/ui"
+)
+
+// opStyle describes how each kind of diff line is painted.
+type opStyle struct {
+	Marker       string
+	Bg, Gutter   color.Color
+	MarkerColour color.Color
+}
+
+var ops = map[gitdiff.LineOp]opStyle{
+	gitdiff.OpContext: {" ", nil, nil, ui.Muted},
+	gitdiff.OpAdd:     {"+", ui.AddBg, ui.AddGutter, ui.Green},
+	gitdiff.OpDelete:  {"-", ui.DelBg, ui.DelGutter, ui.Red},
+}
+
+// fileKinds classifies a changed file; first match wins.
+var fileKinds = []struct {
+	Is    func(*gitdiff.File) bool
+	Badge ui.Badge
+}{
+	{func(f *gitdiff.File) bool { return f.IsNew }, ui.Badge{Glyph: "A", Label: "added", Color: ui.Green}},
+	{func(f *gitdiff.File) bool { return f.IsDelete }, ui.Badge{Glyph: "D", Label: "deleted", Color: ui.Red}},
+	{func(f *gitdiff.File) bool { return f.IsRename }, ui.Badge{Glyph: "R", Label: "renamed", Color: ui.Blue}},
+	{func(f *gitdiff.File) bool { return f.IsBinary }, ui.Badge{Glyph: "B", Label: "binary", Color: ui.Muted}},
+	{func(*gitdiff.File) bool { return true }, ui.Badge{Glyph: "M", Label: "modified", Color: ui.Yellow}},
+}
+
+func kindOf(f *gitdiff.File) ui.Badge {
+	for _, k := range fileKinds {
+		if k.Is(f) {
+			return k.Badge
+		}
+	}
+	return ui.FallbackBadge
+}
+
+func pathOf(f *gitdiff.File) string {
+	if f.IsDelete {
+		return f.OldName
+	}
+	return f.NewName
+}
+
+func stats(f *gitdiff.File) (add, del int) {
+	for _, fr := range f.TextFragments {
+		add += int(fr.LinesAdded)
+		del += int(fr.LinesDeleted)
+	}
+	return
+}
+
+type rowKind int
+
+const (
+	rowHunk rowKind = iota
+	rowCode
+	rowBlock // a line of a rendered thread / draft / notice card
+)
+
+type row struct {
+	kind     rowKind
+	op       gitdiff.LineOp
+	old, new int
+	code     ui.Line
+	text     string
+	head     bool // selectable
+	block    int  // index of the block's head row
+	thread   *gh.Thread
+	draft    int // index into session drafts, -1 if none
+	marks    ui.Line
+}
+
+// anchor is where a comment on this row lands, in GitHub's coordinates.
+func (r row) anchor() (gh.Side, int) {
+	if r.op == gitdiff.OpDelete {
+		return gh.SideLeft, r.old
+	}
+	return gh.SideRight, r.new
+}
+
+func (r row) selectable() bool { return r.kind == rowCode || (r.kind == rowBlock && r.head) }
+
+type location struct {
+	side gh.Side
+	line int
+}
+
+// build lays a file out as rows: hunks, code, and comment cards placed under
+// the line they're anchored to.
+func (m *Model) build(f *gitdiff.File, width int) []row {
+	var rows []row
+	p := pathOf(f)
+	threads := map[location][]gh.Thread{}
+	var orphans []gh.Thread
+	for _, t := range m.s.Threads(p) {
+		if t.Line == 0 {
+			orphans = append(orphans, t)
+			continue
+		}
+		k := location{t.Side, t.Line}
+		threads[k] = append(threads[k], t)
+	}
+	drafts := map[location][]int{}
+	for i, d := range m.s.Drafts {
+		if d.Path == p {
+			k := location{d.Side, d.Line}
+			drafts[k] = append(drafts[k], i)
+		}
+	}
+
+	gw := m.gutterWidth(f)
+	addBlock := func(lines []string, t *gh.Thread, draft int) {
+		head := len(rows)
+		for i, l := range lines {
+			rows = append(rows, row{kind: rowBlock, text: l, head: i == 0, block: head, thread: t, draft: draft})
+		}
+	}
+
+	indent := min(gw, max(2, width/12)) // cards sit under the code, but don't waste narrow panes
+	for i := range orphans {
+		addBlock(m.threadCard(orphans[i], width, indent), &orphans[i], -1)
+	}
+	if f.IsBinary || len(f.TextFragments) == 0 {
+		msg := map[bool]string{true: "binary file not shown", false: "no textual changes (mode or rename only)"}[f.IsBinary]
+		addBlock([]string{"", ui.L(ui.Gap(gw), ui.S(msg, ui.Dim.Italic(true))).Render(width, nil)}, nil, -1)
+		return rows
+	}
+
+	lexer := lexerFor(p, "")
+	for _, frag := range f.TextFragments {
+		code := m.highlighted(lexer, frag)
+		header := fmt.Sprintf("@@ -%d,%d +%d,%d @@ %s", frag.OldPosition, frag.OldLines, frag.NewPosition, frag.NewLines, strings.TrimSpace(frag.Comment))
+		rows = append(rows, row{kind: rowHunk, text: header, draft: -1})
+		old, nw := int(frag.OldPosition), int(frag.NewPosition)
+		for i, l := range frag.Lines {
+			r := row{kind: rowCode, op: l.Op, code: code[i], draft: -1}
+			switch l.Op {
+			case gitdiff.OpAdd:
+				r.new = nw
+				nw++
+			case gitdiff.OpDelete:
+				r.old = old
+				old++
+			default:
+				r.old, r.new = old, nw
+				old++
+				nw++
+			}
+			side, line := r.anchor()
+			ts, ds := threads[location{side, line}], drafts[location{side, line}]
+			r.marks = marks(ts, ds)
+			rows = append(rows, r)
+			for i := range ts {
+				addBlock(m.threadCard(ts[i], width, indent), &ts[i], -1)
+			}
+			for _, di := range ds {
+				addBlock(m.draftCard(m.s.Drafts[di], width, indent), nil, di)
+			}
+		}
+	}
+	return rows
+}
+
+func marks(ts []gh.Thread, ds []int) ui.Line {
+	switch {
+	case len(ds) > 0:
+		return ui.L(ui.PendingBadge.Seg())
+	case len(ts) == 0:
+		return nil
+	}
+	for _, t := range ts {
+		if !t.IsResolved {
+			return ui.L(ui.OpenThread.Seg())
+		}
+	}
+	return ui.L(ui.ResolvedBadge.Seg())
+}
+
+func (m *Model) highlighted(lexer chroma.Lexer, frag *gitdiff.TextFragment) []ui.Line {
+	if c, ok := m.hl[frag]; ok {
+		return c
+	}
+	c := highlightFragment(lexer, frag)
+	m.hl[frag] = c
+	return c
+}
+
+func (m *Model) gutterWidth(f *gitdiff.File) int {
+	maxLine := int64(1)
+	for _, fr := range f.TextFragments {
+		maxLine = max(maxLine, fr.OldPosition+fr.OldLines, fr.NewPosition+fr.NewLines)
+	}
+	m.numW = len(strconv.FormatInt(maxLine, 10))
+	return 1 + m.numW + 1 + m.numW + 3 // mark, old, sp, new, " ± "
+}
+
+// ---- cards ----
+
+func card(colour color.Color, width, indent int, body []string) []string {
+	inner := max(20, width-indent-4)
+	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(colour).
+		Padding(0, 1).Width(inner + 4).Render(strings.Join(body, "\n"))
+	lines := strings.Split(box, "\n")
+	for i, l := range lines {
+		lines[i] = strings.Repeat(" ", indent) + l
+	}
+	return lines
+}
+
+func (m *Model) cardInner(width, gw int) int { return max(20, width-gw-4) }
+
+func (m *Model) threadCard(t gh.Thread, width, gw int) []string {
+	inner := m.cardInner(width, gw)
+	badge := ui.OpenThread
+	switch {
+	case t.IsResolved:
+		badge = ui.ResolvedBadge
+	case t.IsOutdated:
+		badge = ui.OutdatedBadge
+	}
+	where := fmt.Sprintf("L%d", t.Line)
+	if t.StartLine > 0 && t.StartLine != t.Line {
+		where = fmt.Sprintf("L%d–%d", t.StartLine, t.Line)
+	}
+	if t.Line == 0 {
+		where = "outdated · no longer in diff"
+	}
+	head := ui.L(badge.Long(), ui.S("  "+where, ui.Dim), ui.S(fmt.Sprintf("  %d comment%s", len(t.Comments), plural(len(t.Comments))), ui.Dim))
+	expanded := m.expanded[t.ID] || (!t.IsResolved && !m.collapsed[t.ID])
+	if !expanded {
+		first := ""
+		if len(t.Comments) > 0 {
+			c := t.Comments[0]
+			first = "@" + c.Author + ": " + strings.Join(strings.Fields(c.Body), " ")
+		}
+		l := ui.L(ui.Gap(gw), badge.Seg(), ui.S(" "+first, ui.Dim.Italic(true)), ui.S(fmt.Sprintf("  (%d)", len(t.Comments)), ui.Dim))
+		return []string{l.Render(width, nil)}
+	}
+	body := []string{head.Render(inner, nil)}
+	for _, c := range t.Comments {
+		body = append(body, "", ui.Byline(c.Author, c.CreatedAt).Render(inner, nil))
+		body = append(body, ui.Markdown(c.Body, inner))
+	}
+	body = append(body, "", ui.HelpLine([]ui.HelpItem{{Key: "r", Desc: "reply"}, {Key: "x", Desc: map[bool]string{true: "reopen", false: "resolve"}[t.IsResolved]}, {Key: "space", Desc: "collapse"}}, inner).Render(inner, nil))
+	return card(badge.Color, width, gw, body)
+}
+
+func (m *Model) draftCard(d gh.DraftThread, width, gw int) []string {
+	inner := m.cardInner(width, gw)
+	body := []string{
+		ui.L(ui.PendingBadge.Long(), ui.S("  submitted with your review (S)", ui.Dim)).Render(inner, nil),
+		ui.Markdown(d.Body, inner),
+		ui.HelpLine([]ui.HelpItem{{Key: "d", Desc: "discard"}}, inner).Render(inner, nil),
+	}
+	return card(ui.Yellow, width, gw, body)
+}
+
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
+}
+
+func dirOf(p string) string {
+	d := path.Dir(p)
+	if d == "." {
+		return ""
+	}
+	return d
+}

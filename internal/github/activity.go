@@ -1,0 +1,71 @@
+package github
+
+import (
+	"slices"
+	"strings"
+	"sync"
+
+	graphql "github.com/cli/shurcooL-graphql"
+)
+
+// Activity gathers recent discussion across every pull request in the inbox
+// searches — top-level comments, reviews and thread comments — newest first.
+// One batched query per search, not one per PR.
+func (c *Client) Activity() ([]Activity, error) {
+	var (
+		mu   sync.Mutex
+		wg   sync.WaitGroup
+		errs []error
+		seen = map[string]bool{}
+		out  []Activity
+	)
+	for _, src := range Inbox {
+		wg.Go(func() {
+			var q feedQuery
+			err := c.gql.Query("Activity", &q, map[string]any{"query": graphql.String(src.Query + " sort:updated-desc")})
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				errs = append(errs, err)
+				return
+			}
+			for _, n := range q.Search.Nodes {
+				if p := n.PullRequest; !seen[p.ID] {
+					seen[p.ID] = true
+					out = append(out, p.activity()...)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if len(out) == 0 && len(errs) > 0 {
+		return nil, errs[0]
+	}
+	slices.SortFunc(out, func(a, b Activity) int { return b.At.Compare(a.At) })
+	return out, nil
+}
+
+func (p feedPR) activity() []Activity {
+	pr := p.prCore.toDomain()
+	var out []Activity
+	for _, c := range p.Comments.Nodes {
+		out = append(out, Activity{PR: pr, Kind: ActComment, ID: c.ID, Author: c.Author.login(), IsBot: c.Author.bot(), Body: c.Body, URL: c.URL, At: c.CreatedAt})
+	}
+	for _, r := range p.Reviews.Nodes {
+		if r.State == string(ReviewPending) || (r.State == string(ReviewCommented) && strings.TrimSpace(r.Body) == "") {
+			continue // carriers for thread comments, which appear on their own
+		}
+		at := r.CreatedAt
+		if r.SubmittedAt != nil {
+			at = *r.SubmittedAt
+		}
+		out = append(out, Activity{PR: pr, Kind: ActReview, ID: r.ID, Author: r.Author.login(), IsBot: r.Author.bot(), Body: r.Body, URL: pr.URL, At: at, Review: ReviewState(r.State)})
+	}
+	for _, n := range p.ReviewThreads.Nodes {
+		t := threadOf(n.ID, n.Path, n.DiffSide, n.Line, n.StartLine, n.IsResolved, n.IsOutdated, n.Comments.Nodes)
+		for i, c := range t.Comments {
+			out = append(out, Activity{PR: pr, Kind: ActThread, ID: c.ID, Author: c.Author, IsBot: c.IsBot, Body: c.Body, URL: c.URL, At: c.CreatedAt, Thread: &t, Index: i})
+		}
+	}
+	return out
+}

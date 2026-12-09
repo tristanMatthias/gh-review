@@ -1,0 +1,428 @@
+// Package conversation is the PR's discussion as a filterable table of
+// entries (description, comments, reviews, review threads). Each row shows
+// its status and a short preview; ⏎ opens the entry in a reader that
+// scrolls line by line.
+package conversation
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/tristanmatthias/gh-review/internal/pullrequest/session"
+	"github.com/tristanmatthias/gh-review/internal/ui"
+)
+
+type Model struct {
+	s        *session.Session
+	items    []item
+	filtered []int // indices into items
+	filter   int
+	toggled  map[string]bool // entry key → user flipped its default collapse
+
+	// list layout: rows have different heights, so it scrolls by line
+	rows   []row
+	starts []int // first line of each row
+	total  int   // total lines
+	cursor int   // selected row
+	loff   int   // first visible line
+
+	reading string // key of the item open in the reader; "" = list
+	rlines  []string
+	rstarts []int // first reader line of each comment
+	roffset int
+	rbuilt  [3]any // (key, version, width) the reader lines were built for
+
+	focus *[2]string // pending Focus, applied once the PR has loaded
+
+	version int
+	w, h    int
+}
+
+func New(s *session.Session) *Model { return &Model{s: s, version: -1, toggled: map[string]bool{}} }
+
+// ---- keymaps: navigation differs per mode, actions are shared ----
+
+var actions = ui.Keymap[*Model]{
+	{Keys: []string{"r"}, Help: "reply", When: (*Model).hasItem, Do: (*Model).reply},
+	{Keys: []string{"x"}, Help: "resolve", When: (*Model).onThread, Do: func(m *Model) tea.Cmd { return m.s.ToggleResolved(*m.cur().thread) }},
+	{Keys: []string{"d"}, Help: "show in diff", When: func(m *Model) bool { return m.hasItem() && m.cur().canJump() }, Do: func(m *Model) tea.Cmd {
+		t := m.cur().thread
+		return ui.Emit(session.JumpMsg{Path: t.Path, Line: t.Line, Side: t.Side})
+	}},
+	{Keys: []string{"c"}, Help: "comment", Do: (*Model).newComment},
+}
+
+var listKeys = append(ui.Keymap[*Model]{
+	{Keys: []string{"j", "down"}, Label: "j/k", Help: "move", Do: func(m *Model) tea.Cmd { m.move(1); return nil }},
+	{Keys: []string{"k", "up"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1); return nil }},
+	{Keys: []string{"ctrl+d", "pgdown"}, Label: "^d/^u", Help: "half page", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(max(1, m.listH()/6)); return nil }},
+	{Keys: []string{"ctrl+u", "pgup"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-max(1, m.listH()/6)); return nil }},
+	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1 << 20); return nil }},
+	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(1 << 20); return nil }},
+	{Keys: []string{"enter"}, Help: "read", When: (*Model).hasItem, Do: (*Model).open},
+	{Keys: []string{"space"}, Help: "fold", When: (*Model).hasItem, Do: (*Model).toggleCollapse},
+	{Keys: []string{"h", "left"}, Help: "fold · unfold", Label: "h/l", When: (*Model).hasItem, Do: (*Model).foldOrParent},
+	{Keys: []string{"l", "right"}, Hidden: true, When: (*Model).hasItem, Do: (*Model).unfoldOrChild},
+	{Keys: []string{"z"}, Help: "fold all", When: (*Model).hasItem, Do: (*Model).collapseAll},
+	{Keys: []string{"f"}, Label: "f/F", Help: "filter", Do: func(m *Model) tea.Cmd { m.setFilter(m.filter + 1); return nil }},
+	{Keys: []string{"F"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.setFilter(m.filter - 1); return nil }},
+}, actions...)
+
+var readerKeys = append(ui.Keymap[*Model]{
+	{Keys: []string{"j", "down"}, Label: "j/k", Help: "scroll", Do: func(m *Model) tea.Cmd { m.scrollReader(1); return nil }},
+	{Keys: []string{"k", "up"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollReader(-1); return nil }},
+	{Keys: []string{"space", "ctrl+d", "pgdown"}, Label: "space/^d/^u", Help: "page", Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollReader(m.readerH() / 2); return nil }},
+	{Keys: []string{"ctrl+u", "pgup"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollReader(-m.readerH() / 2); return nil }},
+	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Hidden: true, Do: func(m *Model) tea.Cmd { m.roffset = 0; return nil }},
+	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollReader(1 << 20); return nil }},
+	{Keys: []string{"n", "J"}, Help: "next", Label: "n/p", Do: func(m *Model) tea.Cmd { m.step(1); return nil }},
+	{Keys: []string{"p", "K"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.step(-1); return nil }},
+	{Keys: []string{"esc", "h", "left", "q"}, Help: "list", Label: "esc", Do: func(m *Model) tea.Cmd { m.reading = ""; return nil }},
+}, actions...)
+
+func (m *Model) keys() ui.Keymap[*Model] {
+	if m.reading != "" {
+		return readerKeys
+	}
+	return listKeys
+}
+
+func (m *Model) SetSize(w, h int) { m.w, m.h = w, h }
+
+func (m *Model) Help() []ui.HelpSection {
+	m.ensure()
+	if m.reading != "" {
+		return []ui.HelpSection{readerKeys.Section(m, "Conversation · reader")}
+	}
+	return []ui.HelpSection{listKeys.Section(m, "Conversation")}
+}
+
+func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
+	m.ensure()
+	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		return m.keys().Handle(m, msg)
+	case ui.ClickMsg:
+		switch msg.Kind {
+		case "cfilter":
+			m.setFilter(msg.Index)
+		case "cback":
+			m.reading = ""
+		case "clist":
+			m.cursor = m.rowAt(m.loff + msg.Y)
+			m.follow()
+			if msg.Double {
+				return m.open(), true
+			}
+		default:
+			return nil, false
+		}
+		return nil, true
+	case ui.WheelMsg:
+		if m.reading != "" {
+			m.scrollReader(msg.Delta)
+		} else {
+			m.wheel(msg.Delta)
+		}
+		return nil, true
+	}
+	return nil, false
+}
+
+// ---- state ----
+
+// ensure rebuilds items when the session changes, keeping the cursor on the
+// same entry.
+func (m *Model) ensure() {
+	if m.version != m.s.Version {
+		m.version = m.s.Version
+		keep := m.curRow()
+		m.items = collect(m.s.Detail)
+		m.refilter(keep)
+	}
+	if m.focus != nil && m.s.Detail != nil {
+		m.applyFocus()
+	}
+	if m.reading != "" {
+		key := [3]any{m.reading, m.version, m.w}
+		if key != m.rbuilt {
+			m.rbuilt = key
+			if it, ok := m.find(m.reading); ok {
+				m.rlines, m.rstarts = m.renderReader(it)
+			} else {
+				m.reading = ""
+			}
+			m.scrollReader(0)
+		}
+	}
+}
+
+func (m *Model) refilter(keep rowKey) {
+	m.filtered = m.filtered[:0]
+	for i, it := range m.items {
+		if filters[m.filter].Match(it) {
+			m.filtered = append(m.filtered, i)
+		}
+	}
+	m.buildRows(keep)
+}
+
+func (m *Model) setFilter(i int) {
+	m.filter = (i + len(filters)) % len(filters)
+	m.refilter(m.curRow())
+}
+
+// collapsed: settled entries fold by default; the user can flip any of them.
+func (m *Model) collapsed(it item) bool { return it.settled() != m.toggled[it.key] }
+
+// Every node of the tree folds: entries by key, replies by key#n (replies
+// start unfolded).
+func foldKey(k rowKey) string {
+	if k.reply == 0 {
+		return k.key
+	}
+	return fmt.Sprintf("%s#%d", k.key, k.reply)
+}
+
+func (m *Model) replyFolded(key string, reply int) bool {
+	return m.toggled[foldKey(rowKey{key, reply})]
+}
+
+// collapseAll folds everything, or unfolds everything if it's all folded.
+func (m *Model) collapseAll() tea.Cmd {
+	fold := false
+	for _, r := range m.rows {
+		if !r.fold {
+			fold = true
+		}
+	}
+	// keep the cursor on the top-level entry it's inside
+	top := m.cursor
+	for top > 0 && m.rows[top].depth > 0 {
+		top--
+	}
+	keep := rowKey{key: m.items[m.rows[top].item].key}
+	clear(m.toggled) // replies back to their default (open)
+	for _, it := range m.items {
+		m.toggled[it.key] = fold != it.settled()
+	}
+	m.buildRows(keep)
+	return nil
+}
+
+// toggleCollapse folds/unfolds the selected node, whatever its level.
+func (m *Model) toggleCollapse() tea.Cmd {
+	k := m.curRow()
+	m.toggled[foldKey(k)] = !m.toggled[foldKey(k)]
+	m.buildRows(k)
+	return nil
+}
+
+// foldOrParent: fold the node; if it's already folded, go to its parent.
+func (m *Model) foldOrParent() tea.Cmd {
+	if r := m.rows[m.cursor]; !r.fold {
+		return m.toggleCollapse()
+	}
+	for i := m.cursor - 1; i >= 0; i-- {
+		if m.rows[i].depth < m.rows[m.cursor].depth {
+			m.cursor = i
+			m.follow()
+			break
+		}
+	}
+	return nil
+}
+
+// unfoldOrChild: unfold the node; if it's already open, step into its first
+// child.
+func (m *Model) unfoldOrChild() tea.Cmd {
+	if r := m.rows[m.cursor]; r.fold {
+		return m.toggleCollapse()
+	}
+	if next := m.cursor + 1; next < len(m.rows) && m.rows[next].depth > m.rows[m.cursor].depth {
+		m.cursor = next
+		m.follow()
+	}
+	return nil
+}
+
+func (m *Model) find(key string) (item, bool) {
+	for _, it := range m.items {
+		if it.key == key {
+			return it, true
+		}
+	}
+	return item{}, false
+}
+
+func (m *Model) curRow() rowKey {
+	if m.cursor < len(m.rows) {
+		r := m.rows[m.cursor]
+		return rowKey{m.items[r.item].key, r.reply}
+	}
+	return rowKey{}
+}
+
+// curReply is the selected thread comment (0 = the opening comment).
+func (m *Model) curReply() int {
+	if m.reading == "" && m.cursor < len(m.rows) {
+		return m.rows[m.cursor].reply
+	}
+	return 0
+}
+
+// cur is the reader's item when reading, else the list selection.
+func (m *Model) cur() *item {
+	if m.reading != "" {
+		for i := range m.items {
+			if m.items[i].key == m.reading {
+				return &m.items[i]
+			}
+		}
+	}
+	if m.cursor < len(m.rows) {
+		return &m.items[m.rows[m.cursor].item]
+	}
+	return nil
+}
+
+func (m *Model) hasItem() bool  { return m.cur() != nil }
+func (m *Model) onThread() bool { return m.cur() != nil && m.cur().thread != nil }
+
+// open shows the selected entry in the reader; on a nested reply it
+// scrolls straight to that comment.
+func (m *Model) open() tea.Cmd {
+	if it := m.cur(); it != nil {
+		reply := m.curReply()
+		m.reading, m.roffset = it.key, 0
+		m.ensure()
+		if reply < len(m.rstarts) {
+			m.roffset = m.rstarts[reply]
+			m.scrollReader(0)
+		}
+	}
+	return nil
+}
+
+// step moves the reader to the next/previous entry (skipping replies).
+func (m *Model) step(d int) {
+	m.reading = ""
+	for i := m.cursor + d; i >= 0 && i < len(m.rows); i += d {
+		if m.rows[i].reply == 0 {
+			m.cursor = i
+			break
+		}
+	}
+	m.follow()
+	m.open()
+}
+
+// position is the reader's entry number within the current filter.
+func (m *Model) position() int {
+	for i, idx := range m.filtered {
+		if m.items[idx].key == m.reading {
+			return i + 1
+		}
+	}
+	return 0
+}
+
+func (m *Model) scrollReader(d int) {
+	m.roffset = max(0, min(m.roffset+d, len(m.rlines)-m.readerH()))
+}
+
+// ---- actions ----
+
+func (m *Model) newComment() tea.Cmd {
+	return ui.Compose(ui.ComposeRequest{
+		Title:   fmt.Sprintf("Comment on #%d", m.s.PR.Number),
+		Actions: []ui.ComposeAction{{Key: "ctrl+s", Label: "comment", Do: m.s.Comment}},
+	})
+}
+
+func (m *Model) reply() tea.Cmd {
+	it := *m.cur()
+	cw := ui.ComposerInner(m.w)
+	if t := it.thread; t != nil {
+		last := t.Comments[len(t.Comments)-1]
+		if r := m.curReply(); r > 0 {
+			last = t.Comments[r] // replying from a nested reply quotes that reply
+		}
+		return ui.Compose(ui.ComposeRequest{
+			Title:   fmt.Sprintf("Reply on %s:%d", t.Path, t.Line),
+			Context: quote(last.Author, last.CreatedAt, last.Body, cw),
+			Actions: []ui.ComposeAction{{Key: "ctrl+s", Label: "reply", Do: func(b string) tea.Cmd { return m.s.Reply(t.ID, b) }}},
+		})
+	}
+	// Top-level comments aren't threaded on GitHub: reply by quoting.
+	var initial strings.Builder
+	initial.WriteString("> @" + it.author + " wrote:\n")
+	for _, l := range strings.Split(strings.TrimSpace(it.body), "\n") {
+		initial.WriteString("> " + l + "\n")
+	}
+	initial.WriteString("\n")
+	return ui.Compose(ui.ComposeRequest{
+		Title:   "Reply to @" + it.author,
+		Initial: initial.String(),
+		Actions: []ui.ComposeAction{{Key: "ctrl+s", Label: "comment", Do: m.s.Comment}},
+	})
+}
+
+func quote(author string, at time.Time, body string, w int) []string {
+	out := []string{ui.Byline(author, at).Render(w, nil)}
+	lines := strings.Split(ui.Markdown(body, w-2), "\n")
+	if len(lines) > 8 {
+		lines = append(lines[:8], ui.Dim.Render("…"))
+	}
+	for _, l := range lines {
+		out = append(out, ui.FgS(ui.Border).Render("│ ")+l)
+	}
+	return out
+}
+
+// ---- view ----
+
+func (m *Model) View() *lipgloss.Layer {
+	m.ensure()
+	if m.s.Detail == nil {
+		return lipgloss.NewLayer(ui.FitLines([]string{"", ui.Dim.Render("  loading conversation…")}, m.w, m.h))
+	}
+	if m.reading != "" {
+		return m.viewReader()
+	}
+	return m.viewList()
+}
+
+// Focus opens the reader on an entry once the PR has loaded: key is the
+// entry key ("review:ID", a comment ID or a thread ID); comment, for a
+// thread, is the comment to scroll to.
+func (m *Model) Focus(key, comment string) { m.focus = &[2]string{key, comment} }
+
+func (m *Model) applyFocus() {
+	k := rowKey{key: m.focus[0]}
+	comment := m.focus[1]
+	m.focus = nil
+	it, ok := m.find(k.key)
+	if !ok {
+		return
+	}
+	if it.thread != nil {
+		for i, c := range it.thread.Comments {
+			if c.ID == comment {
+				k.reply = i
+			}
+		}
+	}
+	m.filter = 0
+	for _, fk := range []string{it.key, it.parent} { // unfold it and its review
+		if p, ok := m.find(fk); ok && m.collapsed(p) {
+			m.toggled[fk] = !m.toggled[fk]
+		}
+	}
+	m.refilter(k)
+	m.open()
+}

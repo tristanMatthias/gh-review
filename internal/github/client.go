@@ -1,0 +1,265 @@
+package github
+
+import (
+	"cmp"
+	"fmt"
+	"io"
+	"reflect"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/cli/go-gh/v2/pkg/api"
+	"github.com/cli/go-gh/v2/pkg/browser"
+	graphql "github.com/cli/shurcooL-graphql"
+)
+
+// Client reuses the gh CLI's host + token resolution (keyring, GH_TOKEN, …).
+type Client struct {
+	gql    *api.GraphQLClient
+	diff   *api.RESTClient
+	viewer func() (string, error)
+}
+
+func New() (*Client, error) {
+	gql, err := api.DefaultGraphQLClient()
+	if err != nil {
+		return nil, fmt.Errorf("gh auth: %w (try `gh auth login`)", err)
+	}
+	diff, err := api.NewRESTClient(api.ClientOptions{
+		Headers: map[string]string{"Accept": "application/vnd.github.v3.diff"},
+	})
+	if err != nil {
+		return nil, err
+	}
+	c := &Client{gql: gql, diff: diff}
+	c.viewer = sync.OnceValues(func() (string, error) {
+		var q viewerQuery
+		err := c.gql.Query("Viewer", &q, nil)
+		return q.Viewer.Login, err
+	})
+	return c, nil
+}
+
+// Viewer is the logged-in user's login (fetched once).
+func (c *Client) Viewer() (string, error) { return c.viewer() }
+
+// Inbox lists the searches that make up the dashboard. Add a row to add a
+// source of pull requests.
+var Inbox = []struct {
+	Role  Role
+	Query string
+}{
+	{RoleAuthor, "is:pr is:open author:@me archived:false"},
+	{RoleReviewer, "is:pr is:open review-requested:@me archived:false"},
+	{RoleInvolved, "is:pr is:open involves:@me -author:@me archived:false"},
+}
+
+// PullRequests runs every Inbox search concurrently and merges the results,
+// combining roles for PRs that show up in more than one search.
+func (c *Client) PullRequests() ([]PullRequest, error) {
+	var (
+		mu   sync.Mutex
+		wg   sync.WaitGroup
+		errs []error
+		byID = map[string]*PullRequest{}
+	)
+	for _, src := range Inbox {
+		wg.Go(func() {
+			var q searchQuery
+			err := c.gql.Query("Inbox", &q, map[string]any{"query": graphql.String(src.Query)})
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				errs = append(errs, err)
+				return
+			}
+			for _, n := range q.Search.Nodes {
+				pr := n.PullRequest.toDomain()
+				if prev, ok := byID[pr.ID]; ok {
+					prev.Roles |= src.Role
+					continue
+				}
+				pr.Roles = src.Role
+				byID[pr.ID] = &pr
+			}
+		})
+	}
+	wg.Wait()
+	if len(byID) == 0 && len(errs) > 0 {
+		return nil, errs[0]
+	}
+	out := make([]PullRequest, 0, len(byID))
+	for _, pr := range byID {
+		out = append(out, *pr)
+	}
+	slices.SortFunc(out, func(a, b PullRequest) int { return b.UpdatedAt.Compare(a.UpdatedAt) })
+	return out, nil
+}
+
+func (c *Client) Detail(id string) (*Detail, error) {
+	var q detailQuery
+	if err := c.gql.Query("Detail", &q, map[string]any{"id": graphql.ID(id)}); err != nil {
+		return nil, err
+	}
+	return q.Node.PullRequest.toDomain(), nil
+}
+
+// Diff returns the unified diff of the pull request.
+func (c *Client) Diff(repo string, number int) (string, error) {
+	resp, err := c.diff.Request("GET", fmt.Sprintf("repos/%s/pulls/%d", repo, number), nil)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(resp.Body)
+	return string(b), err
+}
+
+// ---- mutations ----
+
+func (c *Client) Comment(prID, body string) error {
+	return c.mutate(AddCommentInput{SubjectID: prID, Body: body})
+}
+
+func (c *Client) Reply(threadID, body string) error {
+	return c.mutate(AddPullRequestReviewThreadReplyInput{ThreadID: threadID, Body: body})
+}
+
+func (c *Client) SetResolved(threadID string, resolved bool) error {
+	if resolved {
+		return c.mutate(ResolveReviewThreadInput{ThreadID: threadID})
+	}
+	return c.mutate(UnresolveReviewThreadInput{ThreadID: threadID})
+}
+
+// SetViewed is GitHub's per-file "Viewed" checkbox, so it syncs with the web.
+func (c *Client) SetViewed(prID, path string, viewed bool) error {
+	if viewed {
+		return c.mutate(MarkFileAsViewedInput{PullRequestID: prID, Path: path})
+	}
+	return c.mutate(UnmarkFileAsViewedInput{PullRequestID: prID, Path: path})
+}
+
+func (c *Client) SubmitReview(prID string, event ReviewEvent, body string, drafts []DraftThread) error {
+	in := AddPullRequestReviewInput{PullRequestID: prID, Event: event, Body: body}
+	for _, d := range drafts {
+		t := draftThreadInput{Path: d.Path, Line: d.Line, Side: d.Side, Body: d.Body}
+		if d.StartLine > 0 && d.StartLine != d.Line {
+			t.StartLine, t.StartSide = &d.StartLine, &d.Side
+		}
+		in.Threads = append(in.Threads, t)
+	}
+	return c.mutate(in)
+}
+
+// mutate derives an entire GraphQL mutation from its input value:
+//
+//	AddCommentInput{…}  →  mutation AddComment($input: AddCommentInput!) {
+//	                          addComment(input: $input) { clientMutationId } }
+//
+// The selection struct is synthesised at runtime with reflect.StructOf.
+func (c *Client) mutate(input any) error {
+	op := strings.TrimSuffix(reflect.TypeOf(input).Name(), "Input")
+	field := strings.ToLower(op[:1]) + op[1:]
+	shape := reflect.StructOf([]reflect.StructField{{
+		Name: "Payload",
+		Type: reflect.TypeFor[mutationResult](),
+		Tag:  reflect.StructTag(fmt.Sprintf(`graphql:"%s(input: $input)"`, field)),
+	}})
+	return c.gql.Mutate(op, reflect.New(shape).Interface(), map[string]any{"input": input})
+}
+
+func OpenInBrowser(url string) error { return browser.New("", io.Discard, io.Discard).Browse(url) }
+
+// ---- schema → domain ----
+
+func (p prCore) toDomain() PullRequest {
+	pr := PullRequest{
+		ID: p.ID, Number: p.Number, Title: p.Title, URL: p.URL,
+		Repo: p.Repository.NameWithOwner, Author: p.Author.login(),
+		HeadRef: p.HeadRefName, BaseRef: p.BaseRefName, HeadSHA: p.HeadRefOid,
+		State: PRState(p.State), IsDraft: p.IsDraft,
+		Decision: ReviewDecision(p.ReviewDecision), Mergeable: Mergeable(p.Mergeable),
+		Additions: p.Additions, Deletions: p.Deletions, Files: p.ChangedFiles,
+		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+	}
+	if n := p.Commits.Nodes; len(n) > 0 && n[0].Commit.StatusCheckRollup != nil {
+		pr.Checks = CheckState(n[0].Commit.StatusCheckRollup.State)
+	}
+	return pr
+}
+
+func (p prSummary) toDomain() PullRequest {
+	pr := p.prCore.toDomain()
+	pr.Comments = p.Comments.TotalCount
+	pr.ThreadCount = len(p.ReviewThreads.Nodes)
+	for _, t := range p.ReviewThreads.Nodes {
+		if !t.IsResolved {
+			pr.Unresolved++
+		}
+	}
+	return pr
+}
+
+func (c commentNode) toDomain() Comment {
+	return Comment{ID: c.ID, Author: c.Author.login(), IsBot: c.Author.bot(), Body: c.Body, URL: c.URL, CreatedAt: c.CreatedAt}
+}
+
+// threadOf maps either thread shape (full or feed) onto the domain.
+func threadOf(id, path, side string, line, start *int, resolved, outdated bool, comments []reviewCommentNode) Thread {
+	t := Thread{
+		ID: id, Path: path, Line: deref(line), StartLine: deref(start),
+		Side: cmp.Or(Side(side), SideRight), IsResolved: resolved, IsOutdated: outdated,
+		Comments: mapSlice(comments, func(c reviewCommentNode) Comment { return c.toDomain() }),
+	}
+	if len(comments) > 0 {
+		t.DiffHunk = comments[0].DiffHunk
+		if comments[0].PullRequestReview != nil {
+			t.ReviewID = comments[0].PullRequestReview.ID
+		}
+	}
+	return t
+}
+
+func (p prDetail) toDomain() *Detail {
+	d := &Detail{PullRequest: p.prCore.toDomain(), Body: p.Body}
+	d.IssueComments = mapSlice(p.Comments.Nodes, commentNode.toDomain)
+	for _, r := range p.Reviews.Nodes {
+		if r.State == string(ReviewPending) {
+			continue
+		}
+		at := r.CreatedAt
+		if r.SubmittedAt != nil {
+			at = *r.SubmittedAt
+		}
+		d.Reviews = append(d.Reviews, Review{ID: r.ID, Author: r.Author.login(), Body: r.Body, State: ReviewState(r.State), CreatedAt: at})
+	}
+	for _, t := range p.ReviewThreads.Nodes {
+		d.Threads = append(d.Threads, threadOf(t.ID, t.Path, t.DiffSide, t.Line, t.StartLine, t.IsResolved, t.IsOutdated, t.Comments.Nodes))
+		if !t.IsResolved {
+			d.Unresolved++
+		}
+	}
+	d.ThreadCount, d.Comments = len(d.Threads), len(d.IssueComments)
+	d.Viewed = map[string]bool{}
+	for _, f := range p.Files.Nodes {
+		d.Viewed[f.Path] = f.ViewerViewedState == "VIEWED"
+	}
+	return d
+}
+
+func mapSlice[A, B any](in []A, f func(A) B) []B {
+	out := make([]B, len(in))
+	for i, a := range in {
+		out[i] = f(a)
+	}
+	return out
+}
+
+func deref[T any](p *T) (v T) {
+	if p != nil {
+		v = *p
+	}
+	return
+}

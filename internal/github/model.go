@@ -1,0 +1,147 @@
+// Package github is the gateway to GitHub. It speaks to the API through the
+// same credentials the `gh` CLI uses and hands the rest of the app plain domain
+// types — nothing outside this package knows GraphQL exists.
+package github
+
+import "time"
+
+type (
+	PRState        string
+	CheckState     string
+	ReviewDecision string
+	ReviewState    string
+	Mergeable      string
+	Side           string
+	ReviewEvent    string
+)
+
+const (
+	StateOpen   PRState = "OPEN"
+	StateClosed PRState = "CLOSED"
+	StateMerged PRState = "MERGED"
+
+	ChecksSuccess  CheckState = "SUCCESS"
+	ChecksFailure  CheckState = "FAILURE"
+	ChecksError    CheckState = "ERROR"
+	ChecksPending  CheckState = "PENDING"
+	ChecksExpected CheckState = "EXPECTED"
+	ChecksNone     CheckState = ""
+
+	DecisionApproved         ReviewDecision = "APPROVED"
+	DecisionChangesRequested ReviewDecision = "CHANGES_REQUESTED"
+	DecisionReviewRequired   ReviewDecision = "REVIEW_REQUIRED"
+	DecisionNone             ReviewDecision = ""
+
+	ReviewApproved         ReviewState = "APPROVED"
+	ReviewChangesRequested ReviewState = "CHANGES_REQUESTED"
+	ReviewCommented        ReviewState = "COMMENTED"
+	ReviewDismissed        ReviewState = "DISMISSED"
+	ReviewPending          ReviewState = "PENDING"
+
+	MergeableYes      Mergeable = "MERGEABLE"
+	MergeableConflict Mergeable = "CONFLICTING"
+	MergeableUnknown  Mergeable = "UNKNOWN"
+
+	SideLeft  Side = "LEFT"  // the old version of the file
+	SideRight Side = "RIGHT" // the new version of the file
+
+	EventComment        ReviewEvent = "COMMENT"
+	EventApprove        ReviewEvent = "APPROVE"
+	EventRequestChanges ReviewEvent = "REQUEST_CHANGES"
+)
+
+// Role is how the viewer relates to a pull request. A PR can hold several.
+type Role uint8
+
+const (
+	RoleAuthor Role = 1 << iota
+	RoleReviewer
+	RoleInvolved
+)
+
+func (r Role) Has(o Role) bool { return r&o != 0 }
+
+type PullRequest struct {
+	ID, Title, URL, Repo, Author string
+	Number                       int
+	HeadRef, BaseRef, HeadSHA    string
+	State                        PRState
+	IsDraft                      bool
+	Decision                     ReviewDecision
+	Checks                       CheckState
+	Mergeable                    Mergeable
+	Additions, Deletions, Files  int
+	Comments                     int
+	ThreadCount, Unresolved      int
+	CreatedAt, UpdatedAt         time.Time
+	Roles                        Role
+}
+
+type Comment struct {
+	ID, Author, Body, URL string
+	IsBot                 bool
+	CreatedAt             time.Time
+}
+
+type Review struct {
+	ID           string
+	Author, Body string
+	State        ReviewState
+	CreatedAt    time.Time
+}
+
+type Thread struct {
+	ID                     string
+	ReviewID               string // the review the thread was started in, if any
+	Path                   string
+	Line, StartLine        int // 0 when the thread no longer maps onto the diff
+	Side                   Side
+	IsResolved, IsOutdated bool
+	DiffHunk               string
+	Comments               []Comment
+}
+
+func (t Thread) At() time.Time {
+	if len(t.Comments) == 0 {
+		return time.Time{}
+	}
+	return t.Comments[0].CreatedAt
+}
+
+type Detail struct {
+	PullRequest
+	Body          string
+	IssueComments []Comment
+	Reviews       []Review
+	Threads       []Thread
+	Viewed        map[string]bool // file path → you marked it viewed
+}
+
+type ActivityKind int
+
+const (
+	ActComment ActivityKind = iota // a top-level PR comment
+	ActReview                      // a review with a verdict or summary
+	ActThread                      // a comment in a review thread
+)
+
+// Activity is one comment-ish event on a pull request, for the feed.
+type Activity struct {
+	PR                    PullRequest
+	Kind                  ActivityKind
+	ID, Author, Body, URL string
+	IsBot                 bool
+	At                    time.Time
+	Review                ReviewState // ActReview
+	Thread                *Thread     // ActThread: the thread (recent comments)
+	Index                 int         // ActThread: position within Thread.Comments
+}
+
+// DraftThread is a line comment that is queued locally until the review is
+// submitted (GitHub's "Start a review" flow).
+type DraftThread struct {
+	Path            string
+	Line, StartLine int
+	Side            Side
+	Body            string
+}

@@ -1,0 +1,213 @@
+package github
+
+import "time"
+
+// The GraphQL documents are derived from these structs by reflection
+// (shurcooL-graphql): field names become selections, `graphql` tags carry
+// arguments and fragments. Change the shape here and the query follows.
+
+type actor struct {
+	Login    string
+	Typename string `graphql:"__typename"` // "Bot" for apps like review bots and CI
+}
+
+func (a *actor) bot() bool { return a != nil && a.Typename == "Bot" }
+
+func (a *actor) login() string {
+	if a == nil {
+		return "ghost"
+	}
+	return a.Login
+}
+
+type prCore struct {
+	ID             string
+	Number         int
+	Title          string
+	URL            string `graphql:"url"`
+	State          string
+	IsDraft        bool
+	ReviewDecision string
+	Mergeable      string
+	Additions      int
+	Deletions      int
+	ChangedFiles   int
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	HeadRefName    string
+	BaseRefName    string
+	HeadRefOid     string
+	Author         *actor
+	Repository     struct{ NameWithOwner string }
+	Commits        struct {
+		Nodes []struct {
+			Commit struct {
+				StatusCheckRollup *struct{ State string }
+			}
+		}
+	} `graphql:"commits(last: 1)"`
+}
+
+type prSummary struct {
+	prCore
+	Comments      struct{ TotalCount int }
+	ReviewThreads struct {
+		Nodes []struct{ IsResolved bool }
+	} `graphql:"reviewThreads(first: 100)"`
+}
+
+type commentNode struct {
+	ID        string
+	Body      string
+	URL       string `graphql:"url"`
+	CreatedAt time.Time
+	Author    *actor
+}
+
+type reviewCommentNode struct {
+	commentNode
+	DiffHunk          string
+	PullRequestReview *struct{ ID string } // the review this comment was submitted in
+}
+
+type reviewNode struct {
+	ID          string
+	State       string
+	Body        string
+	SubmittedAt *time.Time
+	CreatedAt   time.Time
+	Author      *actor
+}
+
+type threadNode struct {
+	ID         string
+	Path       string
+	Line       *int
+	StartLine  *int
+	DiffSide   string
+	IsResolved bool
+	IsOutdated bool
+	Comments   struct {
+		Nodes []reviewCommentNode
+	} `graphql:"comments(first: 100)"`
+}
+
+// feedThreadNode is a lighter thread for the activity feed: only the most
+// recent comments.
+type feedThreadNode struct {
+	ID         string
+	Path       string
+	Line       *int
+	StartLine  *int
+	DiffSide   string
+	IsResolved bool
+	IsOutdated bool
+	Comments   struct {
+		Nodes []reviewCommentNode
+	} `graphql:"comments(last: 15)"`
+}
+
+// feedPR is a pull request with its recent discussion, for the activity feed.
+type feedPR struct {
+	prCore
+	Comments struct {
+		Nodes []commentNode
+	} `graphql:"comments(last: 20)"`
+	Reviews struct {
+		Nodes []reviewNode
+	} `graphql:"reviews(last: 20)"`
+	ReviewThreads struct {
+		Nodes []feedThreadNode
+	} `graphql:"reviewThreads(last: 40)"`
+}
+
+type feedQuery struct {
+	Search struct {
+		Nodes []struct {
+			PullRequest feedPR `graphql:"... on PullRequest"`
+		}
+	} `graphql:"search(query: $query, type: ISSUE, first: 30)"`
+}
+
+type prDetail struct {
+	prCore
+	Body     string
+	Comments struct {
+		Nodes []commentNode
+	} `graphql:"comments(first: 100)"`
+	Reviews struct {
+		Nodes []reviewNode
+	} `graphql:"reviews(last: 100)"`
+	ReviewThreads struct {
+		Nodes []threadNode
+	} `graphql:"reviewThreads(first: 100)"`
+	Files struct {
+		Nodes []struct {
+			Path              string
+			ViewerViewedState string
+		}
+	} `graphql:"files(first: 100)"`
+}
+
+type searchQuery struct {
+	Search struct {
+		Nodes []struct {
+			PullRequest prSummary `graphql:"... on PullRequest"`
+		}
+	} `graphql:"search(query: $query, type: ISSUE, first: 50)"`
+}
+
+type detailQuery struct {
+	Node struct {
+		PullRequest prDetail `graphql:"... on PullRequest"`
+	} `graphql:"node(id: $id)"`
+}
+
+type viewerQuery struct {
+	Viewer struct{ Login string }
+}
+
+// ---- mutation inputs: the Go type name *is* the GraphQL input type name ----
+
+type AddCommentInput struct {
+	SubjectID string `json:"subjectId"`
+	Body      string `json:"body"`
+}
+
+type AddPullRequestReviewThreadReplyInput struct {
+	ThreadID string `json:"pullRequestReviewThreadId"`
+	Body     string `json:"body"`
+}
+
+type MarkFileAsViewedInput struct {
+	PullRequestID string `json:"pullRequestId"`
+	Path          string `json:"path"`
+}
+
+type UnmarkFileAsViewedInput MarkFileAsViewedInput
+
+type ResolveReviewThreadInput struct {
+	ThreadID string `json:"threadId"`
+}
+
+type UnresolveReviewThreadInput struct {
+	ThreadID string `json:"threadId"`
+}
+
+type draftThreadInput struct {
+	Path      string `json:"path"`
+	Line      int    `json:"line"`
+	Side      Side   `json:"side"`
+	StartLine *int   `json:"startLine,omitempty"`
+	StartSide *Side  `json:"startSide,omitempty"`
+	Body      string `json:"body"`
+}
+
+type AddPullRequestReviewInput struct {
+	PullRequestID string             `json:"pullRequestId"`
+	Event         ReviewEvent        `json:"event"`
+	Body          string             `json:"body,omitempty"`
+	Threads       []draftThreadInput `json:"threads,omitempty"`
+}
+
+type mutationResult struct{ ClientMutationID *string }

@@ -1,0 +1,366 @@
+// Package app is the root of the program: top-level pages, each the root of
+// a stack of screens, the global chrome (page tabs, breadcrumbs, help,
+// toasts), the composer overlay, and mouse routing.
+package app
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	gh "github.com/tristanmatthias/gh-review/internal/github"
+	"github.com/tristanmatthias/gh-review/internal/ui"
+)
+
+const (
+	toastFor    = 4 * time.Second
+	doubleClick = 400 * time.Millisecond
+)
+
+type (
+	viewerMsg     string
+	toastClearMsg struct{ id int }
+)
+
+// Page is a top-level screen with its own tab in the header and a global key.
+type Page struct {
+	Title, Emoji, Key string
+	Screen            ui.Screen
+}
+
+// Optional page behaviours.
+type (
+	activator   interface{ Activate() tea.Cmd }
+	deactivator interface{ Deactivate() }
+	badger      interface{ Badge() string } // e.g. an unread count on the tab
+)
+
+type Model struct {
+	gh       *gh.Client
+	pages    []Page
+	page     int
+	stack    []ui.Screen // stack[0] is the current page's screen
+	composer ui.Composer
+	help     bool // the ? overlay is open
+	viewer   string
+	toast    ui.ToastMsg
+	toastID  int
+	comp     *lipgloss.Compositor
+	click    struct {
+		zone string
+		y    int
+		at   time.Time
+	}
+	w, h int
+}
+
+func New(c *gh.Client, pages ...Page) *Model {
+	return &Model{gh: c, pages: pages, stack: []ui.Screen{pages[0].Screen}}
+}
+
+func (m *Model) top() ui.Screen { return m.stack[len(m.stack)-1] }
+
+// Every page loads up front so tab badges are live before you visit them.
+func (m *Model) Init() tea.Cmd {
+	cmds := []tea.Cmd{func() tea.Msg {
+		login, _ := m.gh.Viewer()
+		return viewerMsg(login)
+	}}
+	for _, p := range m.pages {
+		cmds = append(cmds, p.Screen.Init())
+	}
+	return tea.Batch(append(cmds, m.activate())...)
+}
+
+// switchTo shows page i, dropping whatever was pushed on the current one.
+func (m *Model) switchTo(i int) tea.Cmd {
+	if d, ok := m.pages[m.page].Screen.(deactivator); ok && i != m.page {
+		d.Deactivate()
+	}
+	m.page, m.stack = i, []ui.Screen{m.pages[i].Screen}
+	return m.activate()
+}
+
+func (m *Model) activate() tea.Cmd {
+	if a, ok := m.pages[m.page].Screen.(activator); ok {
+		return a.Activate()
+	}
+	return nil
+}
+
+// screens is everything that receives broadcasts: every page, plus what's
+// pushed on the current one.
+func (m *Model) screens() []ui.Screen {
+	out := make([]ui.Screen, 0, len(m.pages)+len(m.stack))
+	for _, p := range m.pages {
+		out = append(out, p.Screen)
+	}
+	return append(out, m.stack[1:]...)
+}
+
+func (m *Model) pageKey(key string) (int, bool) {
+	for i, p := range m.pages {
+		if p.Key == key {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.w, m.h = msg.Width, msg.Height
+		for _, s := range m.screens() {
+			s.SetSize(m.w, m.bodyH())
+		}
+		return m, nil
+	case viewerMsg:
+		m.viewer = string(msg)
+		return m, nil
+	case ui.PushMsg:
+		msg.Screen.SetSize(m.w, m.bodyH())
+		m.stack = append(m.stack, msg.Screen)
+		return m, msg.Screen.Init()
+	case ui.PopMsg:
+		if len(m.stack) == 1 {
+			return m, tea.Quit
+		}
+		m.stack = m.stack[:len(m.stack)-1]
+		return m, nil
+	case ui.ComposeMsg:
+		return m, m.composer.Start(ui.ComposeRequest(msg), m.w, m.h)
+	case ui.ToastMsg:
+		m.toast, m.toastID = msg, m.toastID+1
+		id := m.toastID
+		return m, tea.Tick(toastFor, func(time.Time) tea.Msg { return toastClearMsg{id} })
+	case toastClearMsg:
+		if msg.id == m.toastID {
+			m.toast = ui.ToastMsg{}
+		}
+		return m, nil
+	case tea.KeyPressMsg:
+		if msg.String() == "ctrl+c" {
+			return m, tea.Quit
+		}
+		if m.composer.Open {
+			return m, m.composer.Update(msg)
+		}
+		if m.help { // the overlay is modal: any of its close keys shut it, the rest are swallowed
+			m.help = !slices.Contains([]string{"?", "esc", "q"}, msg.String())
+			return m, nil
+		}
+		if m.top().Typing() {
+			return m, m.top().Update(msg)
+		}
+		if msg.String() == "?" {
+			m.help = true
+			return m, nil
+		}
+		if i, ok := m.pageKey(msg.String()); ok {
+			return m, m.switchTo(i)
+		}
+		return m, m.top().Update(msg)
+	case tea.MouseClickMsg:
+		if m.composer.Open || msg.Button != tea.MouseLeft {
+			return m, nil
+		}
+		if m.help { // click anywhere closes it
+			m.help = false
+			return m, nil
+		}
+		return m, m.routeMouse(msg.X, msg.Y, 0)
+	case tea.MouseWheelMsg:
+		if m.composer.Open || m.help {
+			return m, nil
+		}
+		delta := map[tea.MouseButton]int{tea.MouseWheelUp: -3, tea.MouseWheelDown: 3}[msg.Button]
+		if delta == 0 {
+			return m, nil
+		}
+		return m, m.routeMouse(msg.X, msg.Y, delta)
+	}
+
+	// Everything else (async results, spinner ticks, cursor blinks) fans out
+	// to the composer and every screen; each one ignores what isn't its own.
+	var cmds []tea.Cmd
+	if m.composer.Open {
+		cmds = append(cmds, m.composer.Update(msg))
+	}
+	for _, s := range m.screens() {
+		cmds = append(cmds, s.Update(msg))
+	}
+	return m, tea.Batch(cmds...)
+}
+
+// routeMouse resolves a screen coordinate to a zone via the compositor's hit
+// test and delivers it to the active screen with zone-local coordinates.
+func (m *Model) routeMouse(x, y, wheel int) tea.Cmd {
+	if m.comp == nil {
+		return nil
+	}
+	hit := m.comp.Hit(x, y)
+	if hit.ID() == "" {
+		return nil
+	}
+	kind, idx := ui.ParseZone(hit.ID())
+	b := hit.Bounds()
+	lx, ly := x-b.Min.X, y-b.Min.Y
+	if wheel != 0 {
+		return m.top().Update(ui.WheelMsg{Kind: kind, Index: idx, X: lx, Y: ly, Delta: wheel})
+	}
+	switch {
+	case hit.ID() == "crumb":
+		return ui.Pop()
+	case kind == "page":
+		return m.switchTo(idx)
+	}
+	now := time.Now()
+	double := m.click.zone == hit.ID() && m.click.y == y && now.Sub(m.click.at) < doubleClick
+	m.click.zone, m.click.y, m.click.at = hit.ID(), y, now
+	if double {
+		m.click.at = time.Time{}
+	}
+	return m.top().Update(ui.ClickMsg{Kind: kind, Index: idx, X: lx, Y: ly, Double: double})
+}
+
+// bodyH: everything but the header line, the footer rule and the footer.
+func (m *Model) bodyH() int { return max(1, m.h-3) }
+
+func (m *Model) View() tea.View {
+	if m.w == 0 {
+		return tea.NewView("")
+	}
+	layers := []*lipgloss.Layer{
+		lipgloss.NewLayer(m.header()),
+		lipgloss.NewLayer("", m.top().View()).Y(1),
+		lipgloss.NewLayer(ui.FgS(ui.Border).Render(strings.Repeat("─", m.w))).Y(m.h - 2),
+		lipgloss.NewLayer(m.footer()).Y(m.h - 1),
+	}
+	layers = append(layers, m.pageTabs()...)
+	if len(m.stack) > 1 {
+		layers = append(layers, lipgloss.NewLayer(ui.L(ui.S(" ‹ back ", ui.FgS(ui.Blue))).Render(8, ui.BgRaised)).X(m.w-8).Z(1).ID("crumb"))
+	}
+	if m.help {
+		box := ui.HelpView(m.top().Crumb(), m.helpSections(), m.w, m.h)
+		x := max(0, (m.w-lipgloss.Width(box))/2)
+		y := max(1, (m.h-lipgloss.Height(box))/2)
+		layers = append(layers, lipgloss.NewLayer(box).X(x).Y(y).Z(20).ID("help"))
+	}
+	if m.composer.Open {
+		box := m.composer.View(m.w)
+		x := max(0, (m.w-lipgloss.Width(box))/2)
+		y := max(1, (m.h-lipgloss.Height(box))/2)
+		layers = append(layers, lipgloss.NewLayer(box).X(x).Y(y).Z(10).ID("composer"))
+	}
+	m.comp = lipgloss.NewCompositor(layers...)
+
+	v := tea.NewView(lipgloss.NewCanvas(m.w, m.h).Compose(m.comp).Render())
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
+	v.WindowTitle = "gh-review · " + m.top().Crumb()
+	return v
+}
+
+func (m *Model) header() string {
+	var right ui.Line
+	if m.viewer != "" {
+		right = ui.L(ui.S("@"+m.viewer+" ", ui.FgS(ui.Magenta)))
+	}
+	if len(m.stack) > 1 {
+		right = append(right, ui.Gap(8)) // room for the ‹ back button
+	}
+	l := append(ui.L(brand, ui.Gap(1)), ui.Gap(m.tabsWidth()))
+	for i, s := range m.stack[1:] {
+		st := ui.Soft
+		if i == len(m.stack)-2 {
+			st = ui.Title
+		}
+		l = append(l, ui.S(" › ", ui.Dim), ui.S(s.Crumb(), st))
+	}
+	if l.Width()+right.Width() > m.w && len(right) > 1 {
+		right = right[1:] // not enough room: drop the username, keep the back button
+	}
+	rw := min(right.Width(), m.w/3)
+	return l.Render(m.w-rw, ui.BgDark) + right.RenderAligned(rw, ui.BgDark, lipgloss.Right)
+}
+
+var brand = ui.S(" ◆ gh-review ", ui.FgS(ui.Bg).Background(ui.Blue).Bold(true))
+
+// tab is one page's label in the header: emoji, title, key hint, badge.
+func (m *Model) tab(i int) ui.Line {
+	p := m.pages[i]
+	l := ui.L(ui.S(" "+p.Emoji+" ", lipgloss.NewStyle()), ui.S(p.Title, ui.Soft))
+	if i == m.page {
+		l[1] = ui.S(p.Title, ui.Title)
+	}
+	l = append(l, ui.S(" "+p.Key+" ", ui.Dim))
+	if b, ok := p.Screen.(badger); ok && b.Badge() != "" { // after the key, padded, with a gap
+		l = append(l, ui.S(" "+b.Badge()+" ", ui.FgS(ui.Bg).Background(ui.Orange).Bold(true)), ui.Gap(1))
+	}
+	return l
+}
+
+func (m *Model) tabsWidth() int {
+	w := 0
+	for i := range m.pages {
+		w += m.tab(i).Width()
+	}
+	return w
+}
+
+// pageTabs overlays the clickable page tabs on the header, after the brand.
+func (m *Model) pageTabs() []*lipgloss.Layer {
+	var out []*lipgloss.Layer
+	x := ui.L(brand).Width() + 1
+	for i := range m.pages {
+		t := m.tab(i)
+		bg := ui.BgDark
+		if i == m.page {
+			bg = ui.BgRaised
+		}
+		out = append(out, lipgloss.NewLayer(t.Render(t.Width(), bg)).X(x).Z(1).ID(ui.Zone("page", i)))
+		x += t.Width()
+	}
+	return out
+}
+
+func (m *Model) footer() string {
+	var right ui.Line
+	if m.toast.Text != "" {
+		st := ui.FgS(ui.Green)
+		if m.toast.Err {
+			st = ui.FgS(ui.Red)
+		}
+		right = ui.L(ui.S(oneLine(m.toast.Text)+" ", st))
+	}
+	rw := min(right.Width(), m.w/2)
+	help := ui.HelpLine(append([]ui.HelpItem{{Key: "?", Desc: "help"}}, ui.Bar(m.top().Help())...), m.w-rw-2)
+	left := append(ui.L(ui.Gap(1)), help...)
+	return left.Render(m.w-rw, ui.BgDark) + right.Render(rw, ui.BgDark)
+}
+
+// helpSections is the ? overlay's content: whatever the current screen
+// registers, then the keys and mouse gestures that work everywhere.
+func (m *Model) helpSections() []ui.HelpSection {
+	global := ui.HelpSection{Title: "Everywhere"}
+	for i, p := range m.pages {
+		global.Items = append(global.Items, ui.HelpItem{Key: p.Key, Desc: p.Emoji + " " + p.Title, Off: i == m.page && len(m.stack) == 1})
+	}
+	global.Items = append(global.Items,
+		ui.HelpItem{Key: "?", Desc: "this help"},
+		ui.HelpItem{Key: "^c", Desc: "quit"},
+	)
+	mouse := ui.HelpSection{Title: "Mouse", Items: []ui.HelpItem{
+		{Key: "click", Desc: "select · tabs · filters"},
+		{Key: "double-click", Desc: "open · comment · fold"},
+		{Key: "wheel", Desc: "scroll the pane under it"},
+		{Key: "‹ back", Desc: "go back", Off: len(m.stack) == 1},
+	}}
+	return append(m.top().Help(), global, mouse)
+}
+
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }

@@ -1,0 +1,182 @@
+// Package session is the shared state of one open pull request — its detail,
+// diff and locally queued review comments — plus every action you can take on
+// it, expressed as tea.Cmds.
+package session
+
+import (
+	"fmt"
+	"strings"
+	"sync"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/bluekeyes/go-gitdiff/gitdiff"
+
+	gh "github.com/tristanmatthias/gh-review/internal/github"
+	"github.com/tristanmatthias/gh-review/internal/ui"
+)
+
+type Session struct {
+	GH      *gh.Client
+	PR      gh.PullRequest
+	Detail  *gh.Detail
+	Files   []*gitdiff.File
+	Drafts  []gh.DraftThread
+	Loading bool
+	Err     error
+	Version int // bumps whenever anything changes, so views can memoise
+}
+
+type (
+	LoadedMsg struct {
+		S      *Session
+		Detail *gh.Detail
+		Files  []*gitdiff.File
+		Err    error
+	}
+	// MutatedMsg reports a successful write; the PR screen toasts and reloads.
+	MutatedMsg struct {
+		S           *Session
+		Text        string
+		ClearDrafts bool
+	}
+	ChangedMsg struct{} // local-only change (drafts)
+	// UndoMsg reverts an optimistic change whose write failed.
+	UndoMsg struct {
+		S    *Session
+		Err  error
+		Undo func()
+	}
+	// JumpMsg asks the PR screen to show a location in the diff.
+	JumpMsg struct {
+		Path string
+		Line int
+		Side gh.Side
+	}
+)
+
+func New(c *gh.Client, pr gh.PullRequest) *Session { return &Session{GH: c, PR: pr} }
+
+func (s *Session) Load() tea.Cmd {
+	s.Loading = true
+	return func() tea.Msg {
+		var (
+			wg     sync.WaitGroup
+			detail *gh.Detail
+			raw    string
+			e1, e2 error
+		)
+		wg.Go(func() { detail, e1 = s.GH.Detail(s.PR.ID) })
+		wg.Go(func() { raw, e2 = s.GH.Diff(s.PR.Repo, s.PR.Number) })
+		wg.Wait()
+		if e1 != nil {
+			return LoadedMsg{S: s, Err: e1}
+		}
+		if e2 != nil {
+			return LoadedMsg{S: s, Detail: detail, Err: fmt.Errorf("diff: %w", e2)}
+		}
+		files, _, err := gitdiff.Parse(strings.NewReader(raw))
+		return LoadedMsg{S: s, Detail: detail, Files: files, Err: err}
+	}
+}
+
+func (s *Session) Apply(m LoadedMsg) {
+	s.Loading, s.Err = false, m.Err
+	if m.Detail != nil {
+		s.Detail, s.PR = m.Detail, m.Detail.PullRequest
+		s.PR.Roles = s.PR.Roles | m.Detail.Roles
+	}
+	if m.Files != nil {
+		s.Files = m.Files
+	}
+	s.Version++
+}
+
+// ---- actions ----
+
+// do runs a write in the background and reports it as a MutatedMsg / toast.
+func (s *Session) do(done string, f func() error) tea.Cmd {
+	return func() tea.Msg {
+		if err := f(); err != nil {
+			return ui.ToastMsg{Text: err.Error(), Err: true}
+		}
+		return MutatedMsg{S: s, Text: done}
+	}
+}
+
+func (s *Session) Comment(body string) tea.Cmd {
+	return s.do("comment posted", func() error { return s.GH.Comment(s.PR.ID, body) })
+}
+
+func (s *Session) Reply(threadID, body string) tea.Cmd {
+	return s.do("reply posted", func() error { return s.GH.Reply(threadID, body) })
+}
+
+func (s *Session) ToggleResolved(t gh.Thread) tea.Cmd {
+	verb := map[bool]string{true: "thread resolved", false: "thread reopened"}[!t.IsResolved]
+	return s.do(verb, func() error { return s.GH.SetResolved(t.ID, !t.IsResolved) })
+}
+
+func (s *Session) PostLine(d gh.DraftThread) tea.Cmd {
+	return s.do("comment posted", func() error {
+		return s.GH.SubmitReview(s.PR.ID, gh.EventComment, "", []gh.DraftThread{d})
+	})
+}
+
+func (s *Session) AddDraft(d gh.DraftThread) tea.Cmd {
+	s.Drafts = append(s.Drafts, d)
+	s.Version++
+	return tea.Batch(ui.Emit(ChangedMsg{}), ui.Toast(fmt.Sprintf("added to review · %d pending · S to submit", len(s.Drafts))))
+}
+
+func (s *Session) DropDraft(i int) tea.Cmd {
+	if i < 0 || i >= len(s.Drafts) {
+		return nil
+	}
+	s.Drafts = append(s.Drafts[:i:i], s.Drafts[i+1:]...)
+	s.Version++
+	return tea.Batch(ui.Emit(ChangedMsg{}), ui.Toast("draft discarded"))
+}
+
+func (s *Session) Submit(event gh.ReviewEvent, body string) tea.Cmd {
+	drafts := append([]gh.DraftThread(nil), s.Drafts...)
+	return func() tea.Msg {
+		if err := s.GH.SubmitReview(s.PR.ID, event, body, drafts); err != nil {
+			return ui.ToastMsg{Text: err.Error(), Err: true}
+		}
+		return MutatedMsg{S: s, Text: "review submitted: " + strings.ToLower(strings.ReplaceAll(string(event), "_", " ")), ClearDrafts: true}
+	}
+}
+
+// Viewed reports whether you've marked path as viewed.
+func (s *Session) Viewed(path string) bool { return s.Detail != nil && s.Detail.Viewed[path] }
+
+// ToggleViewed flips a file's viewed mark immediately and syncs it in the
+// background, undoing it if GitHub refuses.
+func (s *Session) ToggleViewed(path string) tea.Cmd {
+	if s.Detail == nil {
+		return nil
+	}
+	set := func(v bool) { s.Detail.Viewed[path] = v; s.Version++ }
+	was := s.Viewed(path)
+	set(!was)
+	return func() tea.Msg {
+		if err := s.GH.SetViewed(s.PR.ID, path, !was); err != nil {
+			return UndoMsg{S: s, Err: err, Undo: func() { set(was) }}
+		}
+		return nil
+	}
+}
+
+// Threads returns the review threads anchored in path.
+func (s *Session) Threads(path string) []gh.Thread {
+	if s.Detail == nil {
+		return nil
+	}
+	var out []gh.Thread
+	for _, t := range s.Detail.Threads {
+		if t.Path == path {
+			out = append(out, t)
+		}
+	}
+	return out
+}
