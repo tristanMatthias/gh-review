@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -56,7 +57,7 @@ func TestReplaceVerifiesChecksum(t *testing.T) {
 	if b, _ := os.ReadFile(exe); string(b) != newBinary {
 		t.Fatalf("exe = %q", b)
 	}
-	if fi, _ := os.Stat(exe); fi.Mode().Perm()&0o100 == 0 {
+	if fi, _ := os.Stat(exe); runtime.GOOS != "windows" && fi.Mode().Perm()&0o100 == 0 { // Windows has no exec bit
 		t.Error("new binary is not executable")
 	}
 }
