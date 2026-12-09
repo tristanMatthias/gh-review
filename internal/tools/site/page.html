@@ -17,7 +17,7 @@
 <body{{if .Page.Home}} class="home"{{end}}>
 <header class="top"><div class="wrap">
   <a class="brand" href="{{.Root}}"><span class="diamond">◆</span> gh-review</a>
-  <button class="search-btn" data-search type="button"><span>Search the docs</span><span class="keys"><kbd class="mod">ctrl</kbd><kbd>K</kbd></span></button>
+  <button class="search-btn" data-search type="button"><span>Search the docs</span><span><kbd class="mod">ctrl</kbd> <kbd>K</kbd></span></button>
   <nav class="links">
     <a href="{{.Root}}inbox/">Docs</a>
     <a href="{{.Root}}install/">Install</a>
@@ -33,35 +33,34 @@
 
 {{if .Page.Home}}{{with .Page}}
 <main class="landing">
-  <div class="tour" style="--steps: {{len .FeaturedPages}}">
-    <div class="stage wrap">
-      <div class="copy">
+  <div class="split">
+    <div class="left">
+      <section class="hero">
         <h1>{{.Tagline}}</h1>
         <p class="lede">{{.Lede}}</p>
-        <p class="cta">
-          <code class="install">gh extension install tristanMatthias/gh-review</code>
-          <a href="install/">Install guide</a>
-          <a href="inbox/">Documentation</a>
-        </p>
-        <ol class="steps-list">
+        <div class="box install-box"><span class="label">install</span><code>gh extension install tristanMatthias/gh-review</code></div>
+        <p class="more-links"><a href="install/">Install guide</a><a href="inbox/">Documentation</a><a href="{{$.Repo}}">GitHub</a></p>
+      </section>
+      <div class="tour" style="--steps: {{len .FeaturedPages}}">
+        <ol class="feature-list">
           {{range $i, $f := .FeaturedPages}}
-          <li data-step="{{$i}}" data-anim="{{if .AnimSrc}}{{call $.Rel .AnimSrc}}{{else}}{{call $.Rel .StillSrc}}{{end}}">
-            <button type="button"><span class="name">{{.Title}}</span>{{.Key}}</button>
-            <div class="more">
-              <p>{{.Featured}}</p>
-              <a href="{{call $.Link .}}">How it works</a>
-            </div>
-            <img class="mobile-shot" src="{{call $.Rel .StillSrc}}"  alt="{{.Title}}">
+          <li data-anim="{{if .AnimSrc}}{{call $.Rel .AnimSrc}}{{else}}{{call $.Rel .StillSrc}}{{end}}">
+            <a href="{{call $.Link .}}">
+              <span class="icon">{{.Icon}}</span>
+              <span class="name">{{.Title}}</span>
+              <p class="pitch">{{.Featured}}</p>
+              <img class="mobile-shot" src="{{call $.Rel .StillSrc}}" alt="{{.Title}}">
+            </a>
           </li>
           {{end}}
         </ol>
       </div>
-      <div class="terminal">
-        <img src="demo.gif" data-home="demo.gif" alt="gh-review in use" onerror="this.onerror=null;this.src='inbox/screenshots/inbox.svg'">
-      </div>
+    </div>
+    <div class="right">
+      <div class="terminal"><img src="demo.gif" data-home="demo.gif" alt="gh-review in use" onerror="this.onerror=null;this.src='inbox/screenshots/inbox.svg'"></div>
     </div>
   </div>
-  <footer class="site-foot wrap">
+  <footer class="site-foot">
     <span>Made by <a href="https://tristanmatthias.com">Tristan Matthias</a></span>
     <span><a href="{{$.Repo}}">Source on GitHub</a> · MIT licensed</span>
   </footer>

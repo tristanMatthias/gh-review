@@ -64,13 +64,15 @@
   if (/Mac|iPhone|iPad/.test(navigator.platform)) document.querySelectorAll('.mod').forEach(m => m.textContent = '⌘');
 })();
 
-// The home page tour: the terminal stays put while you scroll, and each
-// stretch of scrolling selects the next feature in the list, playing it.
+// The home page: the terminal stays put. While the intro is on screen it
+// plays the demo; then the feature list holds still and each stretch of
+// scrolling selects the next feature, which the terminal plays.
 (() => {
   const tour = document.querySelector('.tour');
   if (!tour) return;
-  const items = [...tour.querySelectorAll('.steps-list li')];
-  const img = tour.querySelector('.terminal img');
+  const list = tour.querySelector('.feature-list');
+  const items = [...list.children];
+  const img = document.querySelector('.terminal img');
   const wide = matchMedia('(min-width: 900px)');
   let current = null;
 
@@ -78,21 +80,26 @@
     if (step === current) return;
     current = step;
     items.forEach((li, i) => li.classList.toggle('active', i === step));
-    const src = step < 0 ? img.dataset.home : items[step].dataset.anim;
-    img.src = src; // assigning restarts the animation
+    img.src = step < 0 ? img.dataset.home : items[step].dataset.anim; // assigning restarts it
+    if (step >= 0 && list.scrollHeight > list.clientHeight) { // a short screen: bring it into view
+      const li = items[step];
+      list.scrollTop = li.offsetTop - list.offsetTop - (list.clientHeight - li.offsetHeight) / 2;
+    }
   }
 
-  function range() { return tour.offsetHeight - innerHeight; }
-
+  const range = () => tour.offsetHeight - list.offsetHeight;
   function onScroll() {
     if (!wide.matches) return;
-    const p = Math.min(Math.max((scrollY - tour.offsetTop) / range(), 0), 0.9999);
-    select(Math.floor(p * (items.length + 1)) - 1);
+    if (scrollY + innerHeight * 0.5 < tour.offsetTop) return select(-1);
+    const p = Math.min(Math.max((scrollY - (tour.offsetTop - parseFloat(getComputedStyle(list).top))) / range(), 0), 0.9999);
+    select(Math.floor(p * items.length));
   }
 
-  items.forEach((li, i) => li.querySelector('button').addEventListener('click', () => {
-    if (!wide.matches) return;
-    scrollTo({ top: tour.offsetTop + ((i + 1.5) / (items.length + 1)) * range(), behavior: 'smooth' });
+  items.forEach((li, i) => li.querySelector('a').addEventListener('click', e => {
+    if (!wide.matches || li.classList.contains('active')) return; // a second click opens the page
+    e.preventDefault();
+    const top = tour.offsetTop - parseFloat(getComputedStyle(list).top) + ((i + 0.5) / items.length) * range();
+    scrollTo({ top, behavior: 'smooth' });
   }));
   addEventListener('scroll', onScroll, { passive: true });
   addEventListener('resize', onScroll);
