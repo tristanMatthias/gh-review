@@ -199,6 +199,8 @@ func (w *World) seed() {
 			{Path: "internal/server/routes.go", Patch: hunk(18, 18, "func (s *Server) routes() http.Handler {",
 				" \tr := chi.NewRouter()",
 				" \tr.Use(middleware.RequestID)",
+				"-\tr.Use(middleware.Logger)",
+				"+\tr.Use(middleware.RequestLogger(s.log))",
 				" \tr.Use(middleware.Recoverer)",
 				"+\tr.Use(s.rateLimit)",
 				" ",

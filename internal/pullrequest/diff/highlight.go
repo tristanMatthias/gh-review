@@ -7,29 +7,48 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/lexers"
-	"github.com/alecthomas/chroma/v2/styles"
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
 
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
-var (
-	theme      = styles.Get(ui.SyntaxTheme)
-	tokenStyle sync.Map // chroma.TokenType → lipgloss.Style
-)
+var tokenStyle sync.Map // chroma.TokenType → lipgloss.Style
 
-// styleFor maps a chroma token onto a lipgloss style (foreground only — the
-// diff supplies the background).
+// syntax colours code with the terminal's own ANSI colours (foreground only:
+// the diff supplies the background), so it suits the terminal's theme.
+// The most specific match wins: a token's type, then its category.
+var syntax = map[chroma.TokenType]lipgloss.Style{
+	chroma.Keyword:         ui.FgS(ui.Magenta),
+	chroma.KeywordType:     ui.FgS(ui.Cyan),
+	chroma.KeywordConstant: ui.FgS(ui.Yellow),
+	chroma.Name:            ui.Plain,
+	chroma.NameBuiltin:     ui.FgS(ui.Cyan),
+	chroma.NameClass:       ui.FgS(ui.Cyan),
+	chroma.NameFunction:    ui.FgS(ui.Blue),
+	chroma.NameTag:         ui.FgS(ui.Red),
+	chroma.NameAttribute:   ui.FgS(ui.Yellow),
+	chroma.NameDecorator:   ui.FgS(ui.Yellow),
+	chroma.Literal:         ui.FgS(ui.Yellow),
+	chroma.LiteralString:   ui.FgS(ui.Green),
+	chroma.LiteralNumber:   ui.FgS(ui.Yellow),
+	chroma.Comment:         ui.Dim.Italic(true),
+	chroma.Operator:        ui.FgS(ui.Cyan),
+	chroma.GenericInserted: ui.FgS(ui.Green),
+	chroma.GenericDeleted:  ui.FgS(ui.Red),
+	chroma.Error:           ui.FgS(ui.Red),
+}
+
 func styleFor(t chroma.TokenType) lipgloss.Style {
 	if st, ok := tokenStyle.Load(t); ok {
 		return st.(lipgloss.Style)
 	}
-	e := theme.Get(t)
 	st := ui.Plain
-	if e.Colour.IsSet() {
-		st = st.Foreground(lipgloss.Color(e.Colour.String()))
+	for _, k := range []chroma.TokenType{t, t.SubCategory(), t.Category()} {
+		if s, ok := syntax[k]; ok {
+			st = s
+			break
+		}
 	}
-	st = st.Bold(e.Bold == chroma.Yes).Italic(e.Italic == chroma.Yes)
 	tokenStyle.Store(t, st)
 	return st
 }

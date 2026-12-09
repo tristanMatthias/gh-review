@@ -2,6 +2,7 @@ package ui
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -26,8 +27,13 @@ import (
 //     "clear filter" can be shown); ShotThen is pressed after it and
 //     ShotType typed, to show it in use (a range selected, then commented).
 //     Featured is a one-line pitch: the feature is shown on the home page.
+//
+// A key can be a sequence, its keys separated by spaces ("] c", "z z"), and
+// a binding with Count repeats when a count is typed first ("10j"); see
+// HandleSeq.
 type Binding[T any] struct {
 	Keys      []string
+	Count     bool
 	Help      string
 	Label     string
 	Hidden    bool
@@ -52,6 +58,81 @@ func (k Keymap[T]) Handle(t T, msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		}
 	}
 	return nil, false
+}
+
+// KeyState is what's been typed towards the next binding: a count (vim's
+// "10" in "10j") and the first keys of a sequence ("]" of "] c"). N is the
+// count the running binding was given, 0 if none: for bindings that use
+// it themselves, like "42G" for line 42.
+type KeyState struct {
+	Count, N int
+	Seq      []string
+}
+
+// Pending is what's been typed so far, for a status line ("10]").
+func (st *KeyState) Pending() string {
+	if st.Count == 0 && len(st.Seq) == 0 {
+		return ""
+	}
+	s := strings.Join(st.Seq, "")
+	if st.Count > 0 {
+		s = strconv.Itoa(st.Count) + s
+	}
+	return s
+}
+
+func (st *KeyState) Reset() { st.Count, st.Seq = 0, nil }
+
+// HandleSeq is Handle with counts (when counts is set, digits build one)
+// and key sequences. A key that starts a sequence waits for the rest; one
+// that fits nothing drops what was pending.
+func (k Keymap[T]) HandleSeq(t T, st *KeyState, msg tea.KeyPressMsg, counts bool) (tea.Cmd, bool) {
+	key := msg.String()
+	if counts && len(st.Seq) == 0 && len(key) == 1 && key[0] >= '0' && key[0] <= '9' && (key != "0" || st.Count > 0) {
+		st.Count = min(st.Count*10+int(key[0]-'0'), 99999)
+		return nil, true
+	}
+	seq := append(slices.Clone(st.Seq), key)
+	prefix := false
+	for _, b := range k {
+		if b.Do == nil || !b.enabled(t) {
+			continue
+		}
+		for _, bk := range b.Keys {
+			parts := strings.Fields(bk)
+			if bk == " " {
+				parts = []string{" "}
+			}
+			switch {
+			case slices.Equal(parts, seq):
+				n := st.Count
+				st.Reset()
+				st.N = n
+				defer func() { st.N = 0 }()
+				if !b.Count || n <= 1 {
+					return b.Do(t), true
+				}
+				var cmds []tea.Cmd
+				for range n {
+					cmds = append(cmds, b.Do(t))
+				}
+				return tea.Batch(cmds...), true
+			case len(parts) > len(seq) && slices.Equal(parts[:len(seq)], seq):
+				prefix = true
+			}
+		}
+	}
+	if prefix {
+		st.Seq = seq
+		return nil, true
+	}
+	if len(st.Seq) > 0 { // a sequence that went nowhere: try the key on its own
+		st.Reset()
+		return k.HandleSeq(t, st, msg, counts)
+	}
+	had := st.Count > 0
+	st.Reset()
+	return nil, had
 }
 
 // Section registers the keymap's documented bindings as one help section.
@@ -88,7 +169,7 @@ func (k Keymap[T]) Shots(t T) []Shot {
 			label = PrettyKey(b.Keys[0])
 		}
 		s := Shot{Name: name, Title: b.Help, Doc: b.Doc, Icon: b.Icon, KeyLabel: label, Pkg: pkg,
-			Before: b.ShotSetup, Keys: append([]string{b.Keys[0]}, b.ShotThen...), Type: b.ShotType, Auto: b.Shot == "", Featured: b.Featured}
+			Before: b.ShotSetup, Keys: append(strings.Fields(b.Keys[0]), b.ShotThen...), Type: b.ShotType, Auto: b.Shot == "", Featured: b.Featured}
 		if b.When != nil {
 			s.Ready = func() bool { return b.When(t) }
 		}
@@ -108,7 +189,7 @@ func PrettyKey(k string) string {
 	if g, ok := keyGlyphs[k]; ok {
 		return g
 	}
-	return strings.ReplaceAll(k, "ctrl+", "^")
+	return strings.ReplaceAll(strings.ReplaceAll(k, " ", ""), "ctrl+", "^")
 }
 
 // HelpLine renders as many help items as fit in width.
