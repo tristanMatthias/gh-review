@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="{{.Root}}style.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M8 1 15 8 8 15 1 8z' fill='%237aa2f7'/></svg>">
 <script src="{{.Root}}site.js" defer></script>
+<script>try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body{{if .Page.Home}} class="home"{{end}}>
 <header class="top"><div class="wrap">
@@ -23,6 +24,7 @@
     <a href="{{.Root}}install/">Install</a>
     <a href="{{.Repo}}">GitHub</a>
   </nav>
+  <button class="theme-btn" data-theme-toggle type="button" aria-label="Switch light/dark theme" title="Switch light/dark theme">◐</button>
 </div></header>
 
 <dialog id="search">

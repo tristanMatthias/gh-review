@@ -10,13 +10,43 @@
   --line: #3b4261;
   --fg: #c0caf5;
   --fg-dim: #a9b1d6;
-  --comment: #565f89;
+  --comment: #838cb1; /* muted text: 4.6:1 or better on every background */
   --blue: #7aa2f7;
   --cyan: #7dcfff;
   --green: #9ece6a;
   --mono: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace;
   --lh: 24px;                 /* one row */
   --top: calc(3 * var(--lh)); /* the header */
+  color-scheme: dark;
+}
+/* Tokyo Night Day, darkened where needed so all text passes WCAG AA (4.5:1). */
+@media (prefers-color-scheme: light) { :root:not([data-theme=dark]) {
+  --bg: #e9e9ed;
+  --bg-dark: #dfe0e7;
+  --bg-hl: #d5d6e1;
+  --sel: #c9d1ec;
+  --line: #a8aecb;
+  --fg: #343b58;
+  --fg-dim: #3154a7;
+  --comment: #4e5682;
+  --blue: #1356ac;
+  --cyan: #005d7e;
+  --green: #445f2b;
+  color-scheme: light;
+} }
+:root[data-theme=light] {
+  --bg: #e9e9ed;
+  --bg-dark: #dfe0e7;
+  --bg-hl: #d5d6e1;
+  --sel: #c9d1ec;
+  --line: #a8aecb;
+  --fg: #343b58;
+  --fg-dim: #3154a7;
+  --comment: #4e5682;
+  --blue: #1356ac;
+  --cyan: #005d7e;
+  --green: #445f2b;
+  color-scheme: light;
 }
 
 * { box-sizing: border-box; }
@@ -50,6 +80,8 @@ a:hover { text-decoration: underline; }
   width: 36ch; height: calc(var(--lh) + 4px); padding: 0 1ch; cursor: pointer;
   font: inherit; color: var(--comment); background: var(--bg); border: 1px solid var(--line); border-radius: 4px;
 }
+.theme-btn { width: 4ch; height: calc(var(--lh) + 4px); padding: 0; cursor: pointer; font: inherit; color: var(--fg-dim); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
+.theme-btn:hover { color: var(--blue); border-color: var(--blue); }
 .search-btn:hover { border-color: var(--blue); color: var(--fg-dim); }
 
 /* keys: a cell tall, like a key legend in a help screen */
@@ -116,6 +148,7 @@ details.still summary { cursor: pointer; }
 
 /* search: a box over the page */
 #search { width: min(80ch, 94vw); margin: calc(4 * var(--lh)) auto auto; padding: 0; font: inherit; color: var(--fg-dim); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; }
+#search input::placeholder { color: var(--comment); opacity: 1; }
 #search::backdrop { background: rgba(10, 10, 16, .7); }
 #search input { width: 100%; height: calc(2 * var(--lh)); padding: 0 2ch; font: inherit; color: var(--fg); background: transparent; border: 0; border-bottom: 1px solid var(--line); outline: none; }
 #search ul { list-style: none; margin: 0; padding: 0; max-height: calc(14 * var(--lh)); overflow-y: auto; }
