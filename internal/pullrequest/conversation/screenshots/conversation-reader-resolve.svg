@@ -14,13 +14,13 @@
 <rect x="32.8" y="196.0" width="924.0" height="18" fill="#222330"/><text x="32.8" y="209.5" textLength="924.0" lengthAdjust="spacingAndGlyphs" fill="#43475a">╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯</text>
 
 <rect x="32.8" y="232.0" width="924.0" height="18" fill="#222330"/><text x="32.8" y="245.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7">▎</text><text x="49.6" y="245.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7" font-weight="bold">@alex</text><text x="100.0" y="245.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#8b92b3">· 3d</text>
-<rect x="436.0" y="250.0" width="42.0" height="18" fill="#303030"/><text x="49.6" y="263.5" textLength="378.0" lengthAdjust="spacingAndGlyphs" fill="#d0d0d0">Adds a token-bucket limiter in front of every</text><text x="444.4" y="263.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#ff5f5f">/v2 </text><text x="486.4" y="263.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#d0d0d0">route.</text>
+<text x="49.6" y="263.5" textLength="378.0" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">Adds a token-bucket limiter in front of every</text><text x="444.4" y="263.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">/v2 </text><text x="486.4" y="263.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">route.</text>
 
-<text x="49.6" y="299.5" textLength="319.2" lengthAdjust="spacingAndGlyphs" fill="#d0d0d0">• 100 req/min per API key, burst of 20</text>
-<rect x="66.4" y="304.0" width="42.0" height="18" fill="#303030"/><rect x="251.2" y="304.0" width="109.2" height="18" fill="#303030"/><text x="49.6" y="317.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#d0d0d0">•</text><text x="74.8" y="317.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#ff5f5f">429 </text><text x="116.8" y="317.5" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#d0d0d0">responses carry</text><text x="259.6" y="317.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#ff5f5f">Retry-After </text>
-<text x="49.6" y="335.5" textLength="285.6" lengthAdjust="spacingAndGlyphs" fill="#d0d0d0">• limits are configurable per plan</text>
+<text x="49.6" y="299.5" textLength="319.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">• 100 req/min per API key, burst of 20</text>
+<text x="49.6" y="317.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">•</text><text x="74.8" y="317.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">429 </text><text x="116.8" y="317.5" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">responses carry</text><text x="259.6" y="317.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">Retry-After </text>
+<text x="49.6" y="335.5" textLength="285.6" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">• limits are configurable per plan</text>
 
-<text x="49.6" y="371.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#d0d0d0">Closes #398.</text>
+<text x="49.6" y="371.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">Closes #398.</text>
 
 
 

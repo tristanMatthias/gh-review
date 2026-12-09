@@ -49,7 +49,7 @@ type Model struct {
 var tabSetting = state.Setting[int]{Key: "inbox.tab"}
 
 func New(c *gh.Client) *Model {
-	f := textinput.New()
+	f := ui.TextInput()
 	f.Prompt = ""
 	f.Placeholder = "filter by title, repo, author…"
 	return &Model{gh: c, loading: true, filter: f, folded: map[string]bool{}, tab: tabSetting.Get(0) % len(tabs),

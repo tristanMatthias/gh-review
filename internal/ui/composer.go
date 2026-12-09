@@ -38,15 +38,10 @@ type Composer struct {
 }
 
 func (c *Composer) Start(r ComposeRequest, w, h int) tea.Cmd {
-	ta := textarea.New()
+	ta := TextArea()
 	ta.ShowLineNumbers = false
 	ta.Placeholder = cmp.Or(r.Placeholder, "Leave a comment — markdown supported")
 	ta.Prompt = ""
-	st := textarea.DefaultDarkStyles()
-	st.Focused.CursorLine = lipgloss.NewStyle()
-	st.Focused.Placeholder = Dim
-	st.Focused.Text = Plain
-	ta.SetStyles(st)
 	ta.SetValue(r.Initial)
 	c.req, c.ta, c.Open = r, ta, true
 	c.resize(w, h)
