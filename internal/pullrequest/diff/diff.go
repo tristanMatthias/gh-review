@@ -14,31 +14,49 @@ import (
 
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest/session"
+	"github.com/tristanmatthias/gh-review/internal/state"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
 type Model struct {
-	s         *session.Session
-	file      int
-	rows      []row
-	scroll    ui.Scroll
-	tree      ui.Scroll // Offset only; the cursor is m.file
-	built     [4]int    // file, width, session version, fold version
-	hl        map[*gitdiff.TextFragment][]ui.Line
-	expanded  map[string]bool // resolved threads opened by the user
-	collapsed map[string]bool // unresolved threads folded by the user
-	folds     int
-	visual    int // anchor row of a range selection, -1 when off
-	xoff      int
-	hideTree  bool
-	treeMode  int  // index into layouts
-	picked    bool // a file has been chosen (else ensure picks the first unviewed)
-	numW      int
-	w, h      int
+	s          *session.Session
+	file       int
+	rows       []row
+	scroll     ui.Scroll
+	tree       ui.Scroll // Offset only; the cursor is m.file
+	built      [4]int    // file, width, session version, fold version
+	hl         map[*gitdiff.TextFragment][]ui.Line
+	expanded   map[string]bool // resolved threads opened by the user
+	collapsed  map[string]bool // unresolved threads folded by the user
+	folds      int
+	visual     int // anchor row of a range selection, -1 when off
+	xoff       int
+	hideTree   bool
+	hideViewed bool // files marked viewed are left out of the list
+	treeMode   int  // index into layouts
+	picked     bool // a file has been chosen (else ensure picks the first unviewed)
+	numW       int
+	w, h       int
+}
+
+// Remembered across PRs and runs.
+var (
+	hideTreeSetting   = state.Setting[bool]{Key: "diff.hideTree"}
+	hideViewedSetting = state.Setting[bool]{Key: "diff.hideViewed"}
+	treeModeSetting   = state.Setting[int]{Key: "diff.treeMode"}
+)
+
+func (m *Model) toggleHideViewed() tea.Cmd {
+	m.hideViewed = !m.hideViewed
+	hideViewedSetting.Set(m.hideViewed)
+	m.tree = ui.Scroll{}
+	m.revealFile()
+	return ui.Toast(map[bool]string{true: "viewed files hidden", false: "showing all files"}[m.hideViewed])
 }
 
 func New(s *session.Session) *Model {
 	return &Model{s: s, visual: -1, built: [4]int{-1},
+		hideTree: hideTreeSetting.Get(false), hideViewed: hideViewedSetting.Get(false), treeMode: treeModeSetting.Get(0) % len(layouts),
 		hl: map[*gitdiff.TextFragment][]ui.Line{}, expanded: map[string]bool{}, collapsed: map[string]bool{}}
 }
 
@@ -70,7 +88,9 @@ var keys = ui.Keymap[*Model]{
 	{Keys: []string{"d"}, Help: "discard draft", Icon: "🗑️", Doc: "Deletes a pending comment you added to your review but haven't submitted.", ShotSetup: []string{"j", "c", "N", "i", "t", "ctrl+s"}, When: func(m *Model) bool { return m.cur() != nil && m.cur().draft >= 0 },
 		Do: func(m *Model) tea.Cmd { return m.s.DropDraft(m.cur().draft) }},
 	{Keys: []string{"esc"}, Help: "cancel range", Icon: "✖️", Doc: "Drops the range you're selecting.", ShotSetup: []string{"j", "v", "j", "j"}, When: func(m *Model) bool { return m.visual >= 0 }, Do: func(m *Model) tea.Cmd { m.visual = -1; return nil }},
-	{Keys: []string{"t"}, Help: "tree", Icon: "🫥", Do: func(m *Model) tea.Cmd { m.hideTree = !m.hideTree; return nil }, Shot: "pr-files-no-tree", Doc: "Hides the file list to give the diff the full width. Press `t` again to bring it back."},
+	{Keys: []string{"H"}, Help: "hide viewed", Icon: "🙈", Do: (*Model).toggleHideViewed, ShotSetup: []string{"m"},
+		Doc: "Hides the files you've marked viewed from the file list, so only what's left to review is there. Press `H` again to show them all. gh-review remembers this choice."},
+	{Keys: []string{"t"}, Help: "tree", Icon: "🫥", Do: func(m *Model) tea.Cmd { m.hideTree = !m.hideTree; hideTreeSetting.Set(m.hideTree); return nil }, Shot: "pr-files-no-tree", Doc: "Hides the file list to give the diff the full width. Press `t` again to bring it back."},
 }
 
 // ---- lifecycle ----

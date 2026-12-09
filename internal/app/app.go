@@ -29,6 +29,7 @@ type (
 type Page struct {
 	Title, Emoji, Key string
 	Screen            ui.Screen
+	stack             []ui.Screen // what was open on this page when you left it
 }
 
 // Optional page behaviours.
@@ -76,12 +77,22 @@ func (m *Model) Init() tea.Cmd {
 	return tea.Batch(append(cmds, m.activate())...)
 }
 
-// switchTo shows page i, dropping whatever was pushed on the current one.
+// switchTo shows page i as you left it: a PR opened from the inbox is still
+// open when you come back from the activity feed. Pressing the current
+// page's key goes back to the page itself.
 func (m *Model) switchTo(i int) tea.Cmd {
-	if d, ok := m.pages[m.page].Screen.(deactivator); ok && i != m.page {
+	if i == m.page {
+		m.stack = m.stack[:1]
+		return m.activate()
+	}
+	if d, ok := m.pages[m.page].Screen.(deactivator); ok {
 		d.Deactivate()
 	}
-	m.page, m.stack = i, []ui.Screen{m.pages[i].Screen}
+	m.pages[m.page].stack = m.stack
+	m.page, m.stack = i, m.pages[i].stack
+	if len(m.stack) == 0 {
+		m.stack = []ui.Screen{m.pages[i].Screen}
+	}
 	return m.activate()
 }
 
@@ -93,13 +104,20 @@ func (m *Model) activate() tea.Cmd {
 }
 
 // screens is everything that receives broadcasts: every page, plus what's
-// pushed on the current one.
+// open on top of each.
 func (m *Model) screens() []ui.Screen {
 	out := make([]ui.Screen, 0, len(m.pages)+len(m.stack))
-	for _, p := range m.pages {
+	for i, p := range m.pages {
 		out = append(out, p.Screen)
+		stack := p.stack
+		if i == m.page {
+			stack = m.stack
+		}
+		if len(stack) > 1 {
+			out = append(out, stack[1:]...)
+		}
 	}
-	return append(out, m.stack[1:]...)
+	return out
 }
 
 func (m *Model) pageKey(key string) (int, bool) {

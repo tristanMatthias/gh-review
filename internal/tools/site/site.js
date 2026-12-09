@@ -62,11 +62,39 @@
     if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) { e.preventDefault(); open(); }
   });
   if (/Mac|iPhone|iPad/.test(navigator.platform)) document.querySelectorAll('.mod').forEach(m => m.textContent = '⌘');
+})();
 
-  // featured cards: play the animation from the start on hover
-  document.querySelectorAll('.feature-card').forEach(card => {
-    const anim = card.querySelector('img.play');
-    if (!anim) return;
-    card.addEventListener('mouseenter', () => { anim.src = anim.dataset.src; });
-  });
+// The home page tour: the terminal stays put while you scroll, and each
+// stretch of scrolling selects the next feature in the list, playing it.
+(() => {
+  const tour = document.querySelector('.tour');
+  if (!tour) return;
+  const items = [...tour.querySelectorAll('.steps-list li')];
+  const img = tour.querySelector('.terminal img');
+  const wide = matchMedia('(min-width: 900px)');
+  let current = null;
+
+  function select(step) {
+    if (step === current) return;
+    current = step;
+    items.forEach((li, i) => li.classList.toggle('active', i === step));
+    const src = step < 0 ? img.dataset.home : items[step].dataset.anim;
+    img.src = src; // assigning restarts the animation
+  }
+
+  function range() { return tour.offsetHeight - innerHeight; }
+
+  function onScroll() {
+    if (!wide.matches) return;
+    const p = Math.min(Math.max((scrollY - tour.offsetTop) / range(), 0), 0.9999);
+    select(Math.floor(p * (items.length + 1)) - 1);
+  }
+
+  items.forEach((li, i) => li.querySelector('button').addEventListener('click', () => {
+    if (!wide.matches) return;
+    scrollTo({ top: tour.offsetTop + ((i + 1.5) / (items.length + 1)) * range(), behavior: 'smooth' });
+  }));
+  addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('resize', onScroll);
+  onScroll();
 })();

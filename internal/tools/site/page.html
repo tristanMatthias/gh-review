@@ -12,12 +12,12 @@
 <meta name="description" content="A keyboard- and mouse-driven terminal UI for reviewing GitHub pull requests.">
 <link rel="stylesheet" href="{{.Root}}style.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M8 1 15 8 8 15 1 8z' fill='%237aa2f7'/></svg>">
-<script src="{{.Root}}search.js" defer></script>
+<script src="{{.Root}}site.js" defer></script>
 </head>
 <body{{if .Page.Home}} class="home"{{end}}>
 <header class="top"><div class="wrap">
   <a class="brand" href="{{.Root}}"><span class="diamond">◆</span> gh-review</a>
-  <button class="search-btn" data-search type="button"><span>🔍 Search the docs</span><span class="keys"><kbd class="mod">ctrl</kbd><kbd>K</kbd></span></button>
+  <button class="search-btn" data-search type="button"><span>Search the docs</span><span class="keys"><kbd class="mod">ctrl</kbd><kbd>K</kbd></span></button>
   <nav class="links">
     <a href="{{.Root}}inbox/">Docs</a>
     <a href="{{.Root}}install/">Install</a>
@@ -33,47 +33,38 @@
 
 {{if .Page.Home}}{{with .Page}}
 <main class="landing">
-  <section class="hero">
-    <p class="eyebrow">A GitHub CLI extension</p>
-    <h1>{{.Tagline}}</h1>
-    <p class="lede">{{.Lede}}</p>
-    <div class="cta">
-      <code class="install">gh extension install tristanMatthias/gh-review</code>
-      <a class="button" href="install/">Get started →</a>
-      <a class="button ghost" href="inbox/">Browse the features</a>
+  <div class="tour" style="--steps: {{len .FeaturedPages}}">
+    <div class="stage wrap">
+      <div class="copy">
+        <h1>{{.Tagline}}</h1>
+        <p class="lede">{{.Lede}}</p>
+        <p class="cta">
+          <code class="install">gh extension install tristanMatthias/gh-review</code>
+          <a href="install/">Install guide</a>
+          <a href="inbox/">Documentation</a>
+        </p>
+        <ol class="steps-list">
+          {{range $i, $f := .FeaturedPages}}
+          <li data-step="{{$i}}" data-anim="{{if .AnimSrc}}{{call $.Rel .AnimSrc}}{{else}}{{call $.Rel .StillSrc}}{{end}}">
+            <button type="button"><span class="name">{{.Title}}</span>{{.Key}}</button>
+            <div class="more">
+              <p>{{.Featured}}</p>
+              <a href="{{call $.Link .}}">How it works</a>
+            </div>
+            <img class="mobile-shot" src="{{call $.Rel .StillSrc}}"  alt="{{.Title}}">
+          </li>
+          {{end}}
+        </ol>
+      </div>
+      <div class="terminal">
+        <img src="demo.gif" data-home="demo.gif" alt="gh-review in use" onerror="this.onerror=null;this.src='inbox/screenshots/inbox.svg'">
+      </div>
     </div>
-    <div class="screen"><img src="demo.gif" alt="gh-review in use: the inbox, a pull request's threads, a reply, the diff and the activity feed" onerror="this.src='inbox/screenshots/inbox.svg'"></div>
-  </section>
-
-  <section class="body">{{.HTML}}</section>
-
-  {{if .FeaturedPages}}
-  <section class="featured">
-    <h2>Highlights</h2>
-    <p class="sub">Hover a card to see it in action. Every one is recorded from the app by the test suite.</p>
-    <div class="feature-grid">
-      {{range .FeaturedPages}}
-      <a class="feature-card" href="{{call $.Link .}}">
-        <div class="peek">
-          <img class="still" src="{{call $.Rel .StillSrc}}" alt="">
-          {{if .AnimSrc}}<img class="play" data-src="{{call $.Rel .AnimSrc}}" alt="">{{end}}
-        </div>
-        <div class="about">
-          <h3><span class="ic">{{.Icon}}</span>{{.Title}} {{.Key}}</h3>
-          <p>{{.Featured}}</p>
-        </div>
-      </a>
-      {{end}}
-    </div>
-  </section>
-  {{end}}
-
-  <section class="closing">
-    <h2>Try it on a fake project first</h2>
-    <p><code>gh review --demo</code> opens a simulated GitHub, with stacks, failing CI and open threads, so you can try everything without touching a real PR.</p>
-    <a class="button" href="install/">Install gh-review →</a>
-  </section>
-  <footer class="foot wrap"><span>MIT licensed · <a href="{{$.Repo}}">source on GitHub</a></span><span>These docs are generated from the code.</span></footer>
+  </div>
+  <footer class="site-foot wrap">
+    <span>Made by <a href="https://tristanmatthias.com">Tristan Matthias</a></span>
+    <span><a href="{{$.Repo}}">Source on GitHub</a> · MIT licensed</span>
+  </footer>
 </main>
 {{end}}{{else}}
 <div class="layout">
@@ -106,7 +97,7 @@
     {{end}}
     <footer class="foot">
       <a href="{{.Edit}}">Edit this page</a>
-      <span>Generated from the code: every screenshot is taken from <code>gh review --demo</code> by the test suite.</span>
+      <span>Made by <a href="https://tristanmatthias.com">Tristan Matthias</a></span>
     </footer>
   </main>
 </div>

@@ -38,7 +38,7 @@ func (c *Composer) Start(r ComposeRequest, w, h int) tea.Cmd {
 	ta := textarea.New()
 	ta.ShowLineNumbers = false
 	ta.Placeholder = "Leave a comment — markdown supported"
-	ta.Prompt = "  "
+	ta.Prompt = ""
 	st := textarea.DefaultDarkStyles()
 	st.Focused.CursorLine = lipgloss.NewStyle()
 	st.Focused.Placeholder = Dim
@@ -51,7 +51,7 @@ func (c *Composer) Start(r ComposeRequest, w, h int) tea.Cmd {
 }
 
 func (c *Composer) resize(w, h int) {
-	c.ta.SetWidth(c.width(w) - 4)
+	c.ta.SetWidth(c.width(w) - 4 - 4) // the composer's padding, then the text box's
 	c.ta.SetHeight(max(4, min(12, h/3)))
 }
 
@@ -97,7 +97,7 @@ func (c *Composer) View(w int) string {
 	if len(c.req.Context) > 0 {
 		parts = append(parts, "")
 	}
-	parts = append(parts, c.ta.View(), "")
+	parts = append(parts, TextBox(c.ta.View(), inner, c.ta.Focused(), "comment"), "")
 	var help []HelpItem
 	for _, a := range c.req.Actions {
 		help = append(help, HelpItem{Key: PrettyKey(a.Key), Desc: a.Label})

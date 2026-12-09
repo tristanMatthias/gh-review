@@ -39,8 +39,8 @@ var pageHTML string
 //go:embed style.css
 var styleCSS []byte
 
-//go:embed search.js
-var searchJS []byte
+//go:embed site.js
+var siteJS []byte
 
 const (
 	repo   = "https://github.com/tristanMatthias/gh-review"
@@ -117,7 +117,7 @@ func main() {
 		check(write(filepath.Join(*out, filepath.FromSlash(p.URL), "index.html"), b.Bytes()))
 	}
 	check(write(filepath.Join(*out, "style.css"), styleCSS))
-	check(write(filepath.Join(*out, "search.js"), searchJS))
+	check(write(filepath.Join(*out, "site.js"), siteJS))
 	check(write(filepath.Join(*out, "search.json"), searchIndex(pages)))
 	for from, to := range assets {
 		b, err := os.ReadFile(strings.TrimSuffix(from, "@anim"))

@@ -128,6 +128,7 @@ func (f *Server) Requests() []Request {
 // New returns a client wired to a fresh fake server.
 func New(t *testing.T) (*gh.Client, *Server) {
 	t.Helper()
+	t.Setenv("GH_REVIEW_STATE_DIR", t.TempDir()) // settings and read markers stay out of the real config
 	f := &Server{t: t, Fail: map[string]int{}, Diff: defaultDiff}
 	c, err := gh.NewWithOptions(api.ClientOptions{Host: "github.com", AuthToken: "test-token", Transport: f})
 	if err != nil {
