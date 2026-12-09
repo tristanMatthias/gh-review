@@ -30,7 +30,6 @@ type Model struct {
 	folds     int
 	visual    int // anchor row of a range selection, -1 when off
 	xoff      int
-	treeFocus bool
 	hideTree  bool
 	treeMode  int  // index into layouts
 	picked    bool // a file has been chosen (else ensure picks the first unviewed)
