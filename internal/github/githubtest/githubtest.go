@@ -1,4 +1,6 @@
-package github
+// Package githubtest is a fake GitHub for tests: a *github.Client whose
+// requests are answered from recorded fixtures in testdata.
+package githubtest
 
 import (
 	"bytes"
@@ -8,33 +10,40 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/cli/go-gh/v2/pkg/api"
+
+	gh "github.com/tristanmatthias/gh-review/internal/github"
 )
 
-// fakeGitHub answers GraphQL and REST requests from testdata fixtures and
+// Server answers GraphQL and REST requests from testdata fixtures and
 // records what was asked. A GraphQL request is served from
 // testdata/<Operation>.json, or testdata/<Operation>-<role>.json when the
 // search query names a role (author / review-requested / involves).
-type fakeGitHub struct {
+type Server struct {
 	t        *testing.T
 	mu       sync.Mutex
-	requests []gqlRequest
-	fail     map[string]int // operation or role → HTTP status to return
-	diff     string
+	requests []Request
+	// Fail maps a search role (author / review-requested / involves) or
+	// "diff" to an HTTP status to return instead of the fixture.
+	Fail map[string]int
+	// Diff is the body served for a pull request's diff.
+	Diff string
 }
 
-type gqlRequest struct {
+// Request is one GraphQL request the client sent.
+type Request struct {
 	Query     string         `json:"query"`
 	Variables map[string]any `json:"variables"`
 }
 
 var opName = regexp.MustCompile(`^(?:query|mutation)\s+(\w+)`)
 
-func (f *fakeGitHub) RoundTrip(r *http.Request) (*http.Response, error) {
+func (f *Server) RoundTrip(r *http.Request) (*http.Response, error) {
 	if r.Header.Get("Authorization") != "token test-token" {
 		f.t.Errorf("missing auth header on %s", r.URL)
 	}
@@ -42,17 +51,17 @@ func (f *fakeGitHub) RoundTrip(r *http.Request) (*http.Response, error) {
 		return f.graphql(r)
 	}
 	if strings.Contains(r.URL.Path, "/pulls/") {
-		if code := f.fail["diff"]; code != 0 {
+		if code := f.Fail["diff"]; code != 0 {
 			return respond(code, `{"message":"Not Found"}`, r), nil
 		}
-		return respond(200, f.diff, r), nil
+		return respond(200, f.Diff, r), nil
 	}
 	f.t.Errorf("unexpected request %s %s", r.Method, r.URL)
 	return respond(404, `{}`, r), nil
 }
 
-func (f *fakeGitHub) graphql(r *http.Request) (*http.Response, error) {
-	var req gqlRequest
+func (f *Server) graphql(r *http.Request) (*http.Response, error) {
+	var req Request
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		f.t.Fatal(err)
 	}
@@ -71,7 +80,7 @@ func (f *fakeGitHub) graphql(r *http.Request) (*http.Response, error) {
 	if q, ok := req.Variables["query"].(string); ok {
 		for _, role := range []string{"author", "review-requested", "involves"} {
 			if strings.Contains(q, role+":@me") && !strings.Contains(q, "-"+role+":@me") {
-				if code := f.fail[role]; code != 0 {
+				if code := f.Fail[role]; code != 0 {
 					return respond(code, `{"message":"boom"}`, r), nil
 				}
 				name += "-" + role
@@ -80,7 +89,7 @@ func (f *fakeGitHub) graphql(r *http.Request) (*http.Response, error) {
 		}
 	}
 	body := `{"data":{"search":{"nodes":[]}}}` // no fixture: an empty search
-	if b, err := os.ReadFile(filepath.Join("testdata", name+".json")); err == nil {
+	if b, err := os.ReadFile(filepath.Join(dir(), "testdata", name+".json")); err == nil {
 		body = string(b)
 	}
 	return respond(200, body, r), nil
@@ -96,8 +105,11 @@ func respond(code int, body string, req *http.Request) *http.Response {
 	}
 }
 
-func (f *fakeGitHub) mutations() []gqlRequest {
-	var out []gqlRequest
+// Mutations are the mutations sent so far.
+func (f *Server) Mutations() []Request {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []Request
 	for _, r := range f.requests {
 		if strings.HasPrefix(r.Query, "mutation") {
 			out = append(out, r)
@@ -106,12 +118,51 @@ func (f *fakeGitHub) mutations() []gqlRequest {
 	return out
 }
 
-func newFake(t *testing.T) (*Client, *fakeGitHub) {
+// Requests are all GraphQL requests sent so far.
+func (f *Server) Requests() []Request {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]Request(nil), f.requests...)
+}
+
+// New returns a client wired to a fresh fake server.
+func New(t *testing.T) (*gh.Client, *Server) {
 	t.Helper()
-	f := &fakeGitHub{t: t, fail: map[string]int{}}
-	c, err := newClient(api.ClientOptions{Host: "github.com", AuthToken: "test-token", Transport: f})
+	f := &Server{t: t, Fail: map[string]int{}, Diff: defaultDiff}
+	c, err := gh.NewWithOptions(api.ClientOptions{Host: "github.com", AuthToken: "test-token", Transport: f})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return c, f
 }
+
+func dir() string {
+	_, file, _, _ := runtime.Caller(0)
+	return filepath.Dir(file)
+}
+
+// defaultDiff matches the Detail fixture: main.go has a thread on line 10.
+const defaultDiff = `diff --git a/main.go b/main.go
+index 1111111..2222222 100644
+--- a/main.go
++++ b/main.go
+@@ -6,7 +6,8 @@ import "fmt"
+ func main() {
+ 	a := 1
+ 	b := 2
+-	fmt.Println(a + b)
++	sum := a + b
++	fmt.Println("sum:", sum)
+ 	return
+ }
+ 
+diff --git a/go.mod b/go.mod
+index 3333333..4444444 100644
+--- a/go.mod
++++ b/go.mod
+@@ -1,3 +1,3 @@
+ module example.com/x
+ 
+-go 1.26
++go 1.27
+`

@@ -17,6 +17,15 @@ them for users:
 - `chore:`, `ci:`, `test:`, `build:`, `style:` are left out of the notes
 - `feat!:` or a `BREAKING CHANGE:` footer marks a breaking change
 
+### Writing tests
+
+- `internal/github/githubtest` is a fake GitHub: `c, srv := githubtest.New(t)`
+  gives a real client answered from fixtures in its `testdata/`, and records
+  mutations (`srv.Mutations()`) and can fail searches (`srv.Fail`).
+- `internal/ui/uitest` drives a screen: `d := uitest.New(t, screen, w, h)`,
+  then `d.Press("j", "enter")`, `d.Type("text")`, `d.Compose("approve", "")`,
+  and assert on `d.Contains(...)`, `d.Pushed()`, `d.Toasts()`.
+
 Tests that hit the real GitHub API are skipped by default. Run them with
 `GH_LIVE=1 go test ./internal/github/` while logged in with `gh auth login`.
 

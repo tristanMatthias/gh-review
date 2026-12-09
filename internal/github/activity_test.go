@@ -1,9 +1,14 @@
-package github
+package github_test
 
-import "testing"
+import (
+	"testing"
+
+	gh "github.com/tristanmatthias/gh-review/internal/github"
+	"github.com/tristanmatthias/gh-review/internal/github/githubtest"
+)
 
 func TestActivity(t *testing.T) {
-	c, _ := newFake(t)
+	c, _ := githubtest.New(t)
 	acts, err := c.Activity()
 	if err != nil {
 		t.Fatal(err)
@@ -21,20 +26,20 @@ func TestActivity(t *testing.T) {
 			t.Fatalf("not newest first at %d", i)
 		}
 	}
-	kinds := map[ActivityKind]int{}
+	kinds := map[gh.ActivityKind]int{}
 	for _, a := range acts {
 		kinds[a.Kind]++
 		if a.PR.ID != "PR1" {
 			t.Errorf("activity %s has PR %q", a.ID, a.PR.ID)
 		}
 	}
-	if kinds[ActComment] != 2 || kinds[ActReview] != 1 || kinds[ActThread] != 2 {
+	if kinds[gh.ActComment] != 2 || kinds[gh.ActReview] != 1 || kinds[gh.ActThread] != 2 {
 		t.Errorf("kinds = %v", kinds)
 	}
 	for _, a := range acts {
 		switch a.ID {
 		case "R1":
-			if a.Review != ReviewChangesRequested || a.URL != "https://github.com/o/r/pull/1" {
+			if a.Review != gh.ReviewChangesRequested || a.URL != "https://github.com/o/r/pull/1" {
 				t.Errorf("review activity = %+v", a)
 			}
 		case "TC2":
@@ -50,9 +55,9 @@ func TestActivity(t *testing.T) {
 }
 
 func TestActivityAllFail(t *testing.T) {
-	c, f := newFake(t)
+	c, f := githubtest.New(t)
 	for _, r := range []string{"author", "review-requested", "involves"} {
-		f.fail[r] = 500
+		f.Fail[r] = 500
 	}
 	if _, err := c.Activity(); err == nil {
 		t.Fatal("want an error when every search fails")

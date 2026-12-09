@@ -22,16 +22,16 @@ type Client struct {
 }
 
 func New() (*Client, error) {
-	c, err := newClient(api.ClientOptions{})
+	c, err := NewWithOptions(api.ClientOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("gh auth: %w (try `gh auth login`)", err)
 	}
 	return c, nil
 }
 
-// newClient builds a client from explicit options; tests pass a fake
+// NewWithOptions builds a client from explicit options; tests pass a fake
 // Transport, AuthToken and Host so no gh config is needed.
-func newClient(opts api.ClientOptions) (*Client, error) {
+func NewWithOptions(opts api.ClientOptions) (*Client, error) {
 	gql, err := api.NewGraphQLClient(opts)
 	if err != nil {
 		return nil, err
