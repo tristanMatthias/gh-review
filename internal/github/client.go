@@ -22,13 +22,22 @@ type Client struct {
 }
 
 func New() (*Client, error) {
-	gql, err := api.DefaultGraphQLClient()
+	c, err := NewWithOptions(api.ClientOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("gh auth: %w (try `gh auth login`)", err)
 	}
-	diff, err := api.NewRESTClient(api.ClientOptions{
-		Headers: map[string]string{"Accept": "application/vnd.github.v3.diff"},
-	})
+	return c, nil
+}
+
+// NewWithOptions builds a client from explicit options; tests pass a fake
+// Transport, AuthToken and Host so no gh config is needed.
+func NewWithOptions(opts api.ClientOptions) (*Client, error) {
+	gql, err := api.NewGraphQLClient(opts)
+	if err != nil {
+		return nil, err
+	}
+	opts.Headers = map[string]string{"Accept": "application/vnd.github.v3.diff"}
+	diff, err := api.NewRESTClient(opts)
 	if err != nil {
 		return nil, err
 	}
