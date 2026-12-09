@@ -77,8 +77,29 @@ type PullRequest struct {
 	Roles                        Role
 }
 
+// Reaction is one of GitHub's reactions, by its GraphQL name.
+type Reaction string
+
+const (
+	ReactEyes     Reaction = "EYES"
+	ReactThumbsUp Reaction = "THUMBS_UP"
+)
+
+// Reactions are the ones you left on something.
+type Reactions []Reaction
+
+func (r Reactions) Has(x Reaction) bool {
+	for _, y := range r {
+		if y == x {
+			return true
+		}
+	}
+	return false
+}
+
 type Comment struct {
 	ID, Author, Body, URL string
+	Mine                  Reactions // your reactions on it
 	IsBot                 bool
 	CreatedAt             time.Time
 }
@@ -146,6 +167,7 @@ type Activity struct {
 	At                    time.Time
 	Review                ReviewState // ActReview
 	Thread                *Thread     // ActThread: the thread (recent comments)
+	Mine                  Reactions   // your reactions on it
 	Index                 int         // ActThread: position within Thread.Comments
 }
 

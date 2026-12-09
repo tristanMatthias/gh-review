@@ -22,18 +22,20 @@ type User struct {
 }
 
 type Comment struct {
-	ID     string
-	Author User
-	Body   string
-	At     time.Time
+	ID        string
+	Author    User
+	Body      string
+	At        time.Time
+	Reactions map[string][]string // reaction (EYES, THUMBS_UP…) → who left it
 }
 
 type Review struct {
-	ID     string
-	Author User
-	State  string // APPROVED, CHANGES_REQUESTED, COMMENTED, PENDING, DISMISSED
-	Body   string
-	At     time.Time
+	ID        string
+	Author    User
+	State     string // APPROVED, CHANGES_REQUESTED, COMMENTED, PENDING, DISMISSED
+	Body      string
+	At        time.Time
+	Reactions map[string][]string
 }
 
 type Thread struct {

@@ -8,108 +8,121 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/ui/uitest"
 )
 
-// isolate points the config dir (where read state is kept) at a temp dir.
-func isolate(t *testing.T) {
+// The fixture: PR 1 by alice, with bob's comment C1 (which you've 👀'd), a
+// bot's comment C2, bob's review R1 requesting changes, and his thread T1
+// on main.go:10 (TC1) with alice's reply TC2. You're "tristan".
+func open(t *testing.T) (*uitest.Driver, *githubtest.Server) {
 	t.Helper()
-	dir := t.TempDir()
-	t.Setenv("HOME", dir)
-	t.Setenv("XDG_CONFIG_HOME", dir)
-	t.Setenv("AppData", dir)
-}
-
-// openAll shows the feed on its All filter.
-func openAll(t *testing.T) (*uitest.Driver, *githubtest.Server) {
-	t.Helper()
-	isolate(t)
 	c, f := githubtest.New(t)
-	d := uitest.New(t, New(c), 140, 30)
-	d.Press("F") // filters wrap: back from the first is All
-	return d, f
+	return uitest.New(t, New(c), 140, 30), f
 }
 
-func lastMutation(t *testing.T, f *githubtest.Server) (string, map[string]any) {
+func mutations(t *testing.T, f *githubtest.Server) []string {
 	t.Helper()
-	ms := f.Mutations()
-	if len(ms) == 0 {
-		t.Fatal("no mutation sent")
+	var out []string
+	for _, m := range f.Mutations() {
+		op, _, _ := strings.Cut(strings.Fields(m.Query)[1], "(")
+		in, _ := m.Variables["input"].(map[string]any)
+		id := in["subjectId"]
+		if id == nil {
+			id = in["threadId"]
+		}
+		if id == nil {
+			id = in["pullRequestReviewThreadId"]
+		}
+		if id == nil {
+			id = in["subjectId"]
+		}
+		s := op + " " + id.(string)
+		if c, ok := in["content"]; ok {
+			s += " " + c.(string)
+		}
+		out = append(out, s)
 	}
-	m := ms[len(ms)-1]
-	op, _, _ := strings.Cut(strings.Fields(m.Query)[1], "(")
-	in, _ := m.Variables["input"].(map[string]any)
-	return op, in
+	return out
 }
 
-func TestActivityEmptyNeedsYou(t *testing.T) {
-	isolate(t)
-	c, _ := githubtest.New(t)
-	d := uitest.New(t, New(c), 140, 30)
-	d.Contains("Needs you 0", "All 5", "nothing needs you right now")
-}
-
-func TestActivityAll(t *testing.T) {
-	d, _ := openAll(t)
-	d.Contains("@alice", "main.go:10 done", "❌", "fix it", "@ci-bot", "bot says", "hi")
+func TestGroupedByPR(t *testing.T) {
+	d, _ := open(t)
+	d.Contains("4 to do · 1 viewed", "r#1 PR 1", "@alice", "1 viewed", "👀", "@ci-bot", "fix it", "main.go:10 nit", "└", "done")
 	v := d.View()
-	if strings.Index(v, "done") > strings.Index(v, "hi") {
-		t.Error("feed should be newest first")
+	order := []string{"r#1", "@bob  hi", "bot says", "fix it", "nit", "└"}
+	for i := 1; i < len(order); i++ {
+		if strings.Index(v, order[i-1]) > strings.Index(v, order[i]) {
+			t.Errorf("%q should come before %q:\n%s", order[i-1], order[i], v)
+		}
 	}
 }
 
-func TestActivityHideBots(t *testing.T) {
-	d, _ := openAll(t)
-	d.Press("b")
-	d.Contains("All 4", "bots hidden")
-	d.Lacks("@ci-bot")
-	d.Press("b")
-	d.Contains("@ci-bot")
+func TestViewed(t *testing.T) {
+	d, f := open(t)
+	d.Press("j", "j", "v") // the bot's comment
+	if got := mutations(t, f); len(got) != 1 || got[0] != "AddReaction C2 EYES" {
+		t.Fatalf("mutations %v", got)
+	}
+	d.Contains("3 to do · 2 viewed")
+	d.Press("v")
+	if got := mutations(t, f); got[len(got)-1] != "RemoveReaction C2 EYES" {
+		t.Fatalf("mutations %v", got)
+	}
 }
 
-func TestActivityOpen(t *testing.T) {
-	d, _ := openAll(t)
+func TestDoneResolvesThreads(t *testing.T) {
+	d, f := open(t)
+	d.Press("j", "j", "j", "j", "x") // TC1: the thread's first comment
+	if got := mutations(t, f); len(got) != 1 || got[0] != "ResolveReviewThread T1" {
+		t.Fatalf("mutations %v", got)
+	}
+	d.Lacks("main.go:10 nit")
+	d.Contains("2 to do")
+	d.Press("H")
+	d.Contains("main.go:10 nit", "showing done")
+}
+
+func TestDoneReactsWhereItCantResolve(t *testing.T) {
+	d, f := open(t)
+	d.Press("j", "j", "x") // the bot's comment
+	if got := mutations(t, f); len(got) != 1 || got[0] != "AddReaction C2 THUMBS_UP" {
+		t.Fatalf("mutations %v", got)
+	}
+	d.Lacks("bot says")
+}
+
+func TestDoneOnAPullRequest(t *testing.T) {
+	d, f := open(t)
+	d.Press("x") // on PR 1's line: everything under it
+	got := strings.Join(mutations(t, f), "\n")
+	for _, want := range []string{"AddReaction C1 THUMBS_UP", "AddReaction C2 THUMBS_UP", "AddReaction R1 THUMBS_UP", "ResolveReviewThread T1"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in\n%s", want, got)
+		}
+	}
+	if strings.Count(got, "ResolveReviewThread") != 1 {
+		t.Error("the thread should be resolved once")
+	}
+	d.Contains("all done", "0 to do")
+}
+
+func TestFoldAndOpen(t *testing.T) {
+	d, _ := open(t)
+	d.Press("space")
+	d.Lacks("bot says")
+	d.Press("space")
+	d.Contains("bot says")
 	d.Press("enter")
 	if s := d.Pushed(); s == nil || !strings.Contains(s.Crumb(), "1") {
 		t.Fatalf("enter should open PR 1, pushed %v", s)
 	}
 }
 
-func TestActivityReplyToThread(t *testing.T) {
-	d, f := openAll(t)
-	d.Press("r") // top item is a thread comment
+func TestReplies(t *testing.T) {
+	d, f := open(t)
+	d.Press("j", "j", "j", "j", "r")
 	d.Compose("reply", "thanks")
-	op, in := lastMutation(t, f)
-	if op != "AddPullRequestReviewThreadReply" || in["pullRequestReviewThreadId"] != "T1" || in["body"] != "thanks" {
-		t.Errorf("%s %v", op, in)
-	}
-}
-
-func TestActivityResolve(t *testing.T) {
-	d, f := openAll(t)
-	d.Press("x")
-	op, in := lastMutation(t, f)
-	if op != "ResolveReviewThread" || in["threadId"] != "T1" {
-		t.Errorf("%s %v", op, in)
-	}
-}
-
-func TestActivityCommentOnPR(t *testing.T) {
-	d, f := openAll(t)
-	d.Press("G", "r") // bottom item is a top-level comment: reply comments on the PR
+	d.Press("k", "k", "k", "r")
 	d.Compose("comment", "+1")
-	op, in := lastMutation(t, f)
-	if op != "AddComment" || in["subjectId"] != "PR1" || in["body"] != "+1" {
-		t.Errorf("%s %v", op, in)
-	}
-}
-
-func TestActivityMarkReadPersists(t *testing.T) {
-	d, _ := openAll(t)
-	d.Press("m")
-	if loadSeen().IsZero() {
-		t.Fatal("mark read should persist")
-	}
-	before := loadSeen()
-	d.Press("m")
-	if loadSeen().Before(before) {
-		t.Error("seen time went backwards")
+	got := mutations(t, f)
+	if len(got) != 2 || got[0] != "AddPullRequestReviewThreadReply T1" || got[1] != "AddComment PR1" {
+		t.Errorf("mutations %v", got)
 	}
 }

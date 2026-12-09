@@ -54,7 +54,7 @@ The docs are generated from the code: see [CONTRIBUTING](CONTRIBUTING.md#documen
 ```
 internal/
   github/                 gateway: gh auth, GraphQL documents derived from structs, domain types
-  activity/               the cross-PR feed: rules.go is the reason/attention table, seen.go the read marker
+  activity/               the todo list across PRs: rules.go is the reason table
   inbox/                  the PR dashboard: columns (PR cell + stack summary) and tabs are tables; stacks.go groups chains
   pullrequest/            the PR screen shell: header, tab table, review submission
     session/              shared per-PR state + every action as a tea.Cmd

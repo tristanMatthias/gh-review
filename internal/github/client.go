@@ -176,6 +176,14 @@ func (c *Client) SetDraft(prID string, draft bool) error {
 	return c.mutate(MarkPullRequestReadyForReviewInput{PullRequestID: prID})
 }
 
+// React adds your reaction to a comment or review, or takes it away.
+func (c *Client) React(subjectID string, r Reaction, on bool) error {
+	if on {
+		return c.mutate(AddReactionInput{SubjectID: subjectID, Content: r})
+	}
+	return c.mutate(RemoveReactionInput{SubjectID: subjectID, Content: r})
+}
+
 // mutate derives an entire GraphQL mutation from its input value:
 //
 //	AddCommentInput{…}  →  mutation AddComment($input: AddCommentInput!) {
@@ -227,7 +235,7 @@ func (p prSummary) toDomain() PullRequest {
 }
 
 func (c commentNode) toDomain() Comment {
-	return Comment{ID: c.ID, Author: c.Author.login(), IsBot: c.Author.bot(), Body: c.Body, URL: c.URL, CreatedAt: c.CreatedAt}
+	return Comment{ID: c.ID, Author: c.Author.login(), IsBot: c.Author.bot(), Body: c.Body, URL: c.URL, CreatedAt: c.CreatedAt, Mine: c.ReactionGroups.mine()}
 }
 
 // threadOf maps either thread shape (full or feed) onto the domain.
