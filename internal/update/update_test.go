@@ -26,10 +26,10 @@ func TestNewer(t *testing.T) {
 }
 
 func TestAssetName(t *testing.T) {
-	if got := AssetName("v1.0.0", "darwin", "arm64"); got != "gh-review_v1.0.0_darwin-arm64" {
+	if got := AssetName("darwin", "arm64"); got != "darwin-arm64" {
 		t.Error(got)
 	}
-	if got := AssetName("v1.0.0", "windows", "amd64"); got != "gh-review_v1.0.0_windows-amd64.exe" {
+	if got := AssetName("windows", "amd64"); got != "windows-amd64.exe" {
 		t.Error(got)
 	}
 }

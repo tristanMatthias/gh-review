@@ -123,8 +123,8 @@ func parse(v string) []int {
 }
 
 // AssetName is the binary gh-extension-precompile publishes for a platform.
-func AssetName(tag, goos, goarch string) string {
-	name := fmt.Sprintf("gh-review_%s_%s-%s", tag, goos, goarch)
+func AssetName(goos, goarch string) string {
+	name := goos + "-" + goarch
 	if goos == "windows" {
 		name += ".exe"
 	}
@@ -148,7 +148,7 @@ func Apply(r Release) error {
 		}
 		return nil
 	}
-	want := AssetName(r.Tag, runtime.GOOS, runtime.GOARCH)
+	want := AssetName(runtime.GOOS, runtime.GOARCH)
 	for _, a := range r.Assets {
 		if a.Name == want {
 			return replace(exe, a.URL)

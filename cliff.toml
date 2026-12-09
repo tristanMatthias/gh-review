@@ -7,7 +7,6 @@ body = """
 ### {{ group | striptags | trim | upper_first }}
 {% for commit in commits %}
 - {% if commit.scope %}**{{ commit.scope }}:** {% endif %}{{ commit.message | upper_first }}\
-{% if commit.remote.pr_number %} (#{{ commit.remote.pr_number }}){% endif %}\
 {% if commit.breaking %} **BREAKING**{% endif %}
 {%- endfor %}
 {% endfor %}
@@ -18,9 +17,6 @@ trim = true
 conventional_commits = true
 filter_unconventional = true
 split_commits = false
-commit_preprocessors = [
-  { pattern = '\(#(\d+)\)$', replace = "" },
-]
 commit_parsers = [
   { message = "^feat", group = "<!-- 0 -->🚀 Features" },
   { message = "^fix", group = "<!-- 1 -->🐛 Fixes" },
@@ -34,7 +30,3 @@ commit_parsers = [
 protect_breaking_commits = true
 tag_pattern = "v[0-9].*"
 sort_commits = "oldest"
-
-[remote.github]
-owner = "tristanMatthias"
-repo = "gh-review"
