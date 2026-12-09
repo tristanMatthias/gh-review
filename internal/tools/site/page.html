@@ -9,7 +9,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="root" content="{{.Root}}">
 <title>{{if .Page.Home}}gh-review: code review, without leaving the terminal{{else}}{{.Page.Title}} · gh-review{{end}}</title>
-<meta name="description" content="A keyboard- and mouse-driven terminal UI for reviewing GitHub pull requests.">
+<meta name="description" content="{{.Desc}}">
+<link rel="canonical" href="{{.URL}}">
+<meta name="theme-color" content="#1a1b26">
+<meta property="og:type" content="{{if .Page.Home}}website{{else}}article{{end}}">
+<meta property="og:site_name" content="gh-review">
+<meta property="og:title" content="{{if .Page.Home}}gh-review: review GitHub pull requests in your terminal{{else}}{{.Page.Title}} · gh-review{{end}}">
+<meta property="og:description" content="{{.Desc}}">
+<meta property="og:url" content="{{.URL}}">
+<meta property="og:image" content="{{.Image}}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="gh-review's inbox in a terminal, beside the words: Review GitHub pull requests in your terminal.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="{{.Image}}">{{if .Page.Home}}
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"gh-review","description":"{{.Desc}}","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux, Windows","url":"{{.URL}}","codeRepository":"{{.Repo}}","license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"author":{"@type":"Person","name":"Tristan Matthias","url":"https://tristanmatthias.com"}}</script>{{end}}
 <link rel="stylesheet" href="{{.Root}}style.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M8 1 15 8 8 15 1 8z' fill='%237aa2f7'/></svg>">
 <script src="{{.Root}}site.js" defer></script>
