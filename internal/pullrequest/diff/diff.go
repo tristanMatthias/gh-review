@@ -79,7 +79,7 @@ func (m *Model) toggleSplit() tea.Cmd {
 }
 
 func New(s *session.Session) *Model {
-	p := textinput.New()
+	p := ui.TextInput()
 	p.Prompt = ""
 	return &Model{s: s, visual: -1, built: [6]int{-1}, prompt: p,
 		hideTree: hideTreeSetting.Get(false), hideViewed: hideViewedSetting.Get(false), treeMode: treeModeSetting.Get(0) % len(layouts),

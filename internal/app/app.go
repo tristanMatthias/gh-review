@@ -70,7 +70,7 @@ func (m *Model) Init() tea.Cmd {
 	cmds := []tea.Cmd{func() tea.Msg {
 		login, _ := m.gh.Viewer()
 		return viewerMsg(login)
-	}, checkUpdate, pollUpdates(), tea.RequestBackgroundColor}
+	}, checkUpdate, pollUpdates(), ui.Query()}
 	for _, p := range m.pages {
 		cmds = append(cmds, p.Screen.Init())
 	}
@@ -130,10 +130,10 @@ func (m *Model) pageKey(key string) (int, bool) {
 }
 
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	switch msg := msg.(type) {
-	case tea.BackgroundColorMsg: // the terminal's theme: mix the palette from it
-		ui.SetBackground(msg.Color)
+	if ui.Answer(msg) { // the terminal's colours: the palette is mixed from them
 		return m, nil
+	}
+	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 		for _, s := range m.screens() {
