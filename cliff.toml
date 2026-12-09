@@ -29,6 +29,7 @@ commit_parsers = [
   { message = "^docs", group = "<!-- 4 -->📚 Docs" },
   { message = "^chore\\(release\\)", skip = true },
   { message = "^(chore|ci|build|test|style)", skip = true },
+  { message = ".*", skip = true }, # unknown types stay out of the notes
 ]
 protect_breaking_commits = true
 tag_pattern = "v[0-9].*"
