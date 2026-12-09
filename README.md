@@ -30,6 +30,13 @@ go build -o gh-review . && ./gh-review
 
 Press `?` on any screen to see its keys.
 
+## Updating
+
+On launch, gh-review checks for a newer release and shows its notes, with
+`u` to upgrade in place, `s` to skip that version, or `esc` for later. You can
+also run `gh review update`. Set `GH_REVIEW_NO_UPDATE_CHECK=1` to turn the
+check off.
+
 ## Screens
 
 There are two top-level pages, shown as tabs in the header: **📥 Inbox** (`I`)

@@ -5,10 +5,26 @@
 3. Run `make check` (needs [golangci-lint](https://golangci-lint.run/welcome/install/)). This is what CI runs.
 4. Open a pull request describing what changed and why.
 
+## Commit messages
+
+Commits and PR titles follow [Conventional Commits](https://www.conventionalcommits.org),
+checked by commitlint in CI. Release notes are generated from them, so write
+them for users:
+
+- `feat: show CI logs inline` → **Features**
+- `fix(diff): keep scroll position on refresh` → **Fixes**
+- `perf:`, `refactor:`, `docs:` get their own sections
+- `chore:`, `ci:`, `test:`, `build:`, `style:` are left out of the notes
+- `feat!:` or a `BREAKING CHANGE:` footer marks a breaking change
+
 Tests that hit the real GitHub API are skipped by default. Run them with
 `GH_LIVE=1 go test ./internal/github/` while logged in with `gh auth login`.
 
 ## Releasing
 
 Push a `v*` tag (e.g. `git tag v0.2.0 && git push origin v0.2.0`). The release
-workflow builds every platform and attaches the binaries for `gh extension install`.
+workflow writes the notes with [git-cliff](https://git-cliff.org) from the commits
+since the last tag, builds every platform, and attaches the binaries. Running
+copies see the new release on their next launch and offer to update.
+
+Preview the notes locally: `git cliff --unreleased`.
