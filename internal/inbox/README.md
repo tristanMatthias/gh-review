@@ -141,6 +141,8 @@ Opens the pull request on its [conversation](../pullrequest/conversation/README.
 
 ### 🥞 Fold stack <kbd>space</kbd>
 
+<!-- featured: Stacked PRs are grouped and summarised: worst CI, approvals, threads and size of the whole stack in one row. -->
+
 Stacked pull requests (each one based on the previous one's branch) are grouped under a stack row that summarises the whole stack: worst CI, approvals, threads and total size. Fold it to a single row with `space`; `z` folds every stack.
 
 ![Fold stack](screenshots/inbox-stack-folded.svg)
@@ -190,6 +192,8 @@ Moves to the previous tab.
 <a id="inbox-filter"></a>
 
 ### 🔍 Filter <kbd>/</kbd>
+
+<!-- featured: Find any PR as you type, across titles, repos, authors and branches. -->
 
 Narrows the list as you type, matching titles, repositories, authors and branch names. `enter` keeps the filter and returns to the list; `esc` clears it.
 

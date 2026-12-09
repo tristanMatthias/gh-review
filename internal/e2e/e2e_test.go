@@ -16,6 +16,9 @@ func TestEveryShot(t *testing.T) {
 	var names []string
 	Crawl(t, func(v Visit) {
 		names = append(names, v.Name)
+		if last := v.Frames[len(v.Frames)-1].View; last != v.Session.App.Model.View().Content {
+			t.Errorf("shot %s: its screenshot (the last frame) isn't the state it ends in", v.Name)
+		}
 		if !resting[v.Name] && !v.Auto && v.Session.View() == v.Before {
 			t.Errorf("shot %s: pressing %v changed nothing on screen", v.Name, v.Keys)
 		}

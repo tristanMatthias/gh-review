@@ -52,6 +52,8 @@ Switches between Conversation and Files changed. `shift+tab` goes the other way.
 
 ### 🚀 Submit review <kbd>S</kbd>
 
+<!-- featured: Send your line comments as one review: approve, comment or request changes. -->
+
 Submits your review with any pending line comments. Choose the verdict when you send it: `ctrl+s` comment, `ctrl+y` approve, `ctrl+x` request changes. The summary is optional when approving or when there are pending comments.
 
 ![Submit review](screenshots/pr-submit-review.svg)

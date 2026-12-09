@@ -50,6 +50,8 @@ anywhere to come here.
 
 ### 🫵 Needs you <kbd>f</kbd>
 
+<!-- featured: One feed of every comment on your PRs, narrowed to what's waiting on a reply from you. -->
+
 What's waiting on a response from you: mentions, replies in threads you're part of, requested changes and new comments on your PRs. Something leaves this list once you reply after it, or its thread is resolved. Bots never wait on you.
 
 ![Needs you](screenshots/activity.svg)
@@ -149,6 +151,8 @@ Opens the pull request with the [conversation](../pullrequest/conversation/READM
 <a id="activity-reply"></a>
 
 ### ↩️ Reply <kbd>r</kbd>
+
+<!-- featured: Answer a comment straight from the feed, without opening anything. -->
 
 Replies without leaving the feed: in the thread for review comments, on the pull request otherwise. `ctrl+s` posts.
 

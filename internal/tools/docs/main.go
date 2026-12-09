@@ -213,8 +213,12 @@ func writeFeature(src, pkg string, f feature, visits []e2e.Visit, byName map[str
 		}
 	}
 	for _, v := range mine {
-		fmt.Fprintf(&b, "\n<a id=\"%s\"></a>\n\n### %s %s %s\n\n%s\n\n%s\n", v.Name, v.Icon, title(v), kbd(v.KeyLabel),
-			links(src, file, v.Doc), image(src, file, v))
+		featured := ""
+		if v.Featured != "" { // read by the website's home page
+			featured = "<!-- featured: " + v.Featured + " -->\n\n"
+		}
+		fmt.Fprintf(&b, "\n<a id=\"%s\"></a>\n\n### %s %s %s\n\n%s%s\n\n%s\n", v.Name, v.Icon, title(v), kbd(v.KeyLabel),
+			featured, links(src, file, v.Doc), image(src, file, v))
 	}
 	check(os.WriteFile(filepath.Join(src, filepath.FromSlash(file)), []byte(b.String()), 0o644))
 }

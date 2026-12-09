@@ -112,19 +112,21 @@ var filters = []struct {
 	Shot  string // screenshot of the filter (see ui.Shot)
 	Doc   string // what the filter is for, in the docs
 	Icon  string // its emoji in the docs
+	// Featured is a one-line pitch for the home page (see ui.Binding).
+	Featured string
 }{
 	{"Needs you", func(e entry) bool { return e.needs }, "activity",
-		"What's waiting on a response from you: mentions, replies in threads you're part of, requested changes and new comments on your PRs. Something leaves this list once you reply after it, or its thread is resolved. Bots never wait on you.", "🫵"},
+		"What's waiting on a response from you: mentions, replies in threads you're part of, requested changes and new comments on your PRs. Something leaves this list once you reply after it, or its thread is resolved. Bots never wait on you.", "🫵", "One feed of every comment on your PRs, narrowed to what's waiting on a reply from you."},
 	{"Mentions", func(e entry) bool { return e.why.Key == "mention" }, "activity-mentions",
-		"Comments that mention `@you`.", "🔔"},
+		"Comments that mention `@you`.", "🔔", ""},
 	{"Your PRs", func(e entry) bool { return e.yours }, "activity-your-prs",
-		"Everything other people said on pull requests you opened.", "📥"},
+		"Everything other people said on pull requests you opened.", "📥", ""},
 	{"Your threads", func(e entry) bool { return e.why.Key == "reply" }, "activity-your-threads",
-		"Replies in review threads you've commented in.", "🧵"},
+		"Replies in review threads you've commented in.", "🧵", ""},
 	{"By you", func(e entry) bool { return e.why.Key == "mine" }, "activity-by-you",
-		"Your own comments and reviews, newest first: handy for finding what you said where.", "🙋"},
+		"Your own comments and reviews, newest first: handy for finding what you said where.", "🙋", ""},
 	{"All", func(entry) bool { return true }, "activity-all",
-		"Every comment, review and thread comment across your pull requests.", "📋"},
+		"Every comment, review and thread comment across your pull requests.", "📋", ""},
 }
 
 // kindEmoji is what the activity is.

@@ -116,6 +116,8 @@ Jumps to the first item with `g`, or the last with `G`.
 
 ### 📖 Read <kbd>⏎</kbd>
 
+<!-- featured: Read long comments with their markdown rendered: code, tables and all. -->
+
 Opens the selected item full-width with its markdown rendered: code blocks, tables and all. `n`/`p` step through items without going back to the list.
 
 ![Read](screenshots/pr-reader.svg)
@@ -185,6 +187,8 @@ Resolves the selected thread, or reopens it if it's resolved.
 <a id="pr-show-in-diff"></a>
 
 ### 🎯 Show in diff <kbd>d</kbd>
+
+<!-- featured: Jump from a review thread to the exact line it's about. -->
 
 Jumps to the thread's line in [Files changed](../diff/README.md), with the thread open beside the code.
 

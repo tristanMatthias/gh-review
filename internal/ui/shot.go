@@ -18,6 +18,7 @@ type Shot struct {
 	Title    string      // short name of the feature, e.g. "filter"
 	Doc      string      // the feature's documentation (markdown)
 	Icon     string      // its emoji in the docs
+	Featured string      // a one-line pitch, for the home page; empty for most
 	Auto     bool        // named by default, not by a Shot tag: may not change the screen (quit, refresh)
 	KeyLabel string      // the key as shown in help, e.g. "/" or "1-5"
 	Pkg      string      // the package declaring it, e.g. "pullrequest/diff": where its docs go
