@@ -38,4 +38,5 @@ screenshots:
 
 # The demo video (docs/demo.gif), recorded with https://github.com/charmbracelet/vhs.
 demo:
+	go build -o bin/gh-review .
 	vhs docs/demo.tape

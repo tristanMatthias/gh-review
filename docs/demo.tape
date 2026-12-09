@@ -4,7 +4,6 @@
 
 Output docs/demo.gif
 
-Require go
 
 Set Shell "bash"
 Set FontSize 15
@@ -14,17 +13,14 @@ Set Padding 16
 Set Theme "TokyoNight"
 Set TypingSpeed 60ms
 
-Hide
-Type "go build -o /tmp/gh-review-demo . && clear" Enter
-Sleep 3s
-Show
-
+# `make demo` builds bin/gh-review first, so nothing is compiled on camera.
 Type "gh review --demo" Sleep 400ms
 Hide
 Ctrl+U
-Type "/tmp/gh-review-demo --demo" Enter
+Type "bin/gh-review --demo" Enter
+Wait+Screen /Needs attention/
 Show
-Sleep 2s
+Sleep 1.5s
 
 # Inbox: your PRs, a stack, then what you're asked to review
 Down Sleep 500ms Down Sleep 500ms
@@ -38,7 +34,9 @@ Type "f" Sleep 1.2s
 Down Sleep 400ms
 
 # Reply to the review thread
-Type "r" Sleep 600ms
+Type "r"
+Wait+Screen /Reply/
+Sleep 400ms
 Type "Done: falls back to X-Forwarded-For from trusted proxies, with a test." Sleep 800ms
 Ctrl+S Sleep 1.5s
 
