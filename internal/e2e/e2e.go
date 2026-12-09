@@ -1,0 +1,47 @@
+// Package e2e runs the whole program against the simulated GitHub (see
+// internal/github/sim): the end-to-end tests and the screenshot tool both
+// start here.
+package e2e
+
+import (
+	"os"
+	"time"
+
+	"github.com/tristanmatthias/gh-review/internal/activity"
+	"github.com/tristanmatthias/gh-review/internal/app"
+	"github.com/tristanmatthias/gh-review/internal/github/sim"
+	"github.com/tristanmatthias/gh-review/internal/inbox"
+	"github.com/tristanmatthias/gh-review/internal/ui"
+	"github.com/tristanmatthias/gh-review/internal/ui/uitest"
+	"github.com/tristanmatthias/gh-review/internal/update"
+)
+
+// DemoVersion is the version the app reports in demos and screenshots.
+const DemoVersion = "v1.3.2"
+
+// Size is the terminal the app is driven at: wide enough for every column.
+const Width, Height = 150, 40
+
+// Session is the running program and the world behind it.
+type Session struct {
+	*uitest.Driver
+	World *sim.World
+	App   app.Root
+}
+
+// Start launches gh-review on a fresh simulated world. stateDir isolates
+// read markers; it should be empty and private to this session.
+func Start(t uitest.TB, stateDir string) *Session {
+	t.Helper()
+	_ = os.Setenv("GH_REVIEW_STATE_DIR", stateDir)
+	_ = os.Setenv("GH_REVIEW_NO_UPDATE_CHECK", "1")
+	update.SetVersion(DemoVersion)
+	w := sim.New()
+	ui.Now = func() time.Time { return w.Now } // ages stay put across runs
+	c := w.Client()
+	root := app.Root{Model: app.New(c,
+		app.Page{Title: "Inbox", Emoji: "📥", Key: "I", Screen: inbox.New(c)},
+		app.Page{Title: "Activity", Emoji: "💬", Key: "A", Screen: activity.New(c)},
+	)}
+	return &Session{Driver: uitest.NewRoot(t, root, Width, Height), World: w, App: root}
+}

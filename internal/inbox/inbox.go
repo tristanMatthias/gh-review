@@ -5,6 +5,7 @@ package inbox
 import (
 	"fmt"
 	"image/color"
+	"strconv"
 	"strings"
 	"time"
 
@@ -58,13 +59,13 @@ var keys = ui.Keymap[*Model]{
 	{Keys: []string{"ctrl+u", "pgup"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-m.listH() / 2); return nil }},
 	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1 << 20); return nil }},
 	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(1 << 20); return nil }},
-	{Keys: []string{"enter", "l"}, Help: "open", Label: "⏎", When: (*Model).hasSelection, Do: (*Model).open},
-	{Keys: []string{"enter", "l", "space"}, Help: "fold stack", Label: "space", When: (*Model).inStack, Do: (*Model).toggleFold},
+	{Keys: []string{"enter", "l"}, Help: "open", Label: "⏎", When: (*Model).hasSelection, Do: (*Model).open, Shot: "pr"},
+	{Keys: []string{"enter", "l", "space"}, Help: "fold stack", Label: "space", When: (*Model).inStack, Do: (*Model).toggleFold, Shot: "inbox-stack-folded"},
 	{Keys: []string{"z"}, Help: "fold all", When: func(m *Model) bool { return m.stacks() > 0 }, Do: (*Model).toggleAll},
 	{Keys: []string{"1"}, Label: "1-5", Help: "jump to tab"}, // handled in Update
 	{Keys: []string{"tab", "]"}, Label: "⇥/]", Help: "next tab", Do: func(m *Model) tea.Cmd { m.setTab(m.tab + 1); return nil }},
 	{Keys: []string{"shift+tab", "["}, Label: "⇤/[", Help: "prev tab", Hidden: true, Do: func(m *Model) tea.Cmd { m.setTab(m.tab - 1); return nil }},
-	{Keys: []string{"/"}, Help: "filter", Do: func(m *Model) tea.Cmd { return m.filter.Focus() }},
+	{Keys: []string{"/"}, Help: "filter", Do: func(m *Model) tea.Cmd { return m.filter.Focus() }, Shot: "inbox-filter", ShotType: "auth"},
 	{Keys: []string{"esc"}, Help: "clear filter", When: func(m *Model) bool { return m.filter.Value() != "" },
 		Do: func(m *Model) tea.Cmd { m.filter.SetValue(""); m.apply(); return nil }},
 	{Keys: []string{"o"}, Help: "browser", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd {
@@ -266,7 +267,16 @@ func (m *Model) listH() int {
 	return max(1, h)
 }
 func (m *Model) Crumb() string { return "inbox" }
-func (m *Model) Typing() bool  { return m.filter.Focused() }
+
+// Shots: every tab, plus the tagged keys.
+func (m *Model) Shots() []ui.Shot {
+	var out []ui.Shot
+	for i, t := range tabs {
+		out = append(out, ui.Shot{Name: t.Shot, Doc: t.Title + " tab", Keys: []string{strconv.Itoa(i + 1)}})
+	}
+	return append(out, ui.Prefixed(keys.Shots(m), "5")...) // on All, so every row is there
+}
+func (m *Model) Typing() bool { return m.filter.Focused() }
 func (m *Model) Help() []ui.HelpSection {
 	if m.filter.Focused() {
 		return []ui.HelpSection{{Title: "Filter", Items: []ui.HelpItem{{Key: "⏎", Desc: "apply", Bar: true}, {Key: "esc", Desc: "clear", Bar: true}}}}

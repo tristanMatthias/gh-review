@@ -147,12 +147,13 @@ func threadBadge(t gh.Thread) ui.Badge {
 var filters = []struct {
 	Title string
 	Match func(item) bool
+	Shot  string // screenshot of the filter (see ui.Shot)
 }{
-	{"All", func(item) bool { return true }},
-	{"Unresolved", func(it item) bool { return it.thread != nil && !it.thread.IsResolved }},
-	{"Threads", func(it item) bool { return it.thread != nil }},
-	{"Comments", func(it item) bool { return it.kind == kindComment || it.kind == kindDescription }},
-	{"Reviews", func(it item) bool { return it.kind == kindReview }},
+	{"All", func(item) bool { return true }, ""}, // the PR screen's own shot
+	{"Unresolved", func(it item) bool { return it.thread != nil && !it.thread.IsResolved }, "pr-unresolved"},
+	{"Threads", func(it item) bool { return it.thread != nil }, "pr-threads"},
+	{"Comments", func(it item) bool { return it.kind == kindComment || it.kind == kindDescription }, "pr-comments"},
+	{"Reviews", func(it item) bool { return it.kind == kindReview }, "pr-reviews"},
 }
 
 func collect(d *gh.Detail) []item {

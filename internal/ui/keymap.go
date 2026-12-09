@@ -16,13 +16,17 @@ import (
 //   - Label overrides how the keys are shown ("j/k", "1-5").
 //   - Hidden keeps it out of the footer bar; it's still in the ? overlay.
 //   - A binding with no Do only documents keys handled elsewhere.
+//   - Shot names the screenshot of the state this key leads to (see Shot);
+//     ShotType is typed after pressing it, e.g. a comment in the composer.
 type Binding[T any] struct {
-	Keys   []string
-	Help   string
-	Label  string
-	Hidden bool
-	When   func(T) bool
-	Do     func(T) tea.Cmd
+	Keys     []string
+	Help     string
+	Label    string
+	Hidden   bool
+	When     func(T) bool
+	Do       func(T) tea.Cmd
+	Shot     string
+	ShotType string
 }
 
 type Keymap[T any] []Binding[T]
@@ -51,6 +55,22 @@ func (k Keymap[T]) Section(t T, title string) HelpSection {
 		s.Items = append(s.Items, HelpItem{Key: label, Desc: b.Help, Bar: !b.Hidden, Off: !b.enabled(t)})
 	}
 	return s
+}
+
+// Shots lists the bindings tagged with a Shot, bound to t.
+func (k Keymap[T]) Shots(t T) []Shot {
+	var out []Shot
+	for _, b := range k {
+		if b.Shot == "" {
+			continue
+		}
+		s := Shot{Name: b.Shot, Doc: b.Help, Keys: []string{b.Keys[0]}, Type: b.ShotType}
+		if b.When != nil {
+			s.Ready = func() bool { return b.When(t) }
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 func (b Binding[T]) enabled(t T) bool { return b.When == nil || b.When(t) }

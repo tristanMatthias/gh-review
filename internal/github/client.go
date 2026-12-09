@@ -102,7 +102,7 @@ func (c *Client) PullRequests() ([]PullRequest, error) {
 	for _, pr := range byID {
 		out = append(out, *pr)
 	}
-	slices.SortFunc(out, func(a, b PullRequest) int { return b.UpdatedAt.Compare(a.UpdatedAt) })
+	slices.SortFunc(out, func(a, b PullRequest) int { return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), cmp.Compare(a.ID, b.ID)) }) // ID: stable on ties
 	return out, nil
 }
 

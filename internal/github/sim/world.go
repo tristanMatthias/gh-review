@@ -1,0 +1,161 @@
+// Package sim is a simulated GitHub: an in-memory world of repositories,
+// pull requests, reviews and conversations that answers the same GraphQL and
+// REST requests the real API does, and changes as you comment, resolve,
+// review and mark files viewed.
+//
+// It powers `gh review --demo`, the end-to-end tests and the screenshots in
+// the docs. Times are relative to when the world was created, so "2h ago"
+// stays "2h ago" in every screenshot.
+package sim
+
+import (
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+)
+
+// User is a GitHub account. Bots render with a 🤖 and never "need you".
+type User struct {
+	Login string
+	Bot   bool
+}
+
+type Comment struct {
+	ID     string
+	Author User
+	Body   string
+	At     time.Time
+}
+
+type Review struct {
+	ID     string
+	Author User
+	State  string // APPROVED, CHANGES_REQUESTED, COMMENTED, PENDING, DISMISSED
+	Body   string
+	At     time.Time
+}
+
+type Thread struct {
+	ID        string
+	ReviewID  string
+	Path      string
+	Line      int // 0: the thread no longer maps onto the diff
+	StartLine int
+	Side      string // LEFT or RIGHT
+	Resolved  bool
+	Outdated  bool
+	Hunk      string
+	Comments  []Comment
+}
+
+// File is a changed file. Patch is the unified-diff body (hunks only); the
+// headers are generated.
+type File struct {
+	Path   string
+	Patch  string
+	Viewed bool
+	New    bool
+}
+
+type PR struct {
+	ID, Repo, Title, Body string
+	Number                int
+	Author                User
+	Head, Base            string
+	State                 string // OPEN, CLOSED, MERGED
+	Draft                 bool
+	Decision              string // APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED, ""
+	Mergeable             string // MERGEABLE, CONFLICTING, UNKNOWN
+	Checks                string // SUCCESS, FAILURE, PENDING, ERROR, "" (none)
+	ReviewRequested       bool   // the viewer is asked to review
+	Involved              bool   // the viewer commented, was mentioned, or is assigned
+	Created, Updated      time.Time
+	Files                 []File
+	Comments              []Comment
+	Reviews               []Review
+	Threads               []Thread
+}
+
+func (p *PR) url() string { return fmt.Sprintf("https://github.com/%s/pull/%d", p.Repo, p.Number) }
+
+func (p *PR) additions() (n int) { return p.count('+') }
+func (p *PR) deletions() (n int) { return p.count('-') }
+
+func (p *PR) count(sign byte) (n int) {
+	for _, f := range p.Files {
+		for line := range strings.Lines(f.Patch) {
+			if len(line) > 0 && line[0] == sign {
+				n++
+			}
+		}
+	}
+	return
+}
+
+// World is the simulated GitHub. All methods are safe for concurrent use.
+type World struct {
+	mu     sync.Mutex
+	Viewer User
+	Now    time.Time
+	PRs    []*PR
+	nextID int
+	// Latency delays every response, to show loading states in recordings.
+	Latency time.Duration
+}
+
+// id hands out node IDs.
+func (w *World) id(prefix string) string {
+	w.nextID++
+	return fmt.Sprintf("%s_%d", prefix, w.nextID)
+}
+
+// ago is a time relative to the world's "now".
+func (w *World) ago(d time.Duration) time.Time { return w.Now.Add(-d) }
+
+func (w *World) pr(id string) *PR {
+	for _, p := range w.PRs {
+		if p.ID == id {
+			return p
+		}
+	}
+	return nil
+}
+
+func (w *World) thread(id string) (*PR, *Thread) {
+	for _, p := range w.PRs {
+		for i := range p.Threads {
+			if p.Threads[i].ID == id {
+				return p, &p.Threads[i]
+			}
+		}
+	}
+	return nil, nil
+}
+
+func (w *World) prByNumber(repo string, n int) *PR {
+	for _, p := range w.PRs {
+		if p.Repo == repo && p.Number == n {
+			return p
+		}
+	}
+	return nil
+}
+
+// Diff renders a PR's files as a unified diff, like GitHub's .diff endpoint.
+func (p *PR) Diff() string {
+	var b strings.Builder
+	for i, f := range p.Files {
+		fmt.Fprintf(&b, "diff --git a/%s b/%s\n", f.Path, f.Path)
+		if f.New {
+			fmt.Fprintf(&b, "new file mode 100644\nindex 0000000..%07x\n--- /dev/null\n", i+1)
+		} else {
+			fmt.Fprintf(&b, "index %07x..%07x 100644\n--- a/%s\n", i+1, i+100, f.Path)
+		}
+		fmt.Fprintf(&b, "+++ b/%s\n%s", f.Path, f.Patch)
+		if !strings.HasSuffix(f.Patch, "\n") {
+			b.WriteByte('\n')
+		}
+	}
+	return b.String()
+}

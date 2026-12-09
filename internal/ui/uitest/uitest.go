@@ -4,6 +4,8 @@ package uitest
 
 import (
 	"reflect"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -16,13 +18,46 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
-// cmdTimeout bounds each command: timers (refresh ticks, spinners, cursor
-// blink) block for their interval, and are dropped rather than waited out.
-const cmdTimeout = 100 * time.Millisecond
+// Timers (spinner frames, cursor blink, periodic refresh, toast expiry) are
+// recognised by the function that made them and never run: they only ever
+// matter with the passage of time, which tests don't wait for. That keeps
+// runs fast and every frame deterministic.
+var timers = []string{
+	"charm.land/bubbletea/v2.Tick.",
+	"charm.land/bubbletea/v2.Every.",
+	"charm.land/bubbles/v2/spinner.Model.Tick",
+	"charm.land/bubbles/v2/cursor.(*Model).Blink",
+}
+
+func isTimer(c tea.Cmd) bool {
+	name := runtime.FuncForPC(reflect.ValueOf(c).Pointer()).Name()
+	for _, t := range timers {
+		if strings.HasPrefix(name, t) {
+			return true
+		}
+	}
+	return false
+}
+
+// cmdTimeout is a safety net for a command that blocks for another reason
+// (an unrecognised timer): it is dropped after this long, with the rest of
+// its wave unaffected.
+const cmdTimeout = 5 * time.Second
+
+// TB is the part of testing.TB the driver needs; tools outside tests can
+// supply their own.
+type TB interface {
+	Helper()
+	Fatal(args ...any)
+	Fatalf(format string, args ...any)
+	Errorf(format string, args ...any)
+}
+
+var _ TB = (*testing.T)(nil)
 
 // Driver wraps a screen under test.
 type Driver struct {
-	t      *testing.T
+	t      TB
 	Screen ui.Screen
 	W, H   int
 	// Emitted collects every message the screen's commands produced: pushes,
@@ -36,7 +71,7 @@ type Driver struct {
 }
 
 // New sizes the screen, runs its Init and settles.
-func New(t *testing.T, s ui.Screen, w, h int) *Driver {
+func New(t TB, s ui.Screen, w, h int) *Driver {
 	t.Helper()
 	d := &Driver{t: t, Screen: s, W: w, H: h}
 	s.SetSize(w, h)
@@ -45,7 +80,7 @@ func New(t *testing.T, s ui.Screen, w, h int) *Driver {
 }
 
 // NewRoot drives a whole program whose root handles navigation itself.
-func NewRoot(t *testing.T, s ui.Screen, w, h int) *Driver {
+func NewRoot(t TB, s ui.Screen, w, h int) *Driver {
 	t.Helper()
 	d := &Driver{t: t, Screen: s, W: w, H: h, Root: true}
 	s.SetSize(w, h)
@@ -61,56 +96,80 @@ func (d *Driver) Quit() bool { return d.quit }
 func (d *Driver) Run(cmd tea.Cmd) {
 	d.t.Helper()
 	queue := []tea.Cmd{cmd}
-	for steps := 0; len(queue) > 0; steps++ {
-		if steps > 500 {
+	for wave := 0; len(queue) > 0; wave++ {
+		if wave > 200 {
 			d.t.Fatal("uitest: screen never settled")
 		}
-		c := queue[0]
-		queue = queue[1:]
-		msg, ok := run(c)
-		if !ok || msg == nil {
-			continue
+		msgs := runWave(queue)
+		queue = nil
+		for _, msg := range msgs { // in issue order, not finish order: deterministic
+			queue = append(queue, d.deliver(msg)...)
 		}
-		switch m := msg.(type) {
-		case tea.BatchMsg:
-			queue = append(queue, m...)
-			continue
-		case tea.QuitMsg, ui.PushMsg, ui.PopMsg, ui.ToastMsg, ui.ComposeMsg:
-			d.Emitted = append(d.Emitted, msg)
-			if _, q := msg.(tea.QuitMsg); q {
-				d.quit = true
-			}
-			if !d.Root || d.quit {
-				continue
-			}
-		}
-		if reflect.TypeOf(msg).String() == "tea.sequenceMsg" {
-			for _, sub := range reflect.ValueOf(msg).Seq2() {
-				if c, ok := sub.Interface().(tea.Cmd); ok {
-					queue = append(queue, c)
-				}
-			}
-			continue
-		}
-		queue = append(queue, d.Screen.Update(msg))
 	}
 }
 
-func run(c tea.Cmd) (tea.Msg, bool) {
-	if c == nil {
-		return nil, false
+// deliver hands one message to the screen and returns the commands it led to.
+func (d *Driver) deliver(msg tea.Msg) []tea.Cmd {
+	if msg == nil {
+		return nil
 	}
+	switch m := msg.(type) {
+	case tea.BatchMsg:
+		return m
+	case tea.QuitMsg, ui.PushMsg, ui.PopMsg, ui.ToastMsg, ui.ComposeMsg:
+		d.Emitted = append(d.Emitted, msg)
+		if _, q := msg.(tea.QuitMsg); q {
+			d.quit = true
+		}
+		if !d.Root || d.quit {
+			return nil
+		}
+	}
+	if reflect.TypeOf(msg).String() == "tea.sequenceMsg" {
+		var out []tea.Cmd
+		for _, sub := range reflect.ValueOf(msg).Seq2() {
+			if c, ok := sub.Interface().(tea.Cmd); ok {
+				out = append(out, c)
+			}
+		}
+		return out
+	}
+	return []tea.Cmd{d.Screen.Update(msg)}
+}
+
+// runWave runs cmds concurrently and returns their messages in cmds' order.
+func runWave(cmds []tea.Cmd) []tea.Msg {
+	out := make([]tea.Msg, len(cmds))
 	var (
-		once sync.Once
-		ch   = make(chan tea.Msg, 1)
+		mu   sync.Mutex
+		wg   sync.WaitGroup
+		done = make(chan struct{})
 	)
-	go func() { msg := c(); once.Do(func() { ch <- msg }) }()
-	select {
-	case msg := <-ch:
-		return msg, true
-	case <-time.After(cmdTimeout):
-		return nil, false
+	for i, c := range cmds {
+		if c == nil || isTimer(c) {
+			continue
+		}
+		wg.Go(func() {
+			msg := c()
+			mu.Lock()
+			defer mu.Unlock()
+			select {
+			case <-done: // too late: the wave moved on
+			default:
+				out[i] = msg
+			}
+		})
 	}
+	finished := make(chan struct{})
+	go func() { wg.Wait(); close(finished) }()
+	select {
+	case <-finished:
+	case <-time.After(cmdTimeout):
+	}
+	mu.Lock()
+	close(done)
+	defer mu.Unlock()
+	return slices.Clone(out)
 }
 
 // Send delivers msg and settles.
@@ -153,6 +212,9 @@ var named = map[string]tea.Key{
 func Key(k string) tea.KeyPressMsg {
 	if key, ok := named[k]; ok {
 		return tea.KeyPressMsg(key)
+	}
+	if c, ok := strings.CutPrefix(k, "ctrl+"); ok && len(c) == 1 {
+		return tea.KeyPressMsg{Code: rune(c[0]), Mod: tea.ModCtrl}
 	}
 	r := []rune(k)
 	if len(r) != 1 {

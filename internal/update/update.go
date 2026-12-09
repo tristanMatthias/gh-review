@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"github.com/cli/go-gh/v2/pkg/api"
+
+	statedir "github.com/tristanmatthias/gh-review/internal/state"
 )
 
 // Repo is where releases are published.
@@ -27,6 +29,9 @@ const Repo = "tristanMatthias/gh-review"
 // version is set at build time with -ldflags "-X .../internal/update.version=v1.2.3".
 // When unset, the module version Go stamps from the git tag is used.
 var version string
+
+// SetVersion overrides the detected version, for demos and screenshots.
+func SetVersion(v string) { version = v }
 
 // Version is the running build's version, or "dev" for an untagged build.
 func Version() string {
@@ -271,13 +276,7 @@ type state struct {
 	Skipped string `json:"skipped,omitempty"`
 }
 
-func statePath() string {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		dir = os.TempDir()
-	}
-	return filepath.Join(dir, "gh-review", "update.json")
-}
+func statePath() string { return statedir.Path("update.json") }
 
 func loadState() state {
 	var s state

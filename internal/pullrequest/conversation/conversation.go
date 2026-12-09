@@ -47,13 +47,13 @@ func New(s *session.Session) *Model { return &Model{s: s, version: -1, toggled: 
 // ---- keymaps: navigation differs per mode, actions are shared ----
 
 var actions = ui.Keymap[*Model]{
-	{Keys: []string{"r"}, Help: "reply", When: (*Model).hasItem, Do: (*Model).reply},
+	{Keys: []string{"r"}, Help: "reply", When: (*Model).hasItem, Do: (*Model).reply, Shot: "pr-reply", ShotType: "Done, pushed a fix with a test for the missing header."},
 	{Keys: []string{"x"}, Help: "resolve", When: (*Model).onThread, Do: func(m *Model) tea.Cmd { return m.s.ToggleResolved(*m.cur().thread) }},
 	{Keys: []string{"d"}, Help: "show in diff", When: func(m *Model) bool { return m.hasItem() && m.cur().canJump() }, Do: func(m *Model) tea.Cmd {
 		t := m.cur().thread
 		return ui.Emit(session.JumpMsg{Path: t.Path, Line: t.Line, Side: t.Side})
-	}},
-	{Keys: []string{"c"}, Help: "comment", Do: (*Model).newComment},
+	}, Shot: "pr-show-in-diff"},
+	{Keys: []string{"c"}, Help: "comment", Do: (*Model).newComment, Shot: "pr-comment", ShotType: "Thanks for the reviews! All feedback is addressed."},
 }
 
 var listKeys = append(ui.Keymap[*Model]{
@@ -63,11 +63,11 @@ var listKeys = append(ui.Keymap[*Model]{
 	{Keys: []string{"ctrl+u", "pgup"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-max(1, m.listH()/6)); return nil }},
 	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1 << 20); return nil }},
 	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(1 << 20); return nil }},
-	{Keys: []string{"enter"}, Help: "read", When: (*Model).hasItem, Do: (*Model).open},
+	{Keys: []string{"enter"}, Help: "read", When: (*Model).hasItem, Do: (*Model).open, Shot: "pr-reader"},
 	{Keys: []string{"space"}, Help: "fold", When: (*Model).hasItem, Do: (*Model).toggleCollapse},
 	{Keys: []string{"h", "left"}, Help: "fold · unfold", Label: "h/l", When: (*Model).hasItem, Do: (*Model).foldOrParent},
 	{Keys: []string{"l", "right"}, Hidden: true, When: (*Model).hasItem, Do: (*Model).unfoldOrChild},
-	{Keys: []string{"z"}, Help: "fold all", When: (*Model).hasItem, Do: (*Model).collapseAll},
+	{Keys: []string{"z"}, Help: "fold all", When: (*Model).hasItem, Do: (*Model).collapseAll, Shot: "pr-folded"},
 	{Keys: []string{"f"}, Label: "f/F", Help: "filter", Do: func(m *Model) tea.Cmd { m.setFilter(m.filter + 1); return nil }},
 	{Keys: []string{"F"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.setFilter(m.filter - 1); return nil }},
 }, actions...)
@@ -92,6 +92,17 @@ func (m *Model) keys() ui.Keymap[*Model] {
 }
 
 func (m *Model) SetSize(w, h int) { m.w, m.h = w, h }
+
+// Shots: every filter but the default, plus the tagged keys.
+func (m *Model) Shots() []ui.Shot {
+	var out []ui.Shot
+	for i, f := range filters {
+		if f.Shot != "" {
+			out = append(out, ui.Shot{Name: f.Shot, Doc: f.Title + " filter", Keys: ui.Repeat("f", i)})
+		}
+	}
+	return append(out, listKeys.Shots(m)...)
+}
 
 func (m *Model) Help() []ui.HelpSection {
 	m.ensure()

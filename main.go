@@ -4,12 +4,15 @@ package main
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/tristanmatthias/gh-review/internal/activity"
 	"github.com/tristanmatthias/gh-review/internal/app"
 	gh "github.com/tristanmatthias/gh-review/internal/github"
+	"github.com/tristanmatthias/gh-review/internal/github/sim"
 	"github.com/tristanmatthias/gh-review/internal/inbox"
 	"github.com/tristanmatthias/gh-review/internal/update"
 )
@@ -20,12 +23,21 @@ Usage:
   gh review            open the TUI
   gh review update     install the latest release
   gh review version    print the version
+  gh review --demo     try it on a simulated project (no login needed)
 
 Set GH_REVIEW_NO_UPDATE_CHECK=1 to skip the update check on launch.
 `
 
 func main() {
 	update.Cleanup()
+	if len(os.Args) > 1 && os.Args[1] == "--demo" {
+		w := sim.New()
+		w.Latency = 150 * time.Millisecond // enough to see loading states
+		_ = os.Setenv("GH_REVIEW_NO_UPDATE_CHECK", "1")
+		_ = os.Setenv("GH_REVIEW_STATE_DIR", filepath.Join(os.TempDir(), "gh-review-demo"))
+		run(w.Client())
+		return
+	}
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "update", "upgrade":
@@ -48,6 +60,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	run(client)
+}
+
+func run(client *gh.Client) {
 	if _, err := tea.NewProgram(app.New(client,
 		app.Page{Title: "Inbox", Emoji: "📥", Key: "I", Screen: inbox.New(client)},
 		app.Page{Title: "Activity", Emoji: "💬", Key: "A", Screen: activity.New(client)},

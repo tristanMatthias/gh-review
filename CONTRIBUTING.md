@@ -26,6 +26,28 @@ them for users:
   then `d.Press("j", "enter")`, `d.Type("text")`, `d.Compose("approve", "")`,
   and assert on `d.Contains(...)`, `d.Pushed()`, `d.Toasts()`.
 
+### End-to-end tests and screenshots
+
+`internal/github/sim` is a simulated GitHub: an `acme` project with PRs in
+every state (stacks, failing CI, review requests, threads, bots, mentions)
+that responds to comments, reviews, resolves and viewed-marks. It backs:
+
+- `gh review --demo`: try the app with no account
+- `internal/e2e`: tests that drive the whole app against it
+- `make screenshots`: a screenshot of every tagged state, in `docs/screenshots`
+
+**Adding a feature? Tag it.** Give its key binding (or tab, or filter) a
+`Shot` name, and `ShotType` if it opens a text box:
+
+```go
+{Keys: []string{"c"}, Help: "comment", Do: (*Model).newComment,
+	Shot: "pr-comment", ShotType: "Thanks for the reviews!"},
+```
+
+`TestEveryShot` then checks the state is reachable and changes the screen,
+and `make screenshots` captures it. CI fails if `docs/screenshots` is stale,
+so commit the regenerated files with your change.
+
 Tests that hit the real GitHub API are skipped by default. Run them with
 `GH_LIVE=1 go test ./internal/github/` while logged in with `gh auth login`.
 

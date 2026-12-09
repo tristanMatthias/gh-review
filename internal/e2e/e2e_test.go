@@ -1,0 +1,118 @@
+package e2e
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/tristanmatthias/gh-review/internal/github/sim"
+)
+
+// TestEveryShot performs every state the app declares (see ui.Shot): each
+// must be reachable from launch, change what's on screen, and have a unique
+// name. A renamed key, a broken screen or a stale tag fails here.
+func TestEveryShot(t *testing.T) {
+	// a screen's resting shot shows what was already there
+	resting := map[string]bool{"inbox": true, "activity": true}
+	var names []string
+	Crawl(t, func(v Visit) {
+		names = append(names, v.Name)
+		if !resting[v.Name] && v.Session.View() == v.Before {
+			t.Errorf("shot %s: pressing %v changed nothing on screen", v.Name, v.Keys)
+		}
+	})
+	if len(names) < 30 {
+		t.Errorf("only %d shots found: %v", len(names), names)
+	}
+	sorted := slices.Sorted(slices.Values(names))
+	if len(slices.Compact(slices.Clone(sorted))) != len(sorted) {
+		t.Errorf("duplicate shot names: %v", sorted)
+	}
+	for _, want := range []string{"inbox", "activity", "pr", "pr-files", "pr-submit-review", "help", "update-available"} {
+		if !slices.Contains(names, want) {
+			t.Errorf("shot %s missing", want)
+		}
+	}
+}
+
+// openPR filters the inbox's All tab to one PR and opens it.
+func openPR(s *Session, title string) {
+	s.Press("5", "/")
+	s.Type(title)
+	s.Press("enter", "enter")
+}
+
+// Approving a review request takes the PR out of "Review requested".
+func TestApproveReviewRequest(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Contains("Review requested 3")
+	openPR(s, "Paginate")
+	s.Contains("Paginate /v2/orders with cursors", "Conversation")
+	s.Press("S")
+	s.Type("Nice, the cursor format is solid.")
+	s.Press("ctrl+y") // approve
+	s.Press("esc", "r")
+	s.Contains("Review requested 2")
+
+	p := s.World.PRs[slices.IndexFunc(s.World.PRs, func(p *sim.PR) bool { return p.Number == 415 })]
+	if p.Decision != "APPROVED" || p.Reviews[len(p.Reviews)-1].Body != "Nice, the cursor format is solid." {
+		t.Errorf("world not updated: decision %s", p.Decision)
+	}
+}
+
+// Resolving a thread updates the unresolved count on the PR and the inbox.
+func TestResolveThread(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Contains("● 2/3")
+	s.Press("enter") // the rate limiting PR is the first row
+	s.Contains("2/3 unresolved")
+	s.Press("f") // Unresolved filter: the cursor lands on a thread
+	s.Press("x")
+	s.Contains("1/3 unresolved")
+	s.Press("esc", "r")
+	s.Contains("● 1/3")
+}
+
+// Replying to someone in a thread takes it off "Needs you".
+func TestReplyClearsNeedsYou(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Press("A")
+	s.Contains("Needs you 7", "@sam replied to you")
+	s.Press("r")
+	s.Type("Yes, trimming is right.")
+	s.Press("ctrl+s")
+	s.Press("R")
+	s.Contains("Needs you 6")
+	s.Lacks("@sam replied to you")
+}
+
+// A line comment queued in the diff goes out with the review, not before.
+func TestLineCommentInReview(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Press("enter", "2", "j", "j", "c") // first file, a code line
+	s.Type("Should this come from the plan config?")
+	s.Press("ctrl+s")
+	s.Contains("1 pending")
+	p := s.World.PRs[0]
+	threads := len(p.Threads)
+
+	s.Press("S", "ctrl+s") // a comment review: with drafts the body may be empty
+	s.Lacks("1 pending")
+	if len(p.Threads) != threads+1 {
+		t.Fatalf("threads %d → %d", threads, len(p.Threads))
+	}
+	last := p.Threads[len(p.Threads)-1]
+	if last.Comments[0].Body != "Should this come from the plan config?" || last.Path != "config/plans.yaml" {
+		t.Errorf("thread = %+v", last)
+	}
+}
+
+// Marking a file viewed is saved, and survives reopening the PR.
+func TestViewedPersists(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Press("enter", "2")
+	s.Lacks("/3 viewed") // no counter until something is viewed
+	s.Press("m")
+	s.Contains("1/3 viewed")
+	s.Press("esc", "enter", "2")
+	s.Contains("1/3 viewed")
+}
