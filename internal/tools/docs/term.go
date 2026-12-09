@@ -29,7 +29,7 @@ var ansiColors = [16]string{
 }
 
 type style struct {
-	fg, bg                                    string
+	fg, bg                                      string
 	bold, faint, italic, underline, strike, rev bool
 }
 
