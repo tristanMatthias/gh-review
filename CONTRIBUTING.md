@@ -35,32 +35,42 @@ that responds to comments, reviews, resolves and viewed-marks. It backs
 
 ### Documentation
 
-The docs live next to the code they describe, and `make docs` assembles
-them; the [website](https://tristanmatthias.github.io/gh-review/) is built
-from the result.
+The docs live in the code. Each feature package has a `README.md`: its
+intro is written by hand, and everything below the generated marker comes
+from the code, with a screenshot per feature in `screenshots/`. The
+[website](https://tristanmatthias.github.io/gh-review/) is built from the
+same files, with a page and an animation per feature.
 
-- **A feature package's intro** is its `doc.md`, e.g.
-  `internal/pullrequest/diff/doc.md`, with a title, an order and a `hero`
-  screenshot in its front matter. It becomes
-  `docs/features/pullrequest/diff.md`: the docs tree mirrors `internal/`.
-- **Each feature** is documented on its key binding, tab or filter: `Shot`
-  names its screenshot, `ShotType` is text to type after the key, and `Doc`
-  explains it.
+- **The package:** the README's first lines, e.g. in `internal/pullrequest/diff`:
+
+  ```markdown
+  <!-- docs: order=2 hero=pr-files -->
+  # 📄 Files changed
+
+  The changed files, with a file list on the left…
+  ```
+
+- **Every feature** is a key binding with `Help` (or a tab, or a filter),
+  and is documented where it's declared. `Doc` explains it and `Icon` is its
+  emoji in the menu. `ShotSetup` keys are pressed first to reach a state
+  where the key applies; `ShotThen` keys and `ShotType` text show it in use.
+  The animation plays every one of those steps.
 
   ```go
-  {Keys: []string{"c"}, Help: "comment", Do: (*Model).newComment,
-  	Shot: "pr-comment", ShotType: "Thanks for the reviews!",
-  	Doc: "Adds a top-level comment to the pull request."},
+  {Keys: []string{"v"}, Help: "select range", Icon: "📏", Do: …,
+  	ShotThen: []string{"j", "j", "c"}, ShotType: "These could be one call.",
+  	Doc: "Starts a line range at the cursor…"},
   ```
 
 - **Guides** (`docs/*.md`) are written by hand. `<!-- shot:NAME --><!-- /shot -->`
-  embeds a screenshot, and `(@pullrequest/diff)` links to a feature's page.
+  embeds a screenshot, and `(@pullrequest/diff)` or
+  `(@pullrequest/diff#pr-file-viewed)` links to a package or a feature.
 
 `make docs` crawls the app against the simulated GitHub, performs every
-`Shot`, screenshots it, and writes the pages. `TestEveryShot` checks every
-state is reachable. A shot without a `Doc`, or a package without a `doc.md`,
-fails the build, and CI fails if `docs/` is stale, so commit the regenerated
-files with your change. `make site` builds the website into `_site/`.
+feature, and regenerates the READMEs and screenshots. A feature without a
+`Doc` or `Icon` fails it, `TestEveryShot` fails if one can't be reached, and
+CI fails if the generated files are stale, so commit them with your change.
+`make site` builds the website into `_site/`.
 
 Tests that hit the real GitHub API are skipped by default. Run them with
 `GH_LIVE=1 go test ./internal/github/` while logged in with `gh auth login`.

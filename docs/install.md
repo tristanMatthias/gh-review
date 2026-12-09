@@ -28,8 +28,9 @@ a `checksums.txt` to verify them.
 ## Updating
 
 <!-- shot:update-available -->
-![Updates](screenshots/update-available.svg)
-<p class="keys">From launch: <kbd>I</kbd></p>
+![Updates](../internal/app/screenshots/update-available.svg)
+
+<sub>From launch: <kbd>I</kbd></sub>
 <!-- /shot -->
 
 On launch, gh-review checks for a newer release and shows its notes: `u`

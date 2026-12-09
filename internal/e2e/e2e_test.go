@@ -16,7 +16,7 @@ func TestEveryShot(t *testing.T) {
 	var names []string
 	Crawl(t, func(v Visit) {
 		names = append(names, v.Name)
-		if !resting[v.Name] && v.Session.View() == v.Before {
+		if !resting[v.Name] && !v.Auto && v.Session.View() == v.Before {
 			t.Errorf("shot %s: pressing %v changed nothing on screen", v.Name, v.Keys)
 		}
 	})

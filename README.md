@@ -40,12 +40,12 @@ check off.
 ## Documentation
 
 **[tristanmatthias.github.io/gh-review](https://tristanmatthias.github.io/gh-review/)**:
-every screen and feature, with screenshots. Try it without touching real
+every screen and feature, with screenshots and animations. Try it without touching real
 pull requests: `gh review --demo` runs against a simulated GitHub project.
 
 Press `?` on any screen to see its keys.
 
-![The inbox](docs/screenshots/inbox.svg)
+![The inbox](internal/inbox/screenshots/inbox.svg)
 
 The docs are generated from the code: see [CONTRIBUTING](CONTRIBUTING.md#documentation).
 

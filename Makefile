@@ -29,19 +29,22 @@ tidy:
 # Everything CI runs.
 check: tidy lint test vuln
 
-# The docs: a screenshot of every state tagged with a Shot in the code, taken
-# against the simulated GitHub, and a page per feature package built from its
-# doc.md and Doc tags. CI fails if docs/ is stale.
+# The docs live in the code: every feature package's README.md and
+# screenshots/ are generated from its Doc tags by crawling the app against
+# the simulated GitHub. CI fails if they're stale.
 FREEZE_VERSION := v0.2.2
 docs:
 	GOBIN=$(CURDIR)/bin go install github.com/charmbracelet/freeze@$(FREEZE_VERSION)
-	PATH="$(CURDIR)/bin:$$PATH" go run ./internal/tools/docs -out docs
+	PATH="$(CURDIR)/bin:$$PATH" go run ./internal/tools/docs
 
 screenshots: docs
 
-# The website, from docs/ (Tokyo Night). Published to GitHub Pages from main.
-site: docs
-	go run ./internal/tools/site -docs docs -out _site
+# The website (Tokyo Night), with an animation of every feature. Published to
+# GitHub Pages from main.
+site:
+	GOBIN=$(CURDIR)/bin go install github.com/charmbracelet/freeze@$(FREEZE_VERSION)
+	PATH="$(CURDIR)/bin:$$PATH" go run ./internal/tools/docs -anim _anim
+	go run ./internal/tools/site -anim _anim -out _site
 
 # The demo video (docs/demo.gif), recorded with https://github.com/charmbracelet/vhs.
 demo:

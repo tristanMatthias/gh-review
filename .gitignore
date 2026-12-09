@@ -3,5 +3,7 @@ gh-review
 .DS_Store
 /coverage.out
 /bin/
-docs/screenshots/*.ansi
+
 /_site/
+/internal/**/screenshots/*.ansi
+/_anim/

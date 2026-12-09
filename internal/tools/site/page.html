@@ -1,9 +1,13 @@
-<!DOCTYPE html>
+{{define "item"}}
+<li>{{if .Children}}<details{{if .Open}} open{{end}}><summary><a href="{{.Href}}"{{if .Current}} class="current"{{end}}><span class="ic">{{.Icon}}</span>{{.Label}}</a></summary>
+  <ul>{{range .Children}}{{template "item" .}}{{end}}</ul></details>
+{{else}}<a href="{{.Href}}"{{if .Current}} class="current"{{end}}>{{if .Icon}}<span class="ic">{{.Icon}}</span>{{end}}{{.Label}}</a>{{end}}</li>
+{{end}}<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{if eq .Page.File "index.md"}}gh-review: review GitHub pull requests in your terminal{{else}}{{.Page.Title}} · gh-review{{end}}</title>
+<title>{{if eq .Page.URL "index.html"}}gh-review: review GitHub pull requests in your terminal{{else}}{{.Page.Title}} · gh-review{{end}}</title>
 <meta name="description" content="A keyboard- and mouse-driven terminal UI for reviewing GitHub pull requests.">
 <link rel="stylesheet" href="{{.Root}}style.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M8 1 15 8 8 15 1 8z' fill='%237aa2f7'/></svg>">
@@ -22,20 +26,31 @@
   <aside class="sidebar">
     {{range .Nav}}
     <p class="group">{{.Label}}</p>
-    <ul>
-      {{range .Children}}
-      <li><a href="{{.Href}}"{{if .Current}} class="current"{{end}}>{{.Label}}</a>
-        {{if .Children}}<ul>{{range .Children}}<li><a href="{{.Href}}"{{if .Current}} class="current"{{end}}>{{.Label}}</a></li>{{end}}</ul>{{end}}
-      </li>
-      {{end}}
-    </ul>
+    <ul>{{range .Children}}{{template "item" .}}{{end}}</ul>
     {{end}}
   </aside>
   <main class="content">
-    {{.Page.HTML}}
+    {{with .Page}}
+    {{if eq .Kind "feature"}}
+      <p class="crumb"><a href="{{call $.Link .Parent}}">{{.Parent.Icon}} {{.Parent.Title}}</a></p>
+      <h1><span class="ic">{{.Icon}}</span> {{.Title}} {{.Key}}</h1>
+      {{.HTML}}
+      {{if .Anim}}{{.Anim}}{{else}}{{.Still}}{{end}}
+      <h2>Try it</h2>
+      <p>Run <code>gh review --demo</code>, then press: <span class="steps">{{.Steps}}</span></p>
+      {{if .Anim}}<details class="still"><summary>The result as a still</summary>{{.Still}}</details>{{end}}
+    {{else if eq .Kind "package"}}
+      {{.HTML}}
+      {{if .Packages}}<div class="cards">{{range .Packages}}<a class="card wide" href="{{call $.Link .}}"><span class="ic">{{.Icon}}</span><b>{{.Title}}</b></a>{{end}}</div>{{end}}
+      {{if .Features}}<h2>Features</h2>
+      <div class="cards">{{range .Features}}<a class="card" href="{{call $.Link .}}"><span class="ic">{{.Icon}}</span><b>{{.Title}}</b>{{.Key}}</a>{{end}}</div>{{end}}
+    {{else}}
+      {{.HTML}}
+    {{end}}
+    {{end}}
     <footer class="foot">
       <a href="{{.Edit}}">Edit this page</a>
-      <span>Screenshots are taken from <code>gh review --demo</code> by the test suite.</span>
+      <span>Generated from the code: every screenshot is taken from <code>gh review --demo</code> by the test suite.</span>
     </footer>
   </main>
 </div>

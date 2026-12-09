@@ -18,18 +18,26 @@ import (
 //   - A binding with no Do only documents keys handled elsewhere.
 //   - Shot names the screenshot of the state this key leads to (see Shot);
 //     ShotType is typed after pressing it, e.g. a comment in the composer.
-//   - Doc explains the feature for the documentation, which is generated
-//     from these tags (see Shot); Help stays the short label.
+//   - Every binding with Help is a feature, and gets a page in the docs with
+//     a screenshot and an animation (see Shot). Doc explains it, Icon is its
+//     emoji in the docs' menu. Shot names the screenshot (default: the
+//     package and Help, e.g. "diff-resolve"); ShotSetup is pressed first
+//     to reach a state where the key applies (say, opening a filter so
+//     "clear filter" can be shown); ShotThen is pressed after it and
+//     ShotType typed, to show it in use (a range selected, then commented).
 type Binding[T any] struct {
-	Keys     []string
-	Help     string
-	Label    string
-	Hidden   bool
-	When     func(T) bool
-	Do       func(T) tea.Cmd
-	Shot     string
-	ShotType string
-	Doc      string
+	Keys      []string
+	Help      string
+	Label     string
+	Hidden    bool
+	When      func(T) bool
+	Do        func(T) tea.Cmd
+	Shot      string
+	ShotSetup []string
+	ShotThen  []string
+	ShotType  string
+	Doc       string
+	Icon      string
 }
 
 type Keymap[T any] []Binding[T]
@@ -60,19 +68,25 @@ func (k Keymap[T]) Section(t T, title string) HelpSection {
 	return s
 }
 
-// Shots lists the bindings tagged with a Shot, bound to t.
+// Shots lists every documented binding (one with Help) as a shot, bound
+// to t.
 func (k Keymap[T]) Shots(t T) []Shot {
 	var out []Shot
+	pkg := PkgOf(t)
 	for _, b := range k {
-		if b.Shot == "" {
+		if b.Help == "" {
 			continue
+		}
+		name := b.Shot
+		if name == "" {
+			name = Slug(pkg[strings.LastIndex(pkg, "/")+1:] + " " + b.Help)
 		}
 		label := b.Label
 		if label == "" {
 			label = PrettyKey(b.Keys[0])
 		}
-		s := Shot{Name: b.Shot, Title: b.Help, Doc: b.Doc, KeyLabel: label, Pkg: PkgOf(t),
-			Keys: []string{b.Keys[0]}, Type: b.ShotType}
+		s := Shot{Name: name, Title: b.Help, Doc: b.Doc, Icon: b.Icon, KeyLabel: label, Pkg: pkg,
+			Before: b.ShotSetup, Keys: append([]string{b.Keys[0]}, b.ShotThen...), Type: b.ShotType, Auto: b.Shot == ""}
 		if b.When != nil {
 			s.Ready = func() bool { return b.When(t) }
 		}

@@ -113,3 +113,26 @@ p.keys kbd { font-size: .78rem; color: var(--fg-dim); }
   .content { padding: 1.5rem 1.25rem 3rem; }
   h1 { font-size: 1.8rem; }
 }
+
+/* icons, nested menu, feature cards */
+.ic { display: inline-block; width: 1.5em; text-align: center; margin-right: .2em; }
+h1 .ic { width: auto; margin-right: .1em; }
+h1 kbd { font-size: 1.1rem; vertical-align: middle; }
+.sidebar details > summary { list-style: none; cursor: pointer; }
+.sidebar details > summary::-webkit-details-marker { display: none; }
+.sidebar details > summary a { display: block; }
+.sidebar details[open] > summary a { color: var(--fg); }
+.sidebar a { font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crumb { margin: 0 0 .4rem; font-size: .9rem; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .6rem; margin: 1rem 0 2rem; }
+.card {
+  display: flex; align-items: center; gap: .4rem; padding: .65rem .8rem;
+  background: var(--bg-dark); border: 1px solid var(--border); border-radius: 8px; color: var(--fg-dim);
+}
+.card:hover { border-color: var(--blue); text-decoration: none; color: var(--fg); }
+.card b { flex: 1; font-weight: 500; color: var(--fg); }
+.card.wide b { font-weight: 600; }
+.steps kbd { margin: 0 .1rem .3rem 0; }
+details.still { margin: 1.5rem 0; color: var(--comment); }
+details.still summary { cursor: pointer; }
+.anim { margin-top: 1.5rem; }

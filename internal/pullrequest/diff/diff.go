@@ -43,34 +43,34 @@ func New(s *session.Session) *Model {
 }
 
 var keys = ui.Keymap[*Model]{
-	{Keys: []string{"j", "down"}, Label: "j/k", Help: "move", Do: func(m *Model) tea.Cmd { m.step(1); return nil }},
+	{Keys: []string{"j", "down"}, Label: "j/k", Help: "move", Icon: "↕️", Doc: "Moves line by line through the diff, stopping on threads too.", Do: func(m *Model) tea.Cmd { m.step(1); return nil }},
 	{Keys: []string{"k", "up"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.step(-1); return nil }},
-	{Keys: []string{"ctrl+d", "pgdown"}, Label: "^d/^u", Help: "half page", Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(m.paneH() / 2); return nil }},
+	{Keys: []string{"ctrl+d", "pgdown"}, Label: "^d/^u", Help: "half page", Icon: "⏬", Doc: "Moves half a screen at a time. `ctrl+u` goes back up.", Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(m.paneH() / 2); return nil }},
 	{Keys: []string{"ctrl+u", "pgup"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(-m.paneH() / 2); return nil }},
-	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(-1 << 20); return nil }},
+	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Icon: "⏫", Doc: "Jumps to the top or the end of the file.", Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(-1 << 20); return nil }},
 	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(1 << 20); return nil }},
-	{Keys: []string{"h", "left"}, Label: "h/l", Help: "scroll sideways", Hidden: true, Do: func(m *Model) tea.Cmd { m.xoff = max(0, m.xoff-8); return nil }},
+	{Keys: []string{"h", "left"}, Label: "h/l", Help: "scroll sideways", Icon: "↔️", Doc: "Scrolls long lines left and right.", Hidden: true, Do: func(m *Model) tea.Cmd { m.xoff = max(0, m.xoff-8); return nil }},
 	{Keys: []string{"l", "right"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.xoff += 8; return nil }},
-	{Keys: []string{"n"}, Help: "next unviewed", Label: "n/p", Do: func(m *Model) tea.Cmd { return m.stepFile(1, true) }},
+	{Keys: []string{"n"}, Help: "next unviewed", Icon: "⏭️", Doc: "Moves to the next file you haven't marked viewed. `p` goes to the previous one.", Label: "n/p", Do: func(m *Model) tea.Cmd { return m.stepFile(1, true) }},
 	{Keys: []string{"p"}, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, true) }},
-	{Keys: []string{"J"}, Help: "any file", Label: "J/K", Do: func(m *Model) tea.Cmd { return m.stepFile(1, false) }},
+	{Keys: []string{"J"}, Help: "any file", Icon: "🗂️", Doc: "Moves to the next file, viewed or not. `K` goes to the previous one.", Label: "J/K", Do: func(m *Model) tea.Cmd { return m.stepFile(1, false) }},
 	{Keys: []string{"K"}, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, false) }},
-	{Keys: []string{"`"}, Help: "tree view", Do: (*Model).cycleLayout, Shot: "pr-files-tree-view", Doc: "Cycles the file list between a directory tree and a flat list of paths."},
-	{Keys: []string{"m"}, Help: "viewed", When: func(m *Model) bool { return len(m.s.Files) > 0 && m.s.Detail != nil }, Do: (*Model).toggleViewed, Shot: "pr-file-viewed", Doc: "Marks the current file viewed, the same checkbox as on github.com, so it stays in sync with the web. Viewed files are ticked in the file list, and `n`/`p` skip them."},
-	{Keys: []string{"}"}, Help: "hunk", Label: "{/}", Do: func(m *Model) tea.Cmd { m.nextHunk(1); return nil }},
+	{Keys: []string{"`"}, Help: "tree view", Icon: "🌲", Do: (*Model).cycleLayout, Shot: "pr-files-tree-view", Doc: "Cycles the file list between a directory tree and a flat list of paths."},
+	{Keys: []string{"m"}, Help: "viewed", Icon: "☑️", When: func(m *Model) bool { return len(m.s.Files) > 0 && m.s.Detail != nil }, Do: (*Model).toggleViewed, Shot: "pr-file-viewed", Doc: "Marks the current file viewed, the same checkbox as on github.com, so it stays in sync with the web. Viewed files are ticked in the file list, and `n`/`p` skip them."},
+	{Keys: []string{"}"}, Help: "hunk", Icon: "🧩", Doc: "Jumps to the next block of changes. `{` jumps back.", Label: "{/}", Do: func(m *Model) tea.Cmd { m.nextHunk(1); return nil }},
 	{Keys: []string{"{"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.nextHunk(-1); return nil }},
-	{Keys: []string{"c"}, Help: "comment", When: (*Model).onCode, Do: (*Model).commentLine, Shot: "pr-line-comment", ShotType: "Can we read this from the environment instead?", Doc: "Comments on the selected line. **add to review** (`ctrl+s`) queues it as a pending comment that goes out when you [submit your review](@pullrequest); **post now** (`ctrl+p`) sends it straight away. Use `v` first to comment on a range."},
-	{Keys: []string{"v"}, Help: "select range", When: (*Model).onCode, Do: func(m *Model) tea.Cmd {
+	{Keys: []string{"c"}, Help: "comment", Icon: "💬", When: (*Model).onCode, Do: (*Model).commentLine, Shot: "pr-line-comment", ShotType: "Can we read this from the environment instead?", Doc: "Comments on the selected line. **add to review** (`ctrl+s`) queues it as a pending comment that goes out when you [submit your review](@pullrequest); **post now** (`ctrl+p`) sends it straight away. Use `v` first to comment on a range."},
+	{Keys: []string{"v"}, Help: "select range", Icon: "📏", ShotThen: []string{"j", "j", "c"}, When: (*Model).onCode, Do: func(m *Model) tea.Cmd {
 		m.visual = map[bool]int{true: -1, false: m.scroll.Cursor}[m.visual >= 0]
 		return nil
-	}, Shot: "pr-select-range", Doc: "Starts a line range at the cursor: move with `j`/`k` to extend it, then `c` to comment on the whole range. `esc` cancels."},
-	{Keys: []string{"r"}, Help: "reply", When: (*Model).onThread, Do: (*Model).reply, Shot: "pr-diff-reply", Doc: "Replies to the thread under the cursor, right in the diff."},
-	{Keys: []string{"x"}, Help: "resolve", When: (*Model).onThread, Do: func(m *Model) tea.Cmd { return m.s.ToggleResolved(*m.cur().thread) }},
-	{Keys: []string{"space", "enter"}, Help: "fold", When: (*Model).onThread, Do: (*Model).toggleFold},
-	{Keys: []string{"d"}, Help: "discard draft", When: func(m *Model) bool { return m.cur() != nil && m.cur().draft >= 0 },
+	}, Shot: "pr-select-range", ShotType: "These three lines could be one strings.Cut call.", Doc: "Starts a line range at the cursor: move with `j`/`k` to extend it, then `c` to comment on the whole range. `esc` cancels."},
+	{Keys: []string{"r"}, Help: "reply", Icon: "↩️", When: (*Model).onThread, Do: (*Model).reply, Shot: "pr-diff-reply", Doc: "Replies to the thread under the cursor, right in the diff."},
+	{Keys: []string{"x"}, Help: "resolve", Icon: "✅", Doc: "Resolves the thread under the cursor, or reopens it. Resolved threads fold to one line.", When: (*Model).onThread, Do: func(m *Model) tea.Cmd { return m.s.ToggleResolved(*m.cur().thread) }},
+	{Keys: []string{"space", "enter"}, Help: "fold", Icon: "📁", Doc: "Folds the thread under the cursor to one line, or unfolds it.", When: (*Model).onThread, Do: (*Model).toggleFold},
+	{Keys: []string{"d"}, Help: "discard draft", Icon: "🗑️", Doc: "Deletes a pending comment you added to your review but haven't submitted.", ShotSetup: []string{"j", "c", "N", "i", "t", "ctrl+s"}, When: func(m *Model) bool { return m.cur() != nil && m.cur().draft >= 0 },
 		Do: func(m *Model) tea.Cmd { return m.s.DropDraft(m.cur().draft) }},
-	{Keys: []string{"esc"}, Help: "cancel range", When: func(m *Model) bool { return m.visual >= 0 }, Do: func(m *Model) tea.Cmd { m.visual = -1; return nil }},
-	{Keys: []string{"t"}, Help: "tree", Do: func(m *Model) tea.Cmd { m.hideTree = !m.hideTree; return nil }, Shot: "pr-files-no-tree", Doc: "Hides the file list to give the diff the full width. Press `t` again to bring it back."},
+	{Keys: []string{"esc"}, Help: "cancel range", Icon: "✖️", Doc: "Drops the range you're selecting.", ShotSetup: []string{"j", "v", "j", "j"}, When: func(m *Model) bool { return m.visual >= 0 }, Do: func(m *Model) tea.Cmd { m.visual = -1; return nil }},
+	{Keys: []string{"t"}, Help: "tree", Icon: "🫥", Do: func(m *Model) tea.Cmd { m.hideTree = !m.hideTree; return nil }, Shot: "pr-files-no-tree", Doc: "Hides the file list to give the diff the full width. Press `t` again to bring it back."},
 }
 
 // ---- lifecycle ----

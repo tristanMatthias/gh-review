@@ -47,46 +47,46 @@ func New(s *session.Session) *Model { return &Model{s: s, version: -1, toggled: 
 // ---- keymaps: navigation differs per mode, actions are shared ----
 
 var actions = ui.Keymap[*Model]{
-	{Keys: []string{"r"}, Help: "reply", When: (*Model).hasItem, Do: (*Model).reply, Shot: "pr-reply", ShotType: "Done, pushed a fix with a test for the missing header.",
+	{Keys: []string{"r"}, Help: "reply", Icon: "↩️", When: (*Model).hasItem, Do: (*Model).reply, Shot: "pr-reply", ShotType: "Done, pushed a fix with a test for the missing header.",
 		Doc: "Replies to the selected thread, or comments on the pull request when a top-level comment or review is selected. The thread's code is shown above the text box. `ctrl+s` posts."},
-	{Keys: []string{"x"}, Help: "resolve", When: (*Model).onThread, Do: func(m *Model) tea.Cmd { return m.s.ToggleResolved(*m.cur().thread) }},
-	{Keys: []string{"d"}, Help: "show in diff", When: func(m *Model) bool { return m.hasItem() && m.cur().canJump() }, Do: func(m *Model) tea.Cmd {
+	{Keys: []string{"x"}, Help: "resolve", Icon: "✅", Doc: "Resolves the selected thread, or reopens it if it's resolved.", When: (*Model).onThread, Do: func(m *Model) tea.Cmd { return m.s.ToggleResolved(*m.cur().thread) }},
+	{Keys: []string{"d"}, Help: "show in diff", Icon: "🎯", When: func(m *Model) bool { return m.hasItem() && m.cur().canJump() }, Do: func(m *Model) tea.Cmd {
 		t := m.cur().thread
 		return ui.Emit(session.JumpMsg{Path: t.Path, Line: t.Line, Side: t.Side})
 	}, Shot: "pr-show-in-diff",
 		Doc: "Jumps to the thread's line in [Files changed](@pullrequest/diff), with the thread open beside the code."},
-	{Keys: []string{"c"}, Help: "comment", Do: (*Model).newComment, Shot: "pr-comment", ShotType: "Thanks for the reviews! All feedback is addressed.",
+	{Keys: []string{"c"}, Help: "comment", Icon: "💬", Do: (*Model).newComment, Shot: "pr-comment", ShotType: "Thanks for the reviews! All feedback is addressed.",
 		Doc: "Adds a top-level comment to the pull request. Markdown works; `ctrl+s` posts, `esc` cancels."},
 }
 
 var listKeys = append(ui.Keymap[*Model]{
-	{Keys: []string{"j", "down"}, Label: "j/k", Help: "move", Do: func(m *Model) tea.Cmd { m.move(1); return nil }},
+	{Keys: []string{"j", "down"}, Label: "j/k", Help: "move", Icon: "↕️", Doc: "Moves through the list, into threads and replies too.", Do: func(m *Model) tea.Cmd { m.move(1); return nil }},
 	{Keys: []string{"k", "up"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1); return nil }},
-	{Keys: []string{"ctrl+d", "pgdown"}, Label: "^d/^u", Help: "half page", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(max(1, m.listH()/6)); return nil }},
+	{Keys: []string{"ctrl+d", "pgdown"}, Label: "^d/^u", Help: "half page", Icon: "⏬", Doc: "Moves half a screen at a time. `ctrl+u` goes back up.", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(max(1, m.listH()/6)); return nil }},
 	{Keys: []string{"ctrl+u", "pgup"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-max(1, m.listH()/6)); return nil }},
-	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1 << 20); return nil }},
+	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Icon: "⏫", Doc: "Jumps to the first item with `g`, or the last with `G`.", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1 << 20); return nil }},
 	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(1 << 20); return nil }},
-	{Keys: []string{"enter"}, Help: "read", When: (*Model).hasItem, Do: (*Model).open, Shot: "pr-reader",
+	{Keys: []string{"enter"}, Help: "read", Icon: "📖", When: (*Model).hasItem, Do: (*Model).open, Shot: "pr-reader",
 		Doc: "Opens the selected item full-width with its markdown rendered: code blocks, tables and all. `n`/`p` step through items without going back to the list."},
-	{Keys: []string{"space"}, Help: "fold", When: (*Model).hasItem, Do: (*Model).toggleCollapse},
-	{Keys: []string{"h", "left"}, Help: "fold · unfold", Label: "h/l", When: (*Model).hasItem, Do: (*Model).foldOrParent},
+	{Keys: []string{"space"}, Help: "fold", Icon: "📁", Doc: "Folds the selected item to one line, or unfolds it.", When: (*Model).hasItem, Do: (*Model).toggleCollapse},
+	{Keys: []string{"h", "left"}, Help: "fold · unfold", Icon: "🌳", Doc: "Walks the tree: `h` folds the item, or moves to its parent; `l` unfolds it, or moves to its first reply.", Label: "h/l", When: (*Model).hasItem, Do: (*Model).foldOrParent},
 	{Keys: []string{"l", "right"}, Hidden: true, When: (*Model).hasItem, Do: (*Model).unfoldOrChild},
-	{Keys: []string{"z"}, Help: "fold all", When: (*Model).hasItem, Do: (*Model).collapseAll, Shot: "pr-folded",
+	{Keys: []string{"z"}, Help: "fold all", Icon: "🗜️", When: (*Model).hasItem, Do: (*Model).collapseAll, Shot: "pr-folded",
 		Doc: "Folds every item to its first line, for a quick overview of a long discussion. `space` folds or unfolds just one; `h`/`l` walk in and out of threads."},
-	{Keys: []string{"f"}, Label: "f/F", Help: "filter", Do: func(m *Model) tea.Cmd { m.setFilter(m.filter + 1); return nil }},
+	{Keys: []string{"f"}, Label: "f/F", Help: "filter", Icon: "🎚️", Doc: "Cycles the filters: All, Unresolved, Threads, Comments and Reviews. `F` goes backwards.", Do: func(m *Model) tea.Cmd { m.setFilter(m.filter + 1); return nil }},
 	{Keys: []string{"F"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.setFilter(m.filter - 1); return nil }},
 }, actions...)
 
 var readerKeys = append(ui.Keymap[*Model]{
-	{Keys: []string{"j", "down"}, Label: "j/k", Help: "scroll", Do: func(m *Model) tea.Cmd { m.scrollReader(1); return nil }},
+	{Keys: []string{"j", "down"}, Label: "j/k", Help: "scroll", Icon: "📜", Doc: "Scrolls the reader a line at a time.", Do: func(m *Model) tea.Cmd { m.scrollReader(1); return nil }},
 	{Keys: []string{"k", "up"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollReader(-1); return nil }},
-	{Keys: []string{"space", "ctrl+d", "pgdown"}, Label: "space/^d/^u", Help: "page", Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollReader(m.readerH() / 2); return nil }},
+	{Keys: []string{"space", "ctrl+d", "pgdown"}, Label: "space/^d/^u", Help: "page", Icon: "⏬", Doc: "Scrolls the reader a page at a time: `space` or `ctrl+d` down, `ctrl+u` up.", Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollReader(m.readerH() / 2); return nil }},
 	{Keys: []string{"ctrl+u", "pgup"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollReader(-m.readerH() / 2); return nil }},
-	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Hidden: true, Do: func(m *Model) tea.Cmd { m.roffset = 0; return nil }},
+	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Icon: "⏫", Doc: "Jumps to the top or the end of what you're reading.", Hidden: true, Do: func(m *Model) tea.Cmd { m.roffset = 0; return nil }},
 	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollReader(1 << 20); return nil }},
-	{Keys: []string{"n", "J"}, Help: "next", Label: "n/p", Do: func(m *Model) tea.Cmd { m.step(1); return nil }},
+	{Keys: []string{"n", "J"}, Help: "next", Icon: "⏭️", Doc: "Reads the next item without going back to the list. `p` reads the previous one.", Label: "n/p", Do: func(m *Model) tea.Cmd { m.step(1); return nil }},
 	{Keys: []string{"p", "K"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.step(-1); return nil }},
-	{Keys: []string{"esc", "h", "left", "q"}, Help: "list", Label: "esc", Do: func(m *Model) tea.Cmd { m.reading = ""; return nil }},
+	{Keys: []string{"esc", "h", "left", "q"}, Help: "list", Icon: "🔙", Doc: "Closes the reader and goes back to the list.", Label: "esc", Do: func(m *Model) tea.Cmd { m.reading = ""; return nil }},
 }, actions...)
 
 func (m *Model) keys() ui.Keymap[*Model] {
@@ -103,10 +103,16 @@ func (m *Model) Shots() []ui.Shot {
 	var out []ui.Shot
 	for i, f := range filters {
 		if f.Shot != "" {
-			out = append(out, ui.Shot{Name: f.Shot, Title: f.Title, Doc: f.Doc, KeyLabel: "f", Pkg: ui.PkgOf(m), Keys: ui.Repeat("f", i)})
+			out = append(out, ui.Shot{Name: f.Shot, Title: f.Title, Doc: f.Doc, Icon: f.Icon, KeyLabel: "f", Pkg: ui.PkgOf(m), Keys: ui.Repeat("f", i)})
 		}
 	}
-	return append(out, listKeys.Shots(m)...)
+	out = append(out, listKeys.Shots(m)...)
+	reader := ui.Named(readerKeys.Shots(m), "reader")
+	for i := range reader { // open the first item, then use the reader's keys
+		reader[i].Before = append([]string{"enter"}, reader[i].Before...)
+		reader[i].Ready = nil
+	}
+	return append(out, reader...)
 }
 
 func (m *Model) Help() []ui.HelpSection {
