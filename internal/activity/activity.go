@@ -14,6 +14,7 @@ import (
 
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest"
+	statedir "github.com/tristanmatthias/gh-review/internal/state"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
@@ -51,8 +52,15 @@ type Model struct {
 	w, h     int
 }
 
+// Remembered across runs.
+var (
+	filterSetting   = statedir.Setting[int]{Key: "activity.filter"}
+	hideBotsSetting = statedir.Setting[bool]{Key: "activity.hideBots"}
+)
+
 func New(c *gh.Client) *Model {
 	return &Model{gh: c, seen: loadSeen(), loading: true,
+		filter: filterSetting.Get(0) % len(filters), hideBots: hideBotsSetting.Get(false),
 		spin: spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(ui.FgS(ui.Blue)))}
 }
 
@@ -70,7 +78,12 @@ var keys = ui.Keymap[*Model]{
 	{Keys: []string{"x"}, Help: "resolve", Icon: "✅", Doc: "Resolves the selected comment's review thread, or reopens it if it's resolved. A resolved thread stops needing you.", When: func(m *Model) bool { return m.hasSelection() && m.cur().Thread != nil }, Do: (*Model).toggleResolved},
 	{Keys: []string{"f"}, Label: "f/F", Help: "filter", Icon: "🎚️", Doc: "Cycles the filters: Needs you, Mentions, Your PRs, Your threads, By you and All. `F` goes backwards.", Do: func(m *Model) tea.Cmd { m.setFilter(m.filter + 1); return nil }},
 	{Keys: []string{"F"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.setFilter(m.filter - 1); return nil }},
-	{Keys: []string{"b"}, Help: "bots", Icon: "🤖", Do: func(m *Model) tea.Cmd { m.hideBots = !m.hideBots; m.apply(); return nil }, Shot: "activity-bots-hidden",
+	{Keys: []string{"b"}, Help: "bots", Icon: "🤖", Do: func(m *Model) tea.Cmd {
+		m.hideBots = !m.hideBots
+		hideBotsSetting.Set(m.hideBots)
+		m.apply()
+		return nil
+	}, Shot: "activity-bots-hidden",
 		Doc: "Hides comments from bots (CI reports, coverage, dependency updates). Press `b` again to bring them back."},
 	{Keys: []string{"m"}, Help: "mark read", Icon: "👀", Doc: "Marks everything in the feed read, clearing the blue dots.", Do: (*Model).markRead},
 	{Keys: []string{"o"}, Help: "browser", Icon: "🌐", Doc: "Opens the selected comment on github.com.", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd { return browse(m.cur().URL) }},
@@ -179,6 +192,7 @@ func (m *Model) applyKeeping(id string) {
 
 func (m *Model) setFilter(i int) {
 	m.filter = (i + len(filters)) % len(filters)
+	filterSetting.Set(m.filter)
 	m.scroll = ui.Scroll{}
 	m.apply()
 }

@@ -93,6 +93,7 @@ func (m *Model) layout() treeLayout { return layouts[m.treeMode] }
 
 func (m *Model) cycleLayout() tea.Cmd {
 	m.treeMode = (m.treeMode + 1) % len(layouts)
+	treeModeSetting.Set(m.treeMode)
 	m.tree = ui.Scroll{}
 	m.revealFile()
 	return ui.Toast("files: " + m.layout().Name + " view")
@@ -107,6 +108,12 @@ func (m *Model) order() []int {
 	slices.SortStableFunc(idx, func(a, b int) int {
 		return m.layout().Less(pathOf(m.s.Files[a]), pathOf(m.s.Files[b]))
 	})
+	if m.hideViewed { // the open file stays, so you're never left on nothing
+		shown := slices.DeleteFunc(slices.Clone(idx), func(i int) bool { return m.viewed(i) && !(m.picked && i == m.file) })
+		if len(shown) > 0 {
+			return shown
+		}
+	}
 	return idx
 }
 

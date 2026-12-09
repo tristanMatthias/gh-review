@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/tristanmatthias/gh-review/internal/github/sim"
@@ -118,4 +119,49 @@ func TestViewedPersists(t *testing.T) {
 	s.Contains("1/3 viewed")
 	s.Press("esc", "enter", "2")
 	s.Contains("1/3 viewed")
+}
+
+// Switching to the activity feed and back leaves the PR you had open.
+func TestPagesKeepTheirState(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Press("enter", "2")
+	s.Contains("Files changed", "viewed")
+	s.Press("A")
+	s.Contains("Needs you")
+	s.Press("I")
+	s.Contains("Add rate limiting to public endpoints", "plans.yaml") // still on its diff
+	s.Press("I")
+	s.Contains("Review requested") // the page key again goes back to the list
+}
+
+// Preferences survive a restart: the inbox tab, the activity filter and
+// the diff's tree view.
+func TestSettingsPersist(t *testing.T) {
+	dir := t.TempDir()
+	s := Start(t, dir)
+	s.Press("2")      // Review requested
+	s.Press("A", "f") // Mentions
+	s.Press("I", "1", "enter", "2", "`", "t", "esc", "enter", "2")
+	body := func() string { v := s.View(); return v[:strings.LastIndex(v, "\n")] } // without the footer's toasts
+	before := body()
+
+	s = Start(t, dir)
+	s.Press("enter", "2")
+	if body() != before {
+		t.Errorf("diff layout not restored:\n%s\nwant\n%s", body(), before)
+	}
+	s.Press("A")
+	s.Contains("Mentions")
+}
+
+// "Hide viewed" drops files you've ticked off from the list, once you move on.
+func TestHideViewed(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Press("enter", "2")
+	s.Contains("plans.yaml", "limiter.go", "routes.go")
+	s.Press("m", "H") // view plans.yaml, which moves on to the next file, then hide viewed
+	s.Lacks("plans.yaml")
+	s.Contains("limiter.go", "routes.go")
+	s.Press("H")
+	s.Contains("plans.yaml")
 }

@@ -38,6 +38,7 @@ belong to, folded to one line once resolved.
 | 📁 | [Fold](#diff-fold) | <kbd>space</kbd> |
 | 🗑️ | [Discard draft](#diff-discard-draft) | <kbd>d</kbd> |
 | ✖️ | [Cancel range](#diff-cancel-range) | <kbd>esc</kbd> |
+| 🙈 | [Hide viewed](#diff-hide-viewed) | <kbd>H</kbd> |
 | 🫥 | [Tree](#pr-files-no-tree) | <kbd>t</kbd> |
 
 <a id="diff-move"></a>
@@ -203,6 +204,16 @@ Drops the range you're selecting.
 ![Cancel range](screenshots/diff-cancel-range.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd> <kbd>v</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>esc</kbd></sub>
+
+<a id="diff-hide-viewed"></a>
+
+### 🙈 Hide viewed <kbd>H</kbd>
+
+Hides the files you've marked viewed from the file list, so only what's left to review is there. Press `H` again to show them all. gh-review remembers this choice.
+
+![Hide viewed](screenshots/diff-hide-viewed.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>m</kbd> <kbd>H</kbd></sub>
 
 <a id="pr-files-no-tree"></a>
 

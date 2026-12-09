@@ -16,6 +16,7 @@ import (
 
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest"
+	"github.com/tristanmatthias/gh-review/internal/state"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
@@ -44,11 +45,14 @@ type Model struct {
 	w, h    int
 }
 
+// tabSetting remembers the tab you were on, across runs.
+var tabSetting = state.Setting[int]{Key: "inbox.tab"}
+
 func New(c *gh.Client) *Model {
 	f := textinput.New()
-	f.Prompt = "/ "
+	f.Prompt = ""
 	f.Placeholder = "filter by title, repo, author…"
-	return &Model{gh: c, loading: true, filter: f, folded: map[string]bool{},
+	return &Model{gh: c, loading: true, filter: f, folded: map[string]bool{}, tab: tabSetting.Get(0) % len(tabs),
 		spin: spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(ui.FgS(ui.Blue)))}
 }
 
@@ -190,6 +194,7 @@ func (m *Model) apply() {
 
 func (m *Model) setTab(i int) {
 	m.tab = (i + len(tabs)) % len(tabs)
+	tabSetting.Set(m.tab)
 	m.scroll = ui.Scroll{}
 	m.apply()
 }
@@ -261,11 +266,11 @@ func (m *Model) open() tea.Cmd {
 	return ui.Push(pullrequest.New(m.gh, m.selected()))
 }
 
-func (m *Model) SetSize(w, h int) { m.w, m.h = w, h; m.filter.SetWidth(w - 4) }
+func (m *Model) SetSize(w, h int) { m.w, m.h = w, h; m.filter.SetWidth(w - 6) }
 func (m *Model) listH() int {
 	h := m.h - 3 // tabs, blank, header
 	if m.filter.Focused() || m.filter.Value() != "" {
-		h--
+		h -= 1 + ui.TextBoxH
 	}
 	return max(1, h)
 }
@@ -312,7 +317,8 @@ func (m *Model) View() *lipgloss.Layer {
 	}
 	root.AddLayers(lipgloss.NewLayer(ui.FitLines(lines, m.w-2, lh)).X(1).Y(3).ID(ui.Zone("rows", 0)))
 	if m.filter.Focused() || m.filter.Value() != "" {
-		root.AddLayers(lipgloss.NewLayer(" " + m.filter.View()).Y(m.h - 1))
+		box := ui.TextBox(m.filter.View(), m.w-2, m.filter.Focused(), "filter")
+		root.AddLayers(lipgloss.NewLayer(box).X(1).Y(m.h - 1 - ui.TextBoxH))
 	}
 	return root
 }

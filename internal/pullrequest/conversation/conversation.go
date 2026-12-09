@@ -13,6 +13,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/tristanmatthias/gh-review/internal/pullrequest/session"
+	"github.com/tristanmatthias/gh-review/internal/state"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
@@ -42,7 +43,12 @@ type Model struct {
 	w, h    int
 }
 
-func New(s *session.Session) *Model { return &Model{s: s, version: -1, toggled: map[string]bool{}} }
+// filterSetting remembers the filter you last chose, across PRs and runs.
+var filterSetting = state.Setting[int]{Key: "conversation.filter"}
+
+func New(s *session.Session) *Model {
+	return &Model{s: s, version: -1, toggled: map[string]bool{}, filter: filterSetting.Get(0) % len(filters)}
+}
 
 // ---- keymaps: navigation differs per mode, actions are shared ----
 
@@ -195,6 +201,7 @@ func (m *Model) refilter(keep rowKey) {
 
 func (m *Model) setFilter(i int) {
 	m.filter = (i + len(filters)) % len(filters)
+	filterSetting.Set(m.filter)
 	m.refilter(m.curRow())
 }
 
