@@ -55,22 +55,22 @@ var keys = ui.Keymap[*Model]{
 	{Keys: []string{"p"}, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, true) }},
 	{Keys: []string{"J"}, Help: "any file", Label: "J/K", Do: func(m *Model) tea.Cmd { return m.stepFile(1, false) }},
 	{Keys: []string{"K"}, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, false) }},
-	{Keys: []string{"`"}, Help: "tree view", Do: (*Model).cycleLayout, Shot: "pr-files-tree-view"},
-	{Keys: []string{"m"}, Help: "viewed", When: func(m *Model) bool { return len(m.s.Files) > 0 && m.s.Detail != nil }, Do: (*Model).toggleViewed, Shot: "pr-file-viewed"},
+	{Keys: []string{"`"}, Help: "tree view", Do: (*Model).cycleLayout, Shot: "pr-files-tree-view", Doc: "Cycles the file list between a directory tree and a flat list of paths."},
+	{Keys: []string{"m"}, Help: "viewed", When: func(m *Model) bool { return len(m.s.Files) > 0 && m.s.Detail != nil }, Do: (*Model).toggleViewed, Shot: "pr-file-viewed", Doc: "Marks the current file viewed, the same checkbox as on github.com, so it stays in sync with the web. Viewed files are ticked in the file list, and `n`/`p` skip them."},
 	{Keys: []string{"}"}, Help: "hunk", Label: "{/}", Do: func(m *Model) tea.Cmd { m.nextHunk(1); return nil }},
 	{Keys: []string{"{"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.nextHunk(-1); return nil }},
-	{Keys: []string{"c"}, Help: "comment", When: (*Model).onCode, Do: (*Model).commentLine, Shot: "pr-line-comment", ShotType: "Can we read this from the environment instead?"},
+	{Keys: []string{"c"}, Help: "comment", When: (*Model).onCode, Do: (*Model).commentLine, Shot: "pr-line-comment", ShotType: "Can we read this from the environment instead?", Doc: "Comments on the selected line. **add to review** (`ctrl+s`) queues it as a pending comment that goes out when you [submit your review](@pullrequest); **post now** (`ctrl+p`) sends it straight away. Use `v` first to comment on a range."},
 	{Keys: []string{"v"}, Help: "select range", When: (*Model).onCode, Do: func(m *Model) tea.Cmd {
 		m.visual = map[bool]int{true: -1, false: m.scroll.Cursor}[m.visual >= 0]
 		return nil
-	}, Shot: "pr-select-range"},
-	{Keys: []string{"r"}, Help: "reply", When: (*Model).onThread, Do: (*Model).reply, Shot: "pr-diff-reply"},
+	}, Shot: "pr-select-range", Doc: "Starts a line range at the cursor: move with `j`/`k` to extend it, then `c` to comment on the whole range. `esc` cancels."},
+	{Keys: []string{"r"}, Help: "reply", When: (*Model).onThread, Do: (*Model).reply, Shot: "pr-diff-reply", Doc: "Replies to the thread under the cursor, right in the diff."},
 	{Keys: []string{"x"}, Help: "resolve", When: (*Model).onThread, Do: func(m *Model) tea.Cmd { return m.s.ToggleResolved(*m.cur().thread) }},
 	{Keys: []string{"space", "enter"}, Help: "fold", When: (*Model).onThread, Do: (*Model).toggleFold},
 	{Keys: []string{"d"}, Help: "discard draft", When: func(m *Model) bool { return m.cur() != nil && m.cur().draft >= 0 },
 		Do: func(m *Model) tea.Cmd { return m.s.DropDraft(m.cur().draft) }},
 	{Keys: []string{"esc"}, Help: "cancel range", When: func(m *Model) bool { return m.visual >= 0 }, Do: func(m *Model) tea.Cmd { m.visual = -1; return nil }},
-	{Keys: []string{"t"}, Help: "tree", Do: func(m *Model) tea.Cmd { m.hideTree = !m.hideTree; return nil }, Shot: "pr-files-no-tree"},
+	{Keys: []string{"t"}, Help: "tree", Do: func(m *Model) tea.Cmd { m.hideTree = !m.hideTree; return nil }, Shot: "pr-files-no-tree", Doc: "Hides the file list to give the diff the full width. Press `t` again to bring it back."},
 }
 
 // ---- lifecycle ----

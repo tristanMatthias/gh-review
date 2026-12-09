@@ -14,10 +14,11 @@ import (
 // Visit is one declared shot, performed: the session is left in the state
 // the shot shows.
 type Visit struct {
-	Name, Doc, Screen string
-	Keys              []string // everything pressed since launch
-	Before            string   // the frame just before the shot's own keys
-	Session           *Session
+	ui.Shot // as declared; Name is unique
+	Screen  string
+	Keys    []string // everything pressed since launch
+	Before  string   // the frame just before the shot's own keys
+	Session *Session
 }
 
 // maxCursorSteps bounds the search for a row where a shot's key applies.
@@ -103,7 +104,8 @@ func (c *crawler) take(path []string, name, screen string) {
 	if shot.Msg != nil {
 		s.Send(shot.Msg)
 	}
-	c.visit(Visit{Name: name, Doc: shot.Doc, Screen: screen, Keys: keys, Before: before, Session: s})
+	shot.Name = name
+	c.visit(Visit{Shot: shot, Screen: screen, Keys: keys, Before: before, Session: s})
 	if s.App.Depth() > depth && shot.Type == "" && shot.Msg == nil {
 		c.crawl(keys)
 	}

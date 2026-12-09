@@ -18,6 +18,8 @@ import (
 //   - A binding with no Do only documents keys handled elsewhere.
 //   - Shot names the screenshot of the state this key leads to (see Shot);
 //     ShotType is typed after pressing it, e.g. a comment in the composer.
+//   - Doc explains the feature for the documentation, which is generated
+//     from these tags (see Shot); Help stays the short label.
 type Binding[T any] struct {
 	Keys     []string
 	Help     string
@@ -27,6 +29,7 @@ type Binding[T any] struct {
 	Do       func(T) tea.Cmd
 	Shot     string
 	ShotType string
+	Doc      string
 }
 
 type Keymap[T any] []Binding[T]
@@ -64,7 +67,12 @@ func (k Keymap[T]) Shots(t T) []Shot {
 		if b.Shot == "" {
 			continue
 		}
-		s := Shot{Name: b.Shot, Doc: b.Help, Keys: []string{b.Keys[0]}, Type: b.ShotType}
+		label := b.Label
+		if label == "" {
+			label = PrettyKey(b.Keys[0])
+		}
+		s := Shot{Name: b.Shot, Title: b.Help, Doc: b.Doc, KeyLabel: label, Pkg: PkgOf(t),
+			Keys: []string{b.Keys[0]}, Type: b.ShotType}
 		if b.When != nil {
 			s.Ready = func() bool { return b.When(t) }
 		}

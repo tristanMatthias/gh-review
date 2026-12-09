@@ -4,3 +4,4 @@ gh-review
 /coverage.out
 /bin/
 docs/screenshots/*.ansi
+/_site/

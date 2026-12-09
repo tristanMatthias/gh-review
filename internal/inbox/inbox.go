@@ -59,13 +59,16 @@ var keys = ui.Keymap[*Model]{
 	{Keys: []string{"ctrl+u", "pgup"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-m.listH() / 2); return nil }},
 	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1 << 20); return nil }},
 	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(1 << 20); return nil }},
-	{Keys: []string{"enter", "l"}, Help: "open", Label: "⏎", When: (*Model).hasSelection, Do: (*Model).open, Shot: "pr"},
-	{Keys: []string{"enter", "l", "space"}, Help: "fold stack", Label: "space", When: (*Model).inStack, Do: (*Model).toggleFold, Shot: "inbox-stack-folded"},
+	{Keys: []string{"enter", "l"}, Help: "open", Label: "⏎", When: (*Model).hasSelection, Do: (*Model).open, Shot: "pr",
+		Doc: "Opens the pull request on its [conversation](@pullrequest/conversation). `l` works too, and so does double-clicking a row."},
+	{Keys: []string{"enter", "l", "space"}, Help: "fold stack", Label: "space", When: (*Model).inStack, Do: (*Model).toggleFold, Shot: "inbox-stack-folded",
+		Doc: "Stacked pull requests (each one based on the previous one's branch) are grouped under a stack row that summarises the whole stack: worst CI, approvals, threads and total size. Fold it to a single row with `space`; `z` folds every stack."},
 	{Keys: []string{"z"}, Help: "fold all", When: func(m *Model) bool { return m.stacks() > 0 }, Do: (*Model).toggleAll},
 	{Keys: []string{"1"}, Label: "1-5", Help: "jump to tab"}, // handled in Update
 	{Keys: []string{"tab", "]"}, Label: "⇥/]", Help: "next tab", Do: func(m *Model) tea.Cmd { m.setTab(m.tab + 1); return nil }},
 	{Keys: []string{"shift+tab", "["}, Label: "⇤/[", Help: "prev tab", Hidden: true, Do: func(m *Model) tea.Cmd { m.setTab(m.tab - 1); return nil }},
-	{Keys: []string{"/"}, Help: "filter", Do: func(m *Model) tea.Cmd { return m.filter.Focus() }, Shot: "inbox-filter", ShotType: "auth"},
+	{Keys: []string{"/"}, Help: "filter", Do: func(m *Model) tea.Cmd { return m.filter.Focus() }, Shot: "inbox-filter", ShotType: "auth",
+		Doc: "Narrows the list as you type, matching titles, repositories, authors and branch names. `enter` keeps the filter and returns to the list; `esc` clears it."},
 	{Keys: []string{"esc"}, Help: "clear filter", When: func(m *Model) bool { return m.filter.Value() != "" },
 		Do: func(m *Model) tea.Cmd { m.filter.SetValue(""); m.apply(); return nil }},
 	{Keys: []string{"o"}, Help: "browser", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd {
@@ -272,7 +275,7 @@ func (m *Model) Crumb() string { return "inbox" }
 func (m *Model) Shots() []ui.Shot {
 	var out []ui.Shot
 	for i, t := range tabs {
-		out = append(out, ui.Shot{Name: t.Shot, Doc: t.Title + " tab", Keys: []string{strconv.Itoa(i + 1)}})
+		out = append(out, ui.Shot{Name: t.Shot, Title: t.Title, Doc: t.Doc, KeyLabel: strconv.Itoa(i + 1), Pkg: ui.PkgOf(m), Keys: []string{strconv.Itoa(i + 1)}})
 	}
 	return append(out, ui.Prefixed(keys.Shots(m), "5")...) // on All, so every row is there
 }
