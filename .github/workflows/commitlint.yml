@@ -34,5 +34,5 @@ jobs:
           config: cliff.toml
           args: --unreleased --strip header
         env:
-          OUTPUT: NOTES.md
-      - run: cat NOTES.md >> "$GITHUB_STEP_SUMMARY"
+          OUTPUT: ${{ runner.temp }}/NOTES.md
+      - run: cat "$RUNNER_TEMP/NOTES.md" >> "$GITHUB_STEP_SUMMARY"
