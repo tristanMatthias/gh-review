@@ -30,9 +30,9 @@ var (
 	Teal                = lipgloss.Cyan
 	Orange              = lipgloss.BrightRed
 
-	Bg       = tone(0, nil)       // the background itself, for text on coloured badges
-	BgDark   = tone(-0.03, nil)   // bars
-	BgRaised = tone(0.05, nil)    // headers, the cursor line
+	Bg       = tone(0, nil)        // the background itself, for text on coloured badges
+	BgDark   = tone(-0.03, nil)    // bars
+	BgRaised = tone(0.05, nil)     // headers, the cursor line
 	BgSelect = tone(0.18, blueish) // the selected item
 	BgCursor = tone(0.25, blueish)
 	FgDim    = tone(0.85, nil) // secondary text

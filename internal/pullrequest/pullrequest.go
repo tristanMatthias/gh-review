@@ -198,7 +198,13 @@ func (m *Model) SetSize(w, h int) {
 func (m *Model) Crumb() string {
 	return fmt.Sprintf("%s#%d", m.s.PR.Repo, m.s.PR.Number)
 }
-func (m *Model) Typing() bool { return false }
+
+// Typing is true while the open tab has a text field focused, like the
+// diff's search.
+func (m *Model) Typing() bool {
+	t, ok := m.pane().(interface{ Typing() bool })
+	return ok && t.Typing()
+}
 func (m *Model) Help() []ui.HelpSection {
 	return append(m.pane().Help(), keys.Section(m, "Pull request"))
 }

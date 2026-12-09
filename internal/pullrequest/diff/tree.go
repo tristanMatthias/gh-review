@@ -152,6 +152,9 @@ type treeEntry struct {
 
 func (m *Model) treeEntries() []treeEntry {
 	order := m.order()
+	if q := strings.ToLower(m.filter); q != "" {
+		order = slices.DeleteFunc(order, func(i int) bool { return !strings.Contains(strings.ToLower(pathOf(m.s.Files[i])), q) })
+	}
 	paths := make([]string, len(order))
 	for j, i := range order {
 		paths[j] = pathOf(m.s.Files[i])
@@ -208,7 +211,10 @@ func (m *Model) renderTree(w int) string {
 	for _, e := range es[from:to] {
 		var bg color.Color
 		if e.file == m.file {
-			bg = ui.BgSelect
+			bg = ui.BgRaised
+			if m.inTree {
+				bg = ui.BgSelect
+			}
 		}
 		label := e.label
 		if e.file < 0 {

@@ -28,6 +28,57 @@ type Line []Seg
 
 func L(segs ...Seg) Line { return segs }
 
+// Text is the line without its styles.
+func (l Line) Text() string {
+	var b strings.Builder
+	for _, s := range l {
+		b.WriteString(s.Text)
+	}
+	return b.String()
+}
+
+// Mark restyles every occurrence of q (found in lower case when fold is
+// set) with hl applied over the text's own style, for search matches.
+func (l Line) Mark(q string, fold bool, hl func(lipgloss.Style) lipgloss.Style) Line {
+	text := l.Text()
+	hay := text
+	if fold {
+		hay = strings.ToLower(text)
+	}
+	if q == "" || len(hay) != len(text) || !strings.Contains(hay, q) {
+		return l
+	}
+	in := make([]bool, len(text)) // bytes inside a match
+	for i := 0; ; {
+		j := strings.Index(hay[i:], q)
+		if j < 0 {
+			break
+		}
+		for k := i + j; k < i+j+len(q); k++ {
+			in[k] = true
+		}
+		i += j + len(q)
+	}
+	var out Line
+	at := 0
+	for _, s := range l {
+		for start := 0; start < len(s.Text); {
+			end := start
+			for end < len(s.Text) && in[at+end] == in[at+start] {
+				end++
+			}
+			st := s.Style
+			if in[at+start] {
+				st = hl(st)
+			}
+			out = append(out, Seg{s.Text[start:end], st})
+			start = end
+		}
+		at += len(s.Text)
+	}
+	return out
+}
+
 func (l Line) Width() (w int) {
 	for _, s := range l {
 		w += ansi.StringWidth(s.Text)

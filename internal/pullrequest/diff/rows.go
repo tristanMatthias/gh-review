@@ -72,11 +72,17 @@ const (
 	rowBlock // a line of a rendered thread / draft / notice card
 )
 
+// A code row is one line of the unified diff, or, side by side, a pair:
+// the old line on the left and the new on the right, either of which can
+// be missing (old 0 or new 0).
 type row struct {
 	kind     rowKind
 	op       gitdiff.LineOp
 	old, new int
 	code     ui.Line
+	split    bool           // a side-by-side pair
+	lop, rop gitdiff.LineOp // side by side: each side's kind of line
+	lcode    ui.Line        // side by side: the old line (code is the new)
 	text     string
 	head     bool // selectable
 	block    int  // index of the block's head row
@@ -85,12 +91,43 @@ type row struct {
 	marks    ui.Line
 }
 
-// anchor is where a comment on this row lands, in GitHub's coordinates.
+// anchor is where a comment on this row lands, in GitHub's coordinates:
+// the new side when there is one.
 func (r row) anchor() (gh.Side, int) {
-	if r.op == gitdiff.OpDelete {
+	if r.op == gitdiff.OpDelete || r.new == 0 {
 		return gh.SideLeft, r.old
 	}
 	return gh.SideRight, r.new
+}
+
+// at reports whether the row shows the given line.
+func (r row) at(side gh.Side, line int) bool {
+	if side == gh.SideLeft {
+		return r.old == line && (r.op != gitdiff.OpAdd || r.split)
+	}
+	return r.new == line && r.op != gitdiff.OpDelete
+}
+
+// codeText is the row's code without styles, for search; both sides of a pair.
+func (r row) codeText() string {
+	if r.split {
+		return r.lcode.Text() + "\n" + r.code.Text()
+	}
+	return r.code.Text()
+}
+
+// unified is the anchored side of a pair, as a row of the unified diff.
+func (r row) unified() row {
+	if !r.split {
+		return r
+	}
+	u := row{kind: rowCode, op: r.rop, old: r.old, new: r.new, code: r.code, draft: -1}
+	if side, _ := r.anchor(); side == gh.SideLeft {
+		u.op, u.new, u.code = r.lop, 0, r.lcode
+	} else if r.lop != gitdiff.OpContext {
+		u.old = 0
+	}
+	return u
 }
 
 func (r row) selectable() bool { return r.kind == rowCode || (r.kind == rowBlock && r.head) }
@@ -102,7 +139,7 @@ type location struct {
 
 // build lays a file out as rows: hunks, code, and comment cards placed under
 // the line they're anchored to.
-func (m *Model) build(f *gitdiff.File, width int) []row {
+func (m *Model) build(f *gitdiff.File, width int, split bool) []row {
 	var rows []row
 	p := pathOf(f)
 	threads := map[location][]gh.Thread{}
@@ -146,7 +183,35 @@ func (m *Model) build(f *gitdiff.File, width int) []row {
 		code := m.highlighted(lexer, frag)
 		header := fmt.Sprintf("@@ -%d,%d +%d,%d @@ %s", frag.OldPosition, frag.OldLines, frag.NewPosition, frag.NewLines, strings.TrimSpace(frag.Comment))
 		rows = append(rows, row{kind: rowHunk, text: header, draft: -1})
+		under := func(r row, locs ...location) { // a code row, then the cards anchored to it
+			var ts []gh.Thread
+			var ds []int
+			for _, l := range locs {
+				ts, ds = append(ts, threads[l]...), append(ds, drafts[l]...)
+			}
+			r.marks = marks(ts, ds)
+			rows = append(rows, r)
+			for i := range ts {
+				addBlock(m.threadCard(ts[i], width, indent), &ts[i], -1)
+			}
+			for _, di := range ds {
+				addBlock(m.draftCard(m.s.Drafts[di], width, indent), nil, di)
+			}
+		}
 		old, nw := int(frag.OldPosition), int(frag.NewPosition)
+		if split {
+			for _, r := range pairs(frag, code, old, nw) {
+				var locs []location
+				if r.old > 0 {
+					locs = append(locs, location{gh.SideLeft, r.old})
+				}
+				if r.new > 0 {
+					locs = append(locs, location{gh.SideRight, r.new})
+				}
+				under(r, locs...)
+			}
+			continue
+		}
 		for i, l := range frag.Lines {
 			r := row{kind: rowCode, op: l.Op, code: code[i], draft: -1}
 			switch l.Op {
@@ -162,18 +227,52 @@ func (m *Model) build(f *gitdiff.File, width int) []row {
 				nw++
 			}
 			side, line := r.anchor()
-			ts, ds := threads[location{side, line}], drafts[location{side, line}]
-			r.marks = marks(ts, ds)
-			rows = append(rows, r)
-			for i := range ts {
-				addBlock(m.threadCard(ts[i], width, indent), &ts[i], -1)
-			}
-			for _, di := range ds {
-				addBlock(m.draftCard(m.s.Drafts[di], width, indent), nil, di)
-			}
+			under(r, location{side, line})
 		}
 	}
 	return rows
+}
+
+// pairs lines a hunk up side by side: context with itself, and each run
+// of deleted lines with the added lines that follow it.
+func pairs(frag *gitdiff.TextFragment, code []ui.Line, old, nw int) []row {
+	var out []row
+	var dels, adds []int // line indices of the pending run
+	flush := func() {
+		for k := range max(len(dels), len(adds)) {
+			r := row{kind: rowCode, split: true, draft: -1}
+			if k < len(dels) {
+				r.lop, r.lcode, r.old = gitdiff.OpDelete, code[dels[k]], old
+				old++
+			}
+			if k < len(adds) {
+				r.rop, r.code, r.new = gitdiff.OpAdd, code[adds[k]], nw
+				nw++
+			}
+			r.op = map[bool]gitdiff.LineOp{true: gitdiff.OpAdd, false: gitdiff.OpDelete}[r.new > 0]
+			out = append(out, r)
+		}
+		dels, adds = nil, nil
+	}
+	for i, l := range frag.Lines {
+		switch l.Op {
+		case gitdiff.OpDelete:
+			if len(adds) > 0 {
+				flush()
+			}
+			dels = append(dels, i)
+		case gitdiff.OpAdd:
+			adds = append(adds, i)
+		default:
+			flush()
+			out = append(out, row{kind: rowCode, split: true, op: gitdiff.OpContext, lop: gitdiff.OpContext, rop: gitdiff.OpContext,
+				old: old, new: nw, code: code[i], lcode: code[i], draft: -1})
+			old++
+			nw++
+		}
+	}
+	flush()
+	return out
 }
 
 func marks(ts []gh.Thread, ds []int) ui.Line {

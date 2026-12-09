@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
@@ -24,7 +25,7 @@ type Model struct {
 	rows       []row
 	scroll     ui.Scroll
 	tree       ui.Scroll // Offset only; the cursor is m.file
-	built      [5]int    // file, width, session version, fold version, theme version
+	built      [6]int    // file, width, session version, fold version, theme version, split
 	hl         map[*gitdiff.TextFragment][]ui.Line
 	expanded   map[string]bool // resolved threads opened by the user
 	collapsed  map[string]bool // unresolved threads folded by the user
@@ -37,6 +38,17 @@ type Model struct {
 	picked     bool // a file has been chosen (else ensure picks the first unviewed)
 	numW       int
 	w, h       int
+
+	inTree bool // keys go to the file list, not the diff
+	split  bool // old and new side by side
+	vim    bool // digits are counts ("10j"), not tab numbers
+
+	keys       ui.KeyState
+	prompt     textinput.Model
+	promptKind string // "/" or "?" (search), ":" (command), "filter" (file list); "" when closed
+	search     string // the last search, for n/N
+	searchBack bool   // it was a ? search
+	filter     string // narrows the file list
 }
 
 // Remembered across PRs and runs.
@@ -44,6 +56,8 @@ var (
 	hideTreeSetting   = state.Setting[bool]{Key: "diff.hideTree"}
 	hideViewedSetting = state.Setting[bool]{Key: "diff.hideViewed"}
 	treeModeSetting   = state.Setting[int]{Key: "diff.treeMode"}
+	splitSetting      = state.Setting[bool]{Key: "diff.split"}
+	vimSetting        = state.Setting[bool]{Key: "diff.vim"}
 )
 
 func (m *Model) toggleHideViewed() tea.Cmd {
@@ -54,31 +68,74 @@ func (m *Model) toggleHideViewed() tea.Cmd {
 	return ui.Toast(map[bool]string{true: "viewed files hidden", false: "showing all files"}[m.hideViewed])
 }
 
+func (m *Model) toggleSplit() tea.Cmd {
+	m.split = !m.split
+	splitSetting.Set(m.split)
+	if m.split && m.diffW() < splitMinW {
+		return ui.Toast("side by side needs a wider window; showing it when there's room")
+	}
+	return ui.Toast(map[bool]string{true: "side by side", false: "unified"}[m.split])
+}
+
 func New(s *session.Session) *Model {
-	return &Model{s: s, visual: -1, built: [5]int{-1},
+	p := textinput.New()
+	p.Prompt = ""
+	return &Model{s: s, visual: -1, built: [6]int{-1}, prompt: p,
 		hideTree: hideTreeSetting.Get(false), hideViewed: hideViewedSetting.Get(false), treeMode: treeModeSetting.Get(0) % len(layouts),
+		split: splitSetting.Get(false), vim: vimSetting.Get(false),
 		hl: map[*gitdiff.TextFragment][]ui.Line{}, expanded: map[string]bool{}, collapsed: map[string]bool{}}
 }
 
-var keys = ui.Keymap[*Model]{
-	{Keys: []string{"j", "down"}, Label: "j/k", Help: "move", Icon: "↕️", Doc: "Moves line by line through the diff, stopping on threads too.", Do: func(m *Model) tea.Cmd { m.step(1); return nil }},
-	{Keys: []string{"k", "up"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.step(-1); return nil }},
-	{Keys: []string{"ctrl+d", "pgdown"}, Label: "^d/^u", Help: "half page", Icon: "⏬", Doc: "Moves half a screen at a time. `ctrl+u` goes back up.", Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(m.paneH() / 2); return nil }},
-	{Keys: []string{"ctrl+u", "pgup"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(-m.paneH() / 2); return nil }},
-	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Icon: "⏫", Doc: "Jumps to the top or the end of the file.", Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(-1 << 20); return nil }},
-	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(1 << 20); return nil }},
-	{Keys: []string{"h", "left"}, Label: "h/l", Help: "scroll sideways", Icon: "↔️", Doc: "Scrolls long lines left and right.", Hidden: true, Do: func(m *Model) tea.Cmd { m.xoff = max(0, m.xoff-8); return nil }},
+// The file list and the diff are panels with keys of their own, so the
+// same keys (j/k, /, g/G) move within whichever has focus. h and l move
+// between them, as do ctrl+h and ctrl+l, and ctrl+w swaps.
+//
+// The diff's motions follow vim: counts ("10j", "3]c", "42G" in vim
+// mode), {/} for blocks, ]c/[c for changes, ]]/[[ for hunks, / and ? to
+// search, : for commands.
+var diffKeys = ui.Keymap[*Model]{
+	{Keys: []string{"j", "down"}, Count: true, Label: "j/k", Help: "move", Icon: "↕️", Doc: "Moves line by line through the diff, stopping on threads too. In [vim mode](#diff-command), a count moves that many lines: `10j`.", Do: func(m *Model) tea.Cmd { m.step(1); return nil }},
+	{Keys: []string{"k", "up"}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.step(-1); return nil }},
+	{Keys: []string{"ctrl+d", "pgdown"}, Count: true, Label: "^d/^u", Help: "half page", Icon: "⏬", Doc: "Moves half a screen at a time; `ctrl+u` goes back up. `ctrl+f` and `ctrl+b` move a whole screen, and `ctrl+e` and `ctrl+y` scroll a line without moving the cursor.", Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(m.paneH() / 2); return nil }},
+	{Keys: []string{"ctrl+u", "pgup"}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(-m.paneH() / 2); return nil }},
+	{Keys: []string{"ctrl+f"}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(m.paneH()); return nil }},
+	{Keys: []string{"ctrl+b"}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(-m.paneH()); return nil }},
+	{Keys: []string{"ctrl+e"}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollBy(1); return nil }},
+	{Keys: []string{"ctrl+y"}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollBy(-1); return nil }},
+	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Icon: "⏫", Doc: "Jumps to the top or the end of the file (`gg` works too). With a count, `G` goes to that line of the file: `42G`, or `:42`.", Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(-1 << 20); return nil }},
+	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd {
+		if m.keys.N > 0 {
+			return m.gotoLine(m.keys.N)
+		}
+		m.jump(1 << 20)
+		return nil
+	}},
+	{Keys: []string{"}"}, Count: true, Label: "{/}", Help: "block", Icon: "🧱", Doc: "Jumps to the next blank line, like vim's paragraph motion: through code a block at a time. `{` jumps back.", Do: func(m *Model) tea.Cmd { m.paragraph(1); return nil }},
+	{Keys: []string{"{"}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.paragraph(-1); return nil }},
+	{Keys: []string{"] c"}, Count: true, Label: "]c/[c", Help: "change", Icon: "🎯", Doc: "Jumps to the next run of added or deleted lines, as in vim's diff mode. `[c` jumps back.", Do: func(m *Model) tea.Cmd { return m.nextChange(1) }},
+	{Keys: []string{"[ c"}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { return m.nextChange(-1) }},
+	{Keys: []string{"] ]"}, Count: true, Label: "]]/[[", Help: "hunk", Icon: "🧩", Doc: "Jumps to the next hunk, the `@@` sections of the diff. `[[` jumps back.", Do: func(m *Model) tea.Cmd { return m.nextHunk(1) }},
+	{Keys: []string{"[ ["}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { return m.nextHunk(-1) }},
+	{Keys: []string{"z z"}, Label: "zz/zt/zb", Help: "scroll to cursor", Icon: "🎚️", Hidden: true, Doc: "Scrolls so the cursor's line is in the middle of the screen (`zz`), at the top (`zt`) or at the bottom (`zb`).", Do: func(m *Model) tea.Cmd { m.place(2); return nil }},
+	{Keys: []string{"z t"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.place(0); return nil }},
+	{Keys: []string{"z b"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.place(1); return nil }},
+	{Keys: []string{"h", "left"}, Label: "h/l", Help: "scroll sideways", Icon: "↔️", Doc: "Scrolls long lines left and right; `0` and `$` go to the start and the end. At the left edge, `h` moves to the file list.", Hidden: true, Do: func(m *Model) tea.Cmd {
+		if m.xoff == 0 && m.treeW() > 0 {
+			m.inTree = true
+			return nil
+		}
+		m.xoff = max(0, m.xoff-8)
+		return nil
+	}},
 	{Keys: []string{"l", "right"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.xoff += 8; return nil }},
-	{Keys: []string{"n"}, Help: "next unviewed", Icon: "⏭️", Doc: "Moves to the next file you haven't marked viewed. `p` goes to the previous one.", Label: "n/p", Do: func(m *Model) tea.Cmd { return m.stepFile(1, true) }},
-	{Keys: []string{"p"}, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, true) }},
-	{Keys: []string{"J"}, Help: "any file", Icon: "🗂️", Doc: "Moves to the next file, viewed or not. `K` goes to the previous one.", Label: "J/K", Do: func(m *Model) tea.Cmd { return m.stepFile(1, false) }},
-	{Keys: []string{"K"}, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, false) }},
-	{Keys: []string{"`"}, Help: "tree view", Icon: "🌲", Do: (*Model).cycleLayout, Shot: "pr-files-tree-view", Doc: "Cycles the file list between a directory tree and a flat list of paths."},
-	{Keys: []string{"m"}, Help: "viewed", Icon: "☑️", When: func(m *Model) bool { return len(m.s.Files) > 0 && m.s.Detail != nil }, Do: (*Model).toggleViewed, Shot: "pr-file-viewed", Featured: "Tick off files as you go. It's GitHub's own checkbox, so the web stays in sync.", Doc: "Marks the current file viewed, the same checkbox as on github.com, so it stays in sync with the web. Viewed files are ticked in the file list, and `n`/`p` skip them."},
-	{Keys: []string{"}"}, Help: "hunk", Icon: "🧩", Doc: "Jumps to the next block of changes. `{` jumps back.", Label: "{/}", Do: func(m *Model) tea.Cmd { m.nextHunk(1); return nil }},
-	{Keys: []string{"{"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.nextHunk(-1); return nil }},
+	{Keys: []string{"0"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.xoff = 0; return nil }},
+	{Keys: []string{"$"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.xoff = max(0, m.longest()-m.codeW()+1); return nil }},
+	{Keys: []string{"/"}, Label: "/ ?", Help: "search", Icon: "🔎", ShotType: "limit", Doc: "Searches the file as you type; `enter` keeps the search. `n` goes to the next match and `N` to the one before. `?` searches upwards.", Do: func(m *Model) tea.Cmd { return m.openPrompt("/") }},
+	{Keys: []string{"?"}, Hidden: true, Do: func(m *Model) tea.Cmd { return m.openPrompt("?") }},
+	{Keys: []string{"n"}, Count: true, Hidden: true, When: func(m *Model) bool { return m.search != "" }, Do: func(m *Model) tea.Cmd { return m.findNext(!m.searchBack) }},
+	{Keys: []string{"N"}, Count: true, Hidden: true, When: func(m *Model) bool { return m.search != "" }, Do: func(m *Model) tea.Cmd { return m.findNext(m.searchBack) }},
 	{Keys: []string{"c"}, Help: "comment", Icon: "💬", When: (*Model).onCode, Do: (*Model).commentLine, Shot: "pr-line-comment", ShotType: "Can we read this from the environment instead?", Doc: "Comments on the selected line. **add to review** (`ctrl+s`) queues it as a pending comment that goes out when you [submit your review](@pullrequest); **post now** (`ctrl+p`) sends it straight away. Use `v` first to comment on a range."},
-	{Keys: []string{"v"}, Help: "select range", Icon: "📏", ShotThen: []string{"j", "j", "c"}, When: (*Model).onCode, Do: func(m *Model) tea.Cmd {
+	{Keys: []string{"v", "V"}, Help: "select range", Icon: "📏", ShotThen: []string{"j", "j", "c"}, When: (*Model).onCode, Do: func(m *Model) tea.Cmd {
 		m.visual = map[bool]int{true: -1, false: m.scroll.Cursor}[m.visual >= 0]
 		return nil
 	}, Shot: "pr-select-range", Featured: "Select a few lines and comment on all of them, like on github.com.", ShotType: "These three lines could be one strings.Cut call.", Doc: "Starts a line range at the cursor: move with `j`/`k` to extend it, then `c` to comment on the whole range. `esc` cancels."},
@@ -88,33 +145,97 @@ var keys = ui.Keymap[*Model]{
 	{Keys: []string{"d"}, Help: "discard draft", Icon: "🗑️", Doc: "Deletes a pending comment you added to your review but haven't submitted.", ShotSetup: []string{"j", "c", "N", "i", "t", "ctrl+s"}, When: func(m *Model) bool { return m.cur() != nil && m.cur().draft >= 0 },
 		Do: func(m *Model) tea.Cmd { return m.s.DropDraft(m.cur().draft) }},
 	{Keys: []string{"esc"}, Help: "cancel range", Icon: "✖️", Doc: "Drops the range you're selecting.", ShotSetup: []string{"j", "v", "j", "j"}, When: func(m *Model) bool { return m.visual >= 0 }, Do: func(m *Model) tea.Cmd { m.visual = -1; return nil }},
+	{Keys: []string{"esc"}, Hidden: true, When: func(m *Model) bool { return m.search != "" }, Do: func(m *Model) tea.Cmd { m.search = ""; return nil }},
+}
+
+// treeKeys work in the file list.
+var treeKeys = ui.Keymap[*Model]{
+	{Keys: []string{"j", "down"}, Count: true, Label: "j/k", Help: "pick a file", Icon: "👆", Doc: "In the file list, moves from file to file, showing each in the diff as you go.", Do: func(m *Model) tea.Cmd { m.stepList(1); return nil }},
+	{Keys: []string{"k", "up"}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.stepList(-1); return nil }},
+	{Keys: []string{"g", "home"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.stepList(-1 << 20); return nil }},
+	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.stepList(1 << 20); return nil }},
+	{Keys: []string{"enter", "l", "right"}, Label: "⏎/l", Help: "open file", Icon: "📂", Doc: "Moves into the diff of the file you picked, so `j`/`k` move through its lines. `h` comes back to the list.", Do: func(m *Model) tea.Cmd { m.inTree = false; return nil }},
+	{Keys: []string{"/"}, Help: "find file", Icon: "🔍", ShotType: "lim", Doc: "Narrows the file list to paths containing what you type. `enter` keeps the filter; `esc` clears it.", Do: func(m *Model) tea.Cmd { return m.openPrompt("filter") }},
+	{Keys: []string{"esc"}, Help: "clear filter", Icon: "🧹", ShotSetup: []string{"/", "l", "i", "m", "enter"}, Doc: "Clears the file list's filter.", When: func(m *Model) bool { return m.filter != "" }, Do: func(m *Model) tea.Cmd { m.filter = ""; m.revealFile(); return nil }},
+}
+
+// sharedKeys work in either panel.
+var sharedKeys = ui.Keymap[*Model]{
+	{Keys: []string{"ctrl+w"}, Label: "^w", Help: "switch panel", Icon: "🪟", Doc: "Moves between the file list and the diff. `ctrl+h` goes to the list and `ctrl+l` to the diff, as do `h` at the diff's left edge and `l` in the list.", When: func(m *Model) bool { return m.treeW() > 0 }, Do: func(m *Model) tea.Cmd { m.inTree = !m.inTree; return nil }},
+	{Keys: []string{"ctrl+h"}, Hidden: true, When: func(m *Model) bool { return m.treeW() > 0 }, Do: func(m *Model) tea.Cmd { m.inTree = true; return nil }},
+	{Keys: []string{"ctrl+l"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.inTree = false; return nil }},
+	{Keys: []string{"n"}, Help: "next unviewed", Icon: "⏭️", Doc: "Moves to the next file you haven't marked viewed. `p` goes to the previous one. (After a [search](#diff-search), `n` goes to the next match instead, until `esc`.)", Label: "n/p", Do: func(m *Model) tea.Cmd { return m.stepFile(1, true) }},
+	{Keys: []string{"p"}, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, true) }},
+	{Keys: []string{"J"}, Help: "any file", Icon: "🗂️", Doc: "Moves to the next file, viewed or not. `K` goes to the previous one.", Label: "J/K", Do: func(m *Model) tea.Cmd { return m.stepFile(1, false) }},
+	{Keys: []string{"K"}, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, false) }},
+	{Keys: []string{"m"}, Help: "viewed", Icon: "☑️", When: func(m *Model) bool { return len(m.s.Files) > 0 && m.s.Detail != nil }, Do: (*Model).toggleViewed, Shot: "pr-file-viewed", Featured: "Tick off files as you go. It's GitHub's own checkbox, so the web stays in sync.", Doc: "Marks the current file viewed, the same checkbox as on github.com, so it stays in sync with the web. Viewed files are ticked in the file list, and `n`/`p` skip them."},
+	{Keys: []string{"s"}, Help: "side by side", Icon: "🪞", Do: (*Model).toggleSplit, Shot: "pr-files-split", Featured: "Read a change side by side, old on the left and new on the right.", Doc: "Shows the old and new file side by side instead of one above the other. Press `s` again to go back. gh-review remembers this choice; on a narrow window it shows the unified diff until there's room."},
+	{Keys: []string{"`"}, Help: "tree view", Icon: "🌲", Do: (*Model).cycleLayout, Shot: "pr-files-tree-view", Doc: "Cycles the file list between a directory tree and a flat list of paths."},
 	{Keys: []string{"H"}, Help: "hide viewed", Icon: "🙈", Do: (*Model).toggleHideViewed, ShotSetup: []string{"m"},
 		Doc: "Hides the files you've marked viewed from the file list, so only what's left to review is there. Press `H` again to show them all. gh-review remembers this choice."},
-	{Keys: []string{"t"}, Help: "tree", Icon: "🫥", Do: func(m *Model) tea.Cmd { m.hideTree = !m.hideTree; hideTreeSetting.Set(m.hideTree); return nil }, Shot: "pr-files-no-tree", Doc: "Hides the file list to give the diff the full width. Press `t` again to bring it back."},
+	{Keys: []string{"t"}, Help: "tree", Icon: "🫥", Do: func(m *Model) tea.Cmd {
+		m.hideTree = !m.hideTree
+		hideTreeSetting.Set(m.hideTree)
+		m.inTree = m.inTree && !m.hideTree
+		return nil
+	}, Shot: "pr-files-no-tree", Doc: "Hides the file list to give the diff the full width. Press `t` again to bring it back."},
+	{Keys: []string{":"}, Help: "command", Icon: "⌨️", ShotType: "set vim", Doc: "Runs a command, as in vim:\n\n- `:42` goes to line 42\n- `:set vim` turns on **vim mode**, where digits are counts: `10j`, `3]c`, `42G`. (Without it, `1` and `2` switch tabs.) `:set novim` turns it off.\n- `:set split` and `:set nosplit` switch [side by side](#pr-files-split)\n\ngh-review remembers vim mode.", Do: func(m *Model) tea.Cmd { return m.openPrompt(":") }},
 }
 
 // ---- lifecycle ----
 
-func (m *Model) SetSize(w, h int) { m.w, m.h = w, h }
+func (m *Model) SetSize(w, h int) { m.w, m.h = w, h; m.prompt.SetWidth(max(10, w-4)) }
 
-// Shots are the tagged keys.
-func (m *Model) Shots() []ui.Shot { return keys.Shots(m) }
+// Shots are the tagged keys. The file list's start from the list.
+func (m *Model) Shots() []ui.Shot {
+	out := append(diffKeys.Shots(m), sharedKeys.Shots(m)...)
+	for _, s := range treeKeys.Shots(m) {
+		s.Before = append([]string{"ctrl+h"}, s.Before...)
+		out = append(out, s)
+	}
+	return out
+}
 
 func (m *Model) Help() []ui.HelpSection {
 	m.ensure()
-	return []ui.HelpSection{keys.Section(m, "Files changed")}
+	list, diff := treeKeys.Section(m, "File list"), diffKeys.Section(m, "Diff")
+	shared := sharedKeys.Section(m, "Files changed")
+	if m.inTree {
+		return []ui.HelpSection{list, shared, diff}
+	}
+	return []ui.HelpSection{diff, shared, list}
 }
+
+// Typing is true while a search or command is being typed.
+func (m *Model) Typing() bool { return m.promptKind != "" }
 
 // Handles reports whether the diff wants this key (so the parent can fall
 // back to its own bindings otherwise).
 func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 	m.ensure()
+	m.inTree = m.inTree && m.treeW() > 0
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
-		return keys.Handle(m, msg)
+		if m.promptKind != "" {
+			return m.updatePrompt(msg), true
+		}
+		km := diffKeys
+		if m.inTree {
+			km = treeKeys
+		}
+		counts := m.vim && !m.inTree
+		if cmd, ok := km.HandleSeq(m, &m.keys, msg, counts); ok {
+			return cmd, true
+		}
+		return sharedKeys.Handle(m, msg)
+	case tea.PasteMsg:
+		if m.promptKind != "" {
+			return m.updatePrompt(msg), true
+		}
 	case ui.ClickMsg:
 		switch msg.Kind {
 		case "tree":
+			m.inTree = true
 			if i := m.tree.Offset + msg.Y; i < len(m.treeEntries()) && m.treeEntries()[i].file >= 0 {
 				e := m.treeEntries()[i]
 				if gx := ui.L(e.label[0]).Width(); msg.X >= gx && msg.X < gx+2 && m.s.Detail != nil {
@@ -123,6 +244,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 				m.selectFile(e.file)
 			}
 		case "diff":
+			m.inTree = false
 			i := m.scroll.Offset + msg.Y
 			if i >= len(m.rows) {
 				return nil, true
@@ -166,9 +288,10 @@ func (m *Model) Focus(path string, line int, side gh.Side) {
 			break
 		}
 	}
+	m.inTree = false
 	m.ensure()
 	for i, r := range m.rows {
-		if s, l := r.anchor(); r.kind == rowCode && s == side && l == line {
+		if r.kind == rowCode && r.at(side, line) {
 			m.scroll.Set(i, len(m.rows), m.paneH())
 			m.scroll.Offset = max(0, i-m.paneH()/3)
 			m.scroll.Clamp(len(m.rows), m.paneH())
@@ -193,12 +316,12 @@ func (m *Model) ensure() {
 		}
 	}
 	m.file = max(0, min(m.file, len(m.s.Files)-1))
-	key := [5]int{m.file, m.diffW(), m.s.Version, m.folds, int(ui.ThemeVersion.Load())}
+	key := [6]int{m.file, m.diffW(), m.s.Version, m.folds, int(ui.ThemeVersion.Load()), b2i(m.splitOn())}
 	if key == m.built {
 		return
 	}
 	m.built = key
-	m.rows = m.build(m.s.Files[m.file], m.diffW())
+	m.rows = m.build(m.s.Files[m.file], m.diffW(), m.splitOn())
 	m.scroll.Set(m.scroll.Cursor, len(m.rows), m.paneH())
 	m.snap(1)
 }
@@ -239,43 +362,6 @@ func (m *Model) cur() *row {
 func (m *Model) onCode() bool   { r := m.cur(); return r != nil && r.kind == rowCode }
 func (m *Model) onThread() bool { r := m.cur(); return r != nil && r.thread != nil }
 
-// step moves to the next selectable row in direction d.
-func (m *Model) step(d int) {
-	for i := m.scroll.Cursor + d; i >= 0 && i < len(m.rows); i += d {
-		if m.rows[i].selectable() {
-			m.scroll.Set(i, len(m.rows), m.paneH())
-			return
-		}
-	}
-}
-
-func (m *Model) jump(d int) {
-	m.scroll.Set(m.scroll.Cursor+d, len(m.rows), m.paneH())
-	m.snap(sign(d))
-}
-
-// snap nudges the cursor onto a selectable row.
-func (m *Model) snap(d int) {
-	if r := m.cur(); r != nil && !r.selectable() {
-		before := m.scroll.Cursor
-		m.step(d)
-		if m.scroll.Cursor == before {
-			m.step(-d)
-		}
-	}
-}
-
-func (m *Model) nextHunk(d int) {
-	for i := m.scroll.Cursor + d; i >= 0 && i < len(m.rows); i += d {
-		if m.rows[i].kind == rowHunk {
-			m.scroll.Set(i+1, len(m.rows), m.paneH())
-			m.scroll.Offset = max(0, i-1)
-			m.scroll.Clamp(len(m.rows), m.paneH())
-			return
-		}
-	}
-}
-
 func (m *Model) toggleFold() tea.Cmd {
 	t := m.cur().thread
 	if t.IsResolved {
@@ -309,7 +395,7 @@ func (m *Model) commentLine() tea.Cmd {
 			draft.StartLine = l
 		}
 		if len(ctx) < 6 {
-			ctx = append(ctx, m.renderCode(r, cw, false))
+			ctx = append(ctx, m.renderCode(r.unified(), cw, false))
 		}
 	}
 	m.visual = -1
@@ -356,13 +442,28 @@ func (m *Model) treeW() int {
 	return max(24, min(44, m.w/4))
 }
 func (m *Model) diffW() int { return m.w - m.treeW() - (min(1, m.treeW())) }
-func (m *Model) paneH() int { return max(1, m.h-1) }
+
+// paneH is the diff's height: the screen less its header, and less the
+// prompt line while one is open.
+func (m *Model) paneH() int { return max(1, m.h-1-b2i(m.statusShown())) }
+
+// splitMinW is the narrowest diff that's shown side by side.
+const splitMinW = 100
+
+func (m *Model) splitOn() bool { return m.split && m.diffW() >= splitMinW }
 
 func sign(d int) int {
 	if d < 0 {
 		return -1
 	}
 	return 1
+}
+
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // ---- view ----
@@ -392,6 +493,9 @@ func (m *Model) View() *lipgloss.Layer {
 		lines = append(lines, m.renderRow(i, dw))
 	}
 	root.AddLayers(lipgloss.NewLayer(ui.FitLines(lines, dw, m.paneH())).X(x).Y(1).ID(ui.Zone("diff", 0)))
+	if m.statusShown() {
+		root.AddLayers(lipgloss.NewLayer(m.promptLine(dw)).X(x).Y(1 + m.paneH()))
+	}
 	return root
 }
 
@@ -445,30 +549,76 @@ func (m *Model) renderRow(i, w int) string {
 }
 
 func (m *Model) renderCode(r row, w int, hot bool) string {
-	st := ops[r.op]
 	num := func(n int) string {
 		if n == 0 {
 			return strings.Repeat(" ", m.numW)
 		}
 		return fmt.Sprintf("%*d", m.numW, n)
 	}
-	gutterBg, codeBg := st.Gutter, st.Bg
 	numStyle := ui.Dim
 	mark := r.marks
 	if mark == nil {
 		mark = ui.L(ui.Gap(1))
 	}
-	if hot {
-		gutterBg, numStyle = ui.BgCursor, ui.FgS(ui.Blue).Bold(true)
-		if codeBg == nil {
-			codeBg = ui.BgRaised
+	if hot && m.inTree { // the diff isn't focused: a quieter cursor
+		mark, hot = ui.L(ui.S("▏", ui.Dim)), false
+		if r.marks != nil {
+			mark = r.marks
 		}
+	}
+	if hot {
+		numStyle = ui.FgS(ui.Blue).Bold(true)
 		if r.marks == nil {
 			mark = ui.L(ui.S("▌", ui.FgS(ui.Blue)))
 		}
 	}
-	gutter := append(mark, ui.S(num(r.old), numStyle), ui.S(" ", numStyle), ui.S(num(r.new), numStyle),
-		ui.S(" "+st.Marker+" ", ui.FgS(st.MarkerColour).Bold(true)))
-	gw := gutter.Width()
-	return gutter.Render(gw, gutterBg) + r.code.Drop(m.xoff).Render(w-gw, codeBg)
+	// half is one side: its number, its +/- and its code, painted as its
+	// kind of line (or blank, where the other side has no partner).
+	half := func(lead ui.Line, n int, op gitdiff.LineOp, code ui.Line, present bool, w int) string {
+		st := ops[op]
+		gutterBg, codeBg := st.Gutter, st.Bg
+		if hot {
+			gutterBg = ui.BgCursor
+			if codeBg == nil {
+				codeBg = ui.BgRaised
+			}
+		}
+		if !present {
+			gutterBg, codeBg, st.Marker = ui.BgDark, ui.BgDark, " "
+		}
+		gutter := append(lead, ui.S(num(n), numStyle), ui.S(" "+st.Marker+" ", ui.FgS(st.MarkerColour).Bold(true)))
+		gw := gutter.Width()
+		return gutter.Render(gw, gutterBg) + code.Drop(m.xoff).Render(max(0, w-gw), codeBg)
+	}
+	if q, fold := m.query(); q != "" {
+		hl := func(st lipgloss.Style) lipgloss.Style { return st.Reverse(true) }
+		r.code, r.lcode = r.code.Mark(q, fold, hl), r.lcode.Mark(q, fold, hl)
+	}
+	if !r.split {
+		lead := append(mark, ui.S(num(r.old), numStyle), ui.S(" ", numStyle))
+		return half(lead, r.new, r.op, r.code, true, w)
+	}
+	lw := (w - 1) / 2
+	sep := ui.FgS(ui.Border).Render("│")
+	return half(mark, r.old, r.lop, r.lcode, r.old > 0, lw) + sep + half(nil, r.new, r.rop, r.code, r.new > 0, w-lw-1)
+}
+
+// codeW is how much code shows on a line (one side, side by side).
+func (m *Model) codeW() int {
+	w := m.diffW() - (1 + m.numW + 1 + m.numW + 3)
+	if m.splitOn() {
+		w = (m.diffW()-1)/2 - (1 + m.numW + 3)
+	}
+	return max(1, w)
+}
+
+// longest is the widest line of code in the file.
+func (m *Model) longest() int {
+	n := 0
+	for _, r := range m.rows {
+		if r.kind == rowCode {
+			n = max(n, r.code.Width(), r.lcode.Width())
+		}
+	}
+	return n
 }
