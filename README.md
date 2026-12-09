@@ -1,5 +1,9 @@
 # gh-review
 
+[![ci](https://github.com/tristanmatthias/gh-review/actions/workflows/ci.yml/badge.svg)](https://github.com/tristanmatthias/gh-review/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/tristanmatthias/gh-review.svg)](https://pkg.go.dev/github.com/tristanmatthias/gh-review)
+[![Go Report Card](https://goreportcard.com/badge/github.com/tristanmatthias/gh-review)](https://goreportcard.com/report/github.com/tristanmatthias/gh-review)
+
 A keyboard- and mouse-driven TUI for GitHub pull request reviews. It uses the
 `gh` CLI's login, so there's nothing to configure.
 

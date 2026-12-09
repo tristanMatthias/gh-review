@@ -43,7 +43,7 @@ func (l Line) RenderAligned(width int, bg color.Color, align lipgloss.Position) 
 	}
 	// paint applies the line background, unless a seg brings its own (pills).
 	paint := func(st lipgloss.Style) lipgloss.Style {
-		if _, unset := st.GetBackground().(lipgloss.NoColor); bg != nil && (unset || st.GetBackground() == nil) {
+		if _, unset := st.GetBackground().(lipgloss.NoColor); bg != nil && unset {
 			return st.Background(bg)
 		}
 		return st
@@ -53,7 +53,7 @@ func (l Line) RenderAligned(width int, bg color.Color, align lipgloss.Position) 
 	pad := max(0, width-total)
 	if align == lipgloss.Right && pad > 0 {
 		b.WriteString(paint(lipgloss.NewStyle()).Render(strings.Repeat(" ", pad)))
-		used, pad = pad, 0
+		used = pad
 	}
 	for _, s := range l {
 		if used >= width {

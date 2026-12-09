@@ -93,9 +93,7 @@ func (c *Composer) View(w int) string {
 	inner := c.width(w) - 4
 	var parts []string
 	parts = append(parts, L(S("✎ ", FgS(Yellow)), S(c.req.Title, Title)).Render(inner, nil), "")
-	for _, l := range c.req.Context {
-		parts = append(parts, l)
-	}
+	parts = append(parts, c.req.Context...)
 	if len(c.req.Context) > 0 {
 		parts = append(parts, "")
 	}
