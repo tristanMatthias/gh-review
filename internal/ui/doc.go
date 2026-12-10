@@ -38,6 +38,7 @@
 //	TextBox      the frame around every text field               textbox.go
 //	Composer     the box for writing comments and replies        composer.go
 //	Confirm      a yes/no question                               confirm.go
+//	Ask          a one-line field in front of everything         ask.go
 //	Progress     a bar split between parts; Legend names them    progress.go
 //	ProgressRule  a Rule that fills, and glints at a milestone   progress.go
 //	Pips         a level as circles; the highest is a rainbow     pips.go

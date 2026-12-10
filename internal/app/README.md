@@ -25,6 +25,7 @@ comment or fold; scroll the pane under the pointer.
 | 🔗 | [Copy link](#copy-link) | <kbd>y</kbd> |
 | 🌿 | [Copy branch name](#copy-branch) | <kbd>B</kbd> |
 | 📰 | [Read the description](#description) | <kbd>i</kbd> |
+| 🎫 | [Open a link](#open-link) | <kbd>O</kbd> |
 | ⬆️ | [Updates](#update-available) |  |
 
 <a id="help"></a>
@@ -88,6 +89,18 @@ Opens the description of the pull request you're on, in front of whatever you're
 ![Read the description](screenshots/description.svg)
 
 <sub>From launch: <kbd>P</kbd> <kbd>i</kbd></sub>
+
+<a id="open-link"></a>
+
+### 🎫 Open a link <kbd>O</kbd>
+
+<!-- featured: Someone sent you a pull request? Paste the link, anywhere, and it opens. -->
+
+Opens the pull request a link goes to. You don't need the key: paste the link on any screen and it opens. `O` gives you a field to type in. It finds the link in the middle of a pasted message, takes any page of the pull request (`/files`, a comment), Graphite's links, and `owner/repo#12`. `gh review <link>` starts there.
+
+![Open a link](screenshots/open-link.svg)
+
+<sub>From launch: <kbd>P</kbd> <kbd>O</kbd></sub>
 
 <a id="update-available"></a>
 
