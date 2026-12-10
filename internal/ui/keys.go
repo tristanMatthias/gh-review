@@ -33,6 +33,12 @@ func Digit(msg tea.KeyPressMsg) int {
 	return -1
 }
 
+// Global is the keys the app takes on every screen, before the screen
+// sees them (unless it's typing).
+func Global() []Key {
+	return []Key{K.App.Help, K.App.CopyLink, K.App.Inbox, K.App.Activity, K.App.ForceQuit}
+}
+
 // K is every key gh-review uses, by what it does. Bindings refer to keys
 // here, never to strings, so a key means the same thing on every page and
 // changes in one place.
@@ -136,8 +142,8 @@ var K = struct {
 		FileViewed: key("m"), HideViewed: key("H"),
 		NextUnviewed: key("n"), PrevUnviewed: key("p"), NextFile: key("J"), PrevFile: key("K"),
 		Split: key("s"), Layout: key("`"), Tree: key("t"), FoldThread: key("space", "enter"), Command: key(":"),
-		SearchBack: key("?"),
-		LineStart:  key("0"), LineEnd: key("$"), BlockUp: key("{"), BlockDown: key("}"),
+
+		LineStart: key("0"), LineEnd: key("$"), BlockUp: key("{"), BlockDown: key("}"),
 		NextHunk: key("] ]"), PrevHunk: key("[ ["), NextChange: key("] c"), PrevChange: key("[ c"),
 		Center: key("z z"), ScrollTop: key("z t"), ScrollBottom: key("z b"),
 		LineDown: key("ctrl+e"), LineUp: key("ctrl+y"), PageDown: key("ctrl+f"), PageUp: key("ctrl+b"),

@@ -130,8 +130,7 @@ var diffKeys = ui.Keymap[*Model]{
 	{Key: ui.K.Nav.Right, Hidden: true, Do: func(m *Model) tea.Cmd { m.xoff += 8; return nil }},
 	{Key: ui.K.Diff.LineStart, Hidden: true, Do: func(m *Model) tea.Cmd { m.xoff = 0; return nil }},
 	{Key: ui.K.Diff.LineEnd, Hidden: true, Do: func(m *Model) tea.Cmd { m.xoff = max(0, m.longest()-m.codeW()+1); return nil }},
-	{Key: ui.K.List.Search, Label: "/ ?", Help: "search", Icon: "🔎", ShotType: "limit", Doc: "Searches the file as you type; `enter` keeps the search. `n` goes to the next match and `N` to the one before. `?` searches upwards.", Do: func(m *Model) tea.Cmd { return m.openPrompt("/") }},
-	{Key: ui.K.Diff.SearchBack, Hidden: true, Do: func(m *Model) tea.Cmd { return m.openPrompt("?") }},
+	{Key: ui.K.List.Search, Help: "search", Icon: "🔎", ShotType: "limit", Doc: "Searches the file as you type; `enter` keeps the search. `n` goes to the next match and `N` to the one before.", Do: func(m *Model) tea.Cmd { return m.openPrompt("/") }},
 	{Key: ui.K.Find.Next, Count: true, Hidden: true, When: func(m *Model) bool { return m.search != "" }, Do: func(m *Model) tea.Cmd { return m.findNext(!m.searchBack) }},
 	{Key: ui.K.Find.Prev, Count: true, Hidden: true, When: func(m *Model) bool { return m.search != "" }, Do: func(m *Model) tea.Cmd { return m.findNext(m.searchBack) }},
 	{Key: ui.K.Write.Comment, Help: "comment", Icon: "💬", When: (*Model).onCode, Do: (*Model).commentLine, Shot: "pr-line-comment", ShotType: "Can we read this from the environment instead?", Doc: "Comments on the selected line. **add to review** (`ctrl+s`) queues it as a pending comment that goes out when you [submit your review](@pullrequest); **post now** (`ctrl+p`) sends it straight away. Use `v` first to comment on a range."},
@@ -646,4 +645,10 @@ func (m *Model) Link() (string, string) {
 		return fmt.Sprintf("%s/files#diff-%x%s%d", m.s.PR.URL, sum, map[gh.Side]string{gh.SideLeft: "L", gh.SideRight: "R"}[side], line), "line"
 	}
 	return "", ""
+}
+
+// Claims is the keys this tab always takes, with either panel focused, so
+// the page around it can check none of its own are hidden.
+func Claims() [][]ui.Key {
+	return [][]ui.Key{append(diffKeys.Claims(), sharedKeys.Claims()...), append(treeKeys.Claims(), sharedKeys.Claims()...)}
 }

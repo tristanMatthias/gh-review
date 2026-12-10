@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"cmp"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -220,4 +222,47 @@ func HelpLine(items []HelpItem, width int) Line {
 		used += w
 	}
 	return l
+}
+
+// Claims is the keys this keymap always takes: those of bindings that act
+// and have no When. Whatever comes after it never sees them.
+func (k Keymap[T]) Claims() []Key {
+	var out []Key
+	for _, b := range k {
+		if b.acts() && b.When == nil {
+			out = append(out, b.Key)
+		}
+	}
+	return out
+}
+
+// Dead lists bindings that can never run: every one of their keys is
+// taken first, by an earlier binding that always acts or by taken (keys
+// handled before this keymap: the app's own, a pane's).
+func (k Keymap[T]) Dead(taken ...Key) []string {
+	claimed := map[string]bool{}
+	for _, t := range taken {
+		for _, s := range t {
+			claimed[s] = true
+		}
+	}
+	var dead []string
+	for _, b := range k {
+		if !b.acts() {
+			continue
+		}
+		live := false
+		for _, s := range b.Key {
+			live = live || !claimed[s]
+		}
+		if !live {
+			dead = append(dead, fmt.Sprintf("%v (%s)", []string(b.Key), cmp.Or(b.Help, b.Label, "alias")))
+		}
+		if b.When == nil {
+			for _, s := range b.Key {
+				claimed[s] = true
+			}
+		}
+	}
+	return dead
 }

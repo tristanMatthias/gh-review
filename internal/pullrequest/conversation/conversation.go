@@ -476,3 +476,7 @@ func skeleton(w, h int) []string {
 
 // Typing is whether the reader's search has the keys.
 func (m *Model) Typing() bool { return m.reading != "" && m.reader.Typing() }
+
+// Claims is the keys this tab always takes, in each of its modes (list,
+// reader), so the page around it can check none of its own are hidden.
+func Claims() [][]ui.Key { return [][]ui.Key{listKeys.Claims(), readerKeys.Claims()} }
