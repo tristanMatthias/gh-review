@@ -192,6 +192,7 @@ type Detail struct {
 	Body          string
 	MergeState    string        // GitHub's mergeStateStatus: CLEAN, BLOCKED, BEHIND, DIRTY, UNSTABLE, DRAFT…
 	MergeMethods  []MergeMethod // the ones the repository allows, in GitHub's order of preference
+	Stack         Stack         // what it's stacked on, if GitHub has it in a stack
 	CanUpdate     bool          // you may merge it, or change its draft state
 	IssueComments []Comment
 	Reviews       []Review

@@ -107,6 +107,10 @@ type World struct {
 	Now    time.Time
 	PRs    []*PR
 	nextID int
+	// Stacks are GitHub's own, by node ID from the bottom up; merges are the
+	// ones asked for in the background.
+	Stacks [][]string
+	merges map[string]*PR
 	// Latency delays every response, to show loading states in recordings.
 	Latency time.Duration
 }

@@ -4,6 +4,7 @@
 package pullrequest
 
 import (
+	"cmp"
 	"fmt"
 	"image/color"
 	"slices"
@@ -83,7 +84,7 @@ var keys = append(ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, (*M
 		Doc:      "Hides everything but the file you're reading: no header, tabs or line of keys (`?` still shows them). `t` slides the file list over the dimmed code, where `/` finds a file, `H` hides viewed ones and `esc` closes it. Threads fold to one line; `space` opens one. Press `Z` again, or `esc`, to leave.\n\nIt's also a game. Each changed line your cursor passes scores, times your **flow**, which goes up one for every 12 changed lines you read, to ×5: the circles at the bottom fill and change colour, and pulse at the top. Skimming loses it; stopping to think doesn't, and a comment scores extra. When you've read all of a file, `m` marks it viewed and brings up the next. After the last you get up to three stars: every file viewed, every line read, never skimmed."},
 	{Key: ui.K.PR.Merge, Help: "merge", Icon: "🔀", When: (*Model).canMerge, Do: (*Model).merge, Shot: "pr-merge",
 		Featured: "Merge when it's ready: squash, merge commit or rebase, with your own commit message.",
-		Doc:      "Merges the pull request. Choose how as you confirm: `ctrl+s` squash and merge, `ctrl+g` a merge commit, `ctrl+r` rebase (only the ones the repository allows are offered). Type a commit message, first line the title, or leave it empty for GitHub's. Anything in the way, like failing checks, conflicts or missing approvals, is shown first."},
+		Doc:      "Merges the pull request. Choose how as you confirm: `ctrl+s` squash and merge, `ctrl+g` a merge commit, `ctrl+r` rebase (only the ones the repository allows are offered). Type a commit message, first line the title, or leave it empty for GitHub's. Anything in the way, like failing checks, conflicts or missing approvals, is shown first. On a [GitHub stack](https://docs.github.com/pull-requests/get-started/about-stacked-prs), the open pull requests below it merge with it, and are listed before you confirm."},
 	{Key: ui.K.PR.Draft, Help: "draft / ready", Icon: "📝", When: (*Model).canEdit, Do: func(m *Model) tea.Cmd { return m.s.SetDraft(!m.s.PR.IsDraft) },
 		Doc: "Marks a draft pull request ready for review, or turns an open one back into a draft."},
 	{Key: ui.K.PR.Title, Help: "edit title", Icon: "🏷️", When: func(m *Model) bool { return m.s.Detail != nil && m.s.Detail.CanUpdate }, Do: func(m *Model) tea.Cmd { return m.s.EditTitle() },
@@ -425,6 +426,14 @@ func (m *Model) merge() tea.Cmd {
 	if why, ok := mergeBlockers[d.MergeState]; ok {
 		ctx = append(ctx, ui.L(ui.S("⚠ "+why, ui.FgS(ui.Yellow))).Render(cw, nil))
 	}
+	title, into := fmt.Sprintf("Merge #%d", m.s.PR.Number), cmp.Or(d.Stack.Base, m.s.PR.BaseRef)
+	if n := len(d.Stack.Below); n > 0 {
+		title += fmt.Sprintf(" and %d below it", n)
+		ctx = append(ctx, ui.L(ui.S("⚠ it's stacked, so these merge too:", ui.FgS(ui.Yellow))).Render(cw, nil))
+		for _, p := range d.Stack.Below {
+			ctx = append(ctx, ui.L(ui.S(fmt.Sprintf("  #%d", p.Number), ui.FgS(ui.Cyan)), ui.S("  "+p.Title, ui.Soft)).Render(cw, nil))
+		}
+	}
 	how := map[gh.MergeMethod]ui.ComposeAction{
 		gh.MergeSquash: {Key: ui.K.PR.Squash, Label: "squash and merge"},
 		gh.MergeCommit: {Key: ui.K.PR.MergeCommit, Label: "merge commit"},
@@ -438,7 +447,7 @@ func (m *Model) merge() tea.Cmd {
 		acts = append(acts, a)
 	}
 	return ui.Compose(ui.ComposeRequest{
-		Title:       fmt.Sprintf("Merge #%d into %s", m.s.PR.Number, m.s.PR.BaseRef),
+		Title:       title + " into " + into,
 		Context:     ctx,
 		Label:       "commit message",
 		Placeholder: "Optional: first line is the title. Empty uses GitHub's default.",

@@ -321,12 +321,6 @@ func (c *Client) SubmitReview(prID string, event ReviewEvent, body string, draft
 	return c.mutate(in)
 }
 
-// Merge merges the pull request. headline and body are the commit's
-// message (for squash and merge commits); empty means GitHub's default.
-func (c *Client) Merge(prID string, method MergeMethod, headline, body string) error {
-	return c.mutate(MergePullRequestInput{PullRequestID: prID, MergeMethod: method, CommitHeadline: headline, CommitBody: body})
-}
-
 // SetDraft converts the pull request to a draft, or marks it ready for review.
 func (c *Client) SetDraft(prID string, draft bool) error {
 	if draft {
