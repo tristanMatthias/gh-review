@@ -207,6 +207,12 @@ type historyQuery struct {
 	} `graphql:"search(query: $query, type: ISSUE_ADVANCED, first: 25, after: $after)"`
 }
 
+type findQuery struct {
+	Repository struct {
+		PullRequest prSummary `graphql:"pullRequest(number: $number)"`
+	} `graphql:"repository(owner: $owner, name: $name)"`
+}
+
 type descriptionQuery struct {
 	Node struct {
 		PullRequest struct {

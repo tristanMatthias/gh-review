@@ -121,6 +121,15 @@ func (w *World) query(op string, vars map[string]any) (any, error) {
 		return w.search(vars, func(p *PR) obj { return w.feed(p) }), nil
 	case "History":
 		return w.past(vars), nil
+	case "Find":
+		owner, _ := vars["owner"].(string)
+		name, _ := vars["name"].(string)
+		n, _ := vars["number"].(float64)
+		p := w.prByNumber(owner+"/"+name, int(n))
+		if p == nil {
+			return nil, fmt.Errorf("could not resolve to a PullRequest with the number of %d", int(n))
+		}
+		return obj{"repository": obj{"pullRequest": w.summary(p)}}, nil
 	case "Description":
 		id, _ := vars["id"].(string)
 		p := w.pr(id)

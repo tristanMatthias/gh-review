@@ -197,6 +197,14 @@ func historySearch(words string) string {
 	return q
 }
 
+// Find is the pull request r names.
+func (c *Client) Find(r Ref) (PullRequest, error) {
+	var q findQuery
+	owner, name, _ := strings.Cut(r.Repo, "/")
+	err := c.gql.Query("Find", &q, map[string]any{"owner": graphql.String(owner), "name": graphql.String(name), "number": graphql.Int(r.Number)})
+	return q.Repository.PullRequest.toDomain(), err
+}
+
 // Description is a pull request's text as it is now, and whether you may
 // change it.
 func (c *Client) Description(id string) (body string, canEdit bool, err error) {
