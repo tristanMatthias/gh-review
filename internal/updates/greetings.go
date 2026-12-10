@@ -83,6 +83,7 @@ var byCard = map[kind][]string{
 	approved:    {"Good news, %s: someone said yes! 🎉", "%s, you've got approvals. The merge button is calling.", "Look at you, %s, getting approved. ✅"},
 	changes:     {"%s, a reviewer has thoughts. Some of them might even be right.", "Feedback has arrived, %s. Deep breath. 🧘"},
 	reviewAsked: {"%s, your keen eye is in demand. 👀", "Someone needs you, %s. Well, your review.", "Hey %s, your teammates are waiting on your wisdom."},
+	teamAsked:   {"Your team has been asked for a review, %s. Feeling generous?"},
 	mentioned:   {"Your name came up, %s. All good things, surely.", "%s, someone @'d you. You're popular today."},
 	comments:    {"The comments are flowing, %s. 💬", "There's chatter on your PRs, %s."},
 }

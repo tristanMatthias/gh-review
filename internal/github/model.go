@@ -57,9 +57,10 @@ const (
 type Role uint8
 
 const (
-	RoleAuthor Role = 1 << iota
-	RoleReviewer
+	RoleAuthor   Role = 1 << iota
+	RoleReviewer      // asked to review, by name or through a team
 	RoleInvolved
+	RoleDirect // asked to review by name
 )
 
 func (r Role) Has(o Role) bool { return r&o != 0 }

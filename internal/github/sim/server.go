@@ -142,7 +142,7 @@ func (w *World) search(vars map[string]any, shape func(*PR) obj) obj {
 		var match bool
 		switch {
 		case strings.Contains(q, "review-requested:@me"):
-			match = p.ReviewRequested
+			match = p.ReviewRequested && !(p.ByTeam && strings.Contains(q, "user-review-requested:@me"))
 		case strings.Contains(q, "involves:@me"):
 			match = (p.Involved || mine) && !(mine && strings.Contains(q, "-author:@me"))
 		case strings.Contains(q, "author:@me"):
