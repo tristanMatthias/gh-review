@@ -119,6 +119,8 @@ func (w *World) query(op string, vars map[string]any) (any, error) {
 		return w.search(vars, func(p *PR) obj { return w.summary(p) }), nil
 	case "Inbox":
 		return w.search(vars, func(p *PR) obj { return w.feed(p) }), nil
+	case "History":
+		return w.past(vars), nil
 	case "Body":
 		id, _ := vars["id"].(string)
 		if p := w.pr(id); p != nil {
@@ -170,6 +172,39 @@ func (w *World) search(vars map[string]any, shape func(*PR) obj) obj {
 		nodes = []obj{}
 	}
 	return obj{"search": obj{"nodes": nodes}}
+}
+
+// historyPage is how many pull requests a page of the history has: fewer
+// than GitHub's, so the demo has more than one.
+const historyPage = 10
+
+var quoted = regexp.MustCompile(`"([^"]+)"`)
+
+// past answers History: everything the viewer had a part in, in any
+// state, with the words asked for in its title.
+func (w *World) past(vars map[string]any) obj {
+	q, _ := vars["query"].(string)
+	after, _ := vars["after"].(string)
+	from, _ := strconv.Atoi(after)
+	me := w.Viewer.Login
+	prs := slices.DeleteFunc(slices.Clone(w.PRs), func(p *PR) bool {
+		if _, who, ok := strings.Cut(q, "author:"); ok && strings.Fields(who)[0] != p.Author.Login {
+			return true
+		}
+		for _, m := range quoted.FindAllStringSubmatch(q, -1) {
+			if !strings.Contains(strings.ToLower(p.Title), strings.ToLower(m[1])) {
+				return true
+			}
+		}
+		return p.Author.Login != me && !p.Involved && !slices.ContainsFunc(p.Reviews, func(r Review) bool { return r.Author.Login == me })
+	})
+	slices.SortFunc(prs, func(a, b *PR) int { return b.Updated.Compare(a.Updated) })
+	to := min(from+historyPage, len(prs))
+	nodes := []obj{}
+	for _, p := range prs[min(from, to):to] {
+		nodes = append(nodes, w.summary(p))
+	}
+	return obj{"search": obj{"issueCount": len(prs), "nodes": nodes, "pageInfo": obj{"hasNextPage": to < len(prs), "endCursor": strconv.Itoa(to)}}}
 }
 
 func actor(u User) obj {

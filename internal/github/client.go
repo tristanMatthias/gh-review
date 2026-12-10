@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os/exec"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -143,6 +144,57 @@ func (c *Client) PullRequests() ([]PullRequest, error) {
 	}
 	slices.SortFunc(out, func(a, b PullRequest) int { return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), cmp.Compare(a.ID, b.ID)) }) // ID: stable on ties
 	return out, nil
+}
+
+// History is a page of every pull request you've had a part in, open,
+// merged or closed, the latest first.
+type History struct {
+	PRs   []PullRequest
+	Total int    // how many there are, on every page
+	Next  string // the next page, "" on the last
+}
+
+// History finds the pull requests you wrote, reviewed or were otherwise
+// involved in, whose titles have words in them, if any: "@sam" finds the
+// ones Sam wrote. after is the page before's Next.
+func (c *Client) History(words, after string) (History, error) {
+	var q historyQuery
+	vars := map[string]any{"query": graphql.String(historySearch(words)), "after": (*graphql.String)(nil)}
+	if after != "" {
+		vars["after"] = graphql.NewString(graphql.String(after))
+	}
+	if err := c.gql.Query("History", &q, vars); err != nil {
+		return History{}, err
+	}
+	h := History{Total: q.Search.IssueCount}
+	if q.Search.PageInfo.HasNextPage {
+		h.Next = q.Search.PageInfo.EndCursor
+	}
+	for _, n := range q.Search.Nodes {
+		h.PRs = append(h.PRs, n.PullRequest.toDomain())
+	}
+	return h, nil
+}
+
+var notWord = regexp.MustCompile(`[^\p{L}\p{N}_.@-]+`)
+
+func historySearch(words string) string {
+	q := "is:pr (involves:@me OR reviewed-by:@me) archived:false sort:updated-desc"
+	title := false
+	for _, w := range strings.Fields(notWord.ReplaceAllString(words, " ")) {
+		if who, ok := strings.CutPrefix(w, "@"); ok {
+			if who = strings.Trim(who, "@."); who != "" {
+				q += " author:" + who
+			}
+			continue
+		}
+		q += ` "` + w + `"` // quoted, so OR and the like are only words
+		title = true
+	}
+	if title {
+		q += " in:title"
+	}
+	return q
 }
 
 func (c *Client) Detail(id string) (*Detail, error) {
