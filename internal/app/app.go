@@ -46,13 +46,15 @@ type Model struct {
 	stack    []ui.Screen // stack[0] is the current page's screen
 	composer ui.Composer
 	confirm  *ui.ConfirmMsg // a yes/no question in front of everything
-	help     bool           // the ? overlay is open
-	update   updatePrompt
-	viewer   string
-	toast    ui.ToastMsg
-	toastID  int
-	comp     *lipgloss.Compositor
-	click    struct {
+	// shimmering: a frame is on its way for the skeletons on screen
+	shimmering bool
+	help       bool // the ? overlay is open
+	update     updatePrompt
+	viewer     string
+	toast      ui.ToastMsg
+	toastID    int
+	comp       *lipgloss.Compositor
+	click      struct {
 		zone string
 		y    int
 		at   time.Time
@@ -130,7 +132,25 @@ func (m *Model) pageKey(key string) (int, bool) {
 	return 0, false
 }
 
+// Update runs update, then keeps skeletons shimmering while any are on
+// screen (see ui.SkelBar).
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if _, ok := msg.(ui.FrameMsg); ok {
+		ui.Advance()
+		if m.shimmering = ui.Animating(); m.shimmering {
+			return m, ui.NextFrame()
+		}
+		return m, nil
+	}
+	_, cmd := m.handle(msg)
+	if ui.Animating() && !m.shimmering {
+		m.shimmering = true
+		cmd = tea.Batch(cmd, ui.NextFrame())
+	}
+	return m, cmd
+}
+
+func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if ui.Answer(msg) { // the terminal's colours: the palette is mixed from them
 		return m, nil
 	}
@@ -282,6 +302,7 @@ func (m *Model) routeMouse(x, y, wheel int) tea.Cmd {
 func (m *Model) bodyH() int { return max(1, m.h-3) }
 
 func (m *Model) View() tea.View {
+	ui.BeginFrame()
 	if m.w == 0 {
 		return tea.NewView("")
 	}

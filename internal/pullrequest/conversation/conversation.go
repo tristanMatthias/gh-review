@@ -427,7 +427,7 @@ func quote(author string, at time.Time, body string, w int) []string {
 func (m *Model) View() *lipgloss.Layer {
 	m.ensure()
 	if m.s.Detail == nil {
-		return lipgloss.NewLayer(ui.FitLines([]string{"", ui.Dim.Render("  loading conversation…")}, m.w, m.h))
+		return lipgloss.NewLayer(ui.FitLines(skeleton(m.w, m.h), m.w, m.h))
 	}
 	if m.reading != "" {
 		return m.viewReader()
@@ -472,4 +472,19 @@ func (m *Model) Link() (string, string) {
 		return "", ""
 	}
 	return it.url, map[kind]string{kindDescription: "pull request", kindComment: "comment", kindReview: "review", kindThread: "thread"}[it.kind]
+}
+
+// skeleton is the conversation while it loads: a few comments, each an
+// author line over a paragraph.
+func skeleton(w, h int) []string {
+	out := []string{""}
+	for len(out) < h-5 {
+		y := len(out)
+		out = append(out, "  "+ui.SkelBar(12, y))
+		for _, l := range ui.SkelLines(min(w-4, 90), 3, y+1) {
+			out = append(out, "  "+l)
+		}
+		out = append(out, "")
+	}
+	return out
 }

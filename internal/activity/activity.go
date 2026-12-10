@@ -814,7 +814,7 @@ func (m *Model) View() *lipgloss.Layer {
 	case m.err != nil:
 		lines = append(lines, ui.L(ui.S("  ✗ "+m.err.Error(), ui.FgS(ui.Red))).Render(w, nil))
 	case m.loading && len(m.groups) == 0:
-		lines = append(lines, ui.L(ui.S("  "+m.spin.View()+" ", lipgloss.NewStyle()), ui.S("gathering the comments on your pull requests…", ui.Dim)).Render(w, nil))
+		lines = ui.SkelTree(w, min(m.listRows(), 16), m.listTop())
 	case len(m.rows) == 0 && m.query != "":
 		lines = append(lines, "", ui.L(ui.S("  nothing matches", ui.Dim)).Render(w, nil))
 	case len(m.rows) == 0:
@@ -876,6 +876,11 @@ func (m *Model) header(w int) string {
 		right = ui.L(ui.S(plural(len(m.sel), "comment", "picked"), ui.FgS(ui.Magenta).Bold(true)), ui.S(" · v / x marks them", ui.Dim))
 	}
 	rw := inner - mw - 2
+	if m.loading && len(m.groups) == 0 { // the same box, its contents still to come
+		metric = []string{ui.SkelBar(mw, 1), ui.SkelBar(mw, 2)}
+		bar, label = ui.L(ui.S(ui.SkelBar(rw, 1), lipgloss.NewStyle())), nil
+		legend, right = ui.L(ui.S(ui.SkelText(rw*2/3, 2), lipgloss.NewStyle())), nil
+	}
 	body := metric[0] + "  " + ui.Spread(bar, label, rw, nil) + "\n" + metric[1] + "  " + ui.Spread(legend, right, rw, nil)
 	return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ui.Border).Padding(0, 1).Render(body)
 }

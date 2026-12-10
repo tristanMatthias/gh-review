@@ -307,7 +307,7 @@ func (m *Model) View() *lipgloss.Layer {
 	case m.err != nil:
 		lines = append(lines, "", ui.L(ui.S("  ✗ "+m.err.Error(), ui.FgS(ui.Red))).Render(m.w-2, nil))
 	case m.loading && len(m.all) == 0:
-		lines = append(lines, "", ui.L(ui.S("  "+m.spin.View()+" ", lipgloss.NewStyle()), ui.S("loading pull requests…", ui.Dim)).Render(m.w-2, nil))
+		lines = ui.SkelTable(ws, 2, min(lh, 12), 3)
 	case len(m.rows) == 0:
 		lines = append(lines, "", ui.L(ui.S("  nothing here ✨", ui.Dim)).Render(m.w-2, nil))
 	}

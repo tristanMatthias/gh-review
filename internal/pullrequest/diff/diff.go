@@ -478,11 +478,19 @@ func (m *Model) View() *lipgloss.Layer {
 	m.ensure()
 	root := lipgloss.NewLayer(strings.Repeat("\n", max(0, m.h-1)))
 	if len(m.s.Files) == 0 {
-		msg := "no changes"
-		if m.s.Loading {
-			msg = "loading diff…"
+		if m.s.Loading { // the file tree beside the code, still to come
+			tw := min(32, m.w/4)
+			sep := strings.TrimSuffix(strings.Repeat(ui.FgS(ui.Border).Render("│")+"\n", m.h), "\n")
+			var code []string
+			for y := 1; y < m.h-1; y += 5 {
+				code = append(append(code, ""), ui.SkelLines(min(m.w-tw-4, 80), 4, y)...)
+			}
+			return root.AddLayers(
+				lipgloss.NewLayer(ui.FitLines(append([]string{""}, ui.SkelTree(tw-1, min(m.h-2, 14), 1)...), tw, m.h)),
+				lipgloss.NewLayer(sep).X(tw),
+				lipgloss.NewLayer(ui.FitLines(code, m.w-tw-2, m.h)).X(tw+2))
 		}
-		return root.AddLayers(lipgloss.NewLayer(ui.Dim.Render("  " + msg)).Y(1))
+		return root.AddLayers(lipgloss.NewLayer(ui.Dim.Render("  no changes")).Y(1))
 	}
 	x := 0
 	if tw := m.treeW(); tw > 0 {
