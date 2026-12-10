@@ -49,12 +49,35 @@ func TestZen(t *testing.T) {
 	s.Contains("Conversation", "3/3 viewed")
 }
 
+// The file list is a drawer in zen mode: shut until asked for, and then
+// it does all it does beside the diff.
+func TestZenFiles(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Press("P", "enter", "Z")
+	s.Lacks("limiter.go")
+	s.Press("t")
+	s.Contains("limiter.go", "routes.go", "0/3 viewed")
+	s.Press("/")
+	s.Type("rout")
+	s.Contains("files: rout", "3 of 3 files") // the match shows behind
+	s.Lacks("limiter.go")
+	s.Press("enter", "esc")
+	s.Contains("limiter.go")
+	s.Press("m", "H")
+	s.Contains("1/3 viewed")
+	s.Press("esc")
+	s.Lacks("1/3 viewed")
+	s.Contains("of 3 files")
+	s.Press("h", "enter") // in and out, as beside the diff
+	s.Lacks("1/3 viewed", "gh-review")
+}
+
 // Going fast loses the flow; jumping past lines doesn't read them.
 func TestZenSkim(t *testing.T) {
 	s := Start(t, t.TempDir())
 	s.Press("P", "enter", "Z", "n") // a longer file
 	read(t, s, 0)
-	s.Contains("flow lost")
+	s.Contains("skimming")
 }
 
 // What's been read survives a restart.

@@ -70,7 +70,7 @@ Submits your review with any pending line comments. Choose the verdict when you 
 
 <!-- featured: Just the file in front of you, and a quiet game of reading every line. -->
 
-Hides everything but the file you're reading: no header, tabs, file list or line of keys (`?` still shows them). Threads fold to one line; `space` opens one. Press `Z` again, or `esc`, to leave.
+Hides everything but the file you're reading: no header, tabs or line of keys (`?` still shows them). `t` slides the file list over the dimmed code, where `/` finds a file, `H` hides viewed ones and `esc` closes it. Threads fold to one line; `space` opens one. Press `Z` again, or `esc`, to leave.
 
 It's also a game. Each changed line your cursor passes scores, times your **flow**, which climbs to ×5 as you read. Skimming loses it; stopping to think doesn't, and a comment scores extra. When you've read all of a file, `m` marks it viewed and brings up the next. After the last you get up to three stars: every file viewed, every line read, never skimmed.
 

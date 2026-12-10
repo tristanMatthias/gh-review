@@ -76,7 +76,7 @@ var keys = append(ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, (*M
 		Doc: "Submits your review with any pending line comments. Choose the verdict when you send it: `ctrl+s` comment, `ctrl+y` approve, `ctrl+x` request changes. The summary is optional when approving or when there are pending comments."},
 	{Key: ui.K.PR.Zen, Help: "zen mode", Icon: "🧘", When: func(m *Model) bool { return len(m.s.Files) > 0 }, Do: (*Model).toggleZen, Shot: "pr-zen", ShotThen: []string{"j", "j", "j", "j"},
 		Featured: "Just the file in front of you, and a quiet game of reading every line.",
-		Doc:      "Hides everything but the file you're reading: no header, tabs, file list or line of keys (`?` still shows them). Threads fold to one line; `space` opens one. Press `Z` again, or `esc`, to leave.\n\nIt's also a game. Each changed line your cursor passes scores, times your **flow**, which climbs to ×5 as you read. Skimming loses it; stopping to think doesn't, and a comment scores extra. When you've read all of a file, `m` marks it viewed and brings up the next. After the last you get up to three stars: every file viewed, every line read, never skimmed."},
+		Doc:      "Hides everything but the file you're reading: no header, tabs or line of keys (`?` still shows them). `t` slides the file list over the dimmed code, where `/` finds a file, `H` hides viewed ones and `esc` closes it. Threads fold to one line; `space` opens one. Press `Z` again, or `esc`, to leave.\n\nIt's also a game. Each changed line your cursor passes scores, times your **flow**, which climbs to ×5 as you read. Skimming loses it; stopping to think doesn't, and a comment scores extra. When you've read all of a file, `m` marks it viewed and brings up the next. After the last you get up to three stars: every file viewed, every line read, never skimmed."},
 	{Key: ui.K.PR.Merge, Help: "merge", Icon: "🔀", When: (*Model).canMerge, Do: (*Model).merge, Shot: "pr-merge",
 		Featured: "Merge when it's ready: squash, merge commit or rebase, with your own commit message.",
 		Doc:      "Merges the pull request. Choose how as you confirm: `ctrl+s` squash and merge, `ctrl+g` a merge commit, `ctrl+r` rebase (only the ones the repository allows are offered). Type a commit message, first line the title, or leave it empty for GitHub's. Anything in the way, like failing checks, conflicts or missing approvals, is shown first."},
@@ -318,7 +318,7 @@ func (m *Model) View() *lipgloss.Layer {
 
 	// the rule under the tabs fills as you review
 	done, total := m.diff.Progress()
-	root.AddLayers(lipgloss.NewLayer(ui.ProgressRule{Done: done, Total: total}.Render(m.w)).Y(headerH - 1))
+	root.AddLayers(lipgloss.NewLayer(m.diff.Bar().Render(m.w)).Y(headerH - 1))
 	if l := ui.L(ui.S(fmt.Sprintf("%d of %s reviewed ", done, ui.Plural(total, "line")), ui.Dim)); done > 0 && x+status.Width()+2+l.Width() <= m.w {
 		root.AddLayers(lipgloss.NewLayer(l.Render(l.Width(), ui.BgRaised)).X(m.w - l.Width()).Y(barY).Z(1))
 	}

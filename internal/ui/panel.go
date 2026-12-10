@@ -2,10 +2,13 @@ package ui
 
 import (
 	"image/color"
+	"math"
 	"strings"
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/lucasb-eyer/go-colorful"
 )
 
 // Panel is a rounded box: a pull request's header card, the inbox
@@ -116,38 +119,110 @@ func Divider(h int) string {
 // and the page.
 func Rule(w int) string { return FgS(Border).Render(strings.Repeat("─", max(0, w))) }
 
-// ProgressRule is a Rule that fills as work gets done, quietly: it's a
-// border first. Shine, if it's recent, sends a glint along the filled
-// part, for a milestone.
+// ProgressRule is a Rule that fills, a little heavier, as work gets done.
+// For a moment after Moved it grows from From to Done with a glint running
+// along it: a file finished, a milestone.
 type ProgressRule struct {
 	Done, Total int
-	Shine       time.Time
+	From        int
+	Moved       time.Time
 }
 
-const shineFor = 900 * time.Millisecond
+const (
+	ruleGrows = 700 * time.Millisecond
+	ruleGlint = 1500 * time.Millisecond
+)
 
 // Render draws the bar w wide.
 func (p ProgressRule) Render(w int) string {
 	w = max(0, w)
-	if p.Total <= 0 || p.Done <= 0 {
+	if p.Total <= 0 {
 		return Rule(w)
 	}
-	// something done always shows, and only everything done fills it
-	n := min(w, max(1, w*p.Done/p.Total))
-	if p.Done < p.Total {
-		n = min(n, max(0, w-1))
+	cells := func(done int) int { // something done always shows, and only everything done fills it
+		switch {
+		case done <= 0:
+			return 0
+		case done >= p.Total:
+			return w
+		}
+		return min(max(1, w*done/p.Total), max(0, w-1))
 	}
-	fill, rest := FgS(EdgeGreen), FgS(Border).Render(strings.Repeat("─", w-n))
-	gone := Now().Sub(p.Shine)
-	if gone < 0 || gone >= shineFor {
-		return fill.Render(strings.Repeat("─", n)) + rest
+	n := cells(p.Done)
+	gone := Now().Sub(p.Moved)
+	moving := gone >= 0 && gone < ruleGlint
+	if moving {
+		animating.Store(true)
+		left := 1 - min(1, float64(gone)/float64(ruleGrows))
+		from := cells(p.From)
+		n = from + int(math.Round(float64(n-from)*(1-left*left*left))) // quick, then settling
 	}
-	animating.Store(true)
-	const glint = 12
-	at := int(float64(n+glint) * float64(gone) / float64(shineFor))
-	a, b := max(0, min(n, at-glint)), min(n, at)
-	return fill.Render(strings.Repeat("─", a)) + FgS(Green).Render(strings.Repeat("─", b-a)) + fill.Render(strings.Repeat("─", n-b)) + rest
+	var b strings.Builder
+	const glint = 16.0
+	at := float64(gone)/float64(ruleGlint)*(float64(n)+2*glint) - glint
+	run, last := 0, -1
+	flush := func() {
+		if run > 0 {
+			c := EdgeGreen.Color().BlendLab(palette.Load().ansi[10], float64(last)/4).Clamped()
+			b.WriteString(FgS(c).Render(strings.Repeat("━", run)))
+		}
+		run = 0
+	}
+	for x := range n {
+		lit := 0 // in a few steps, so neighbours share a style
+		if moving && p.Done >= p.From {
+			lit = int(math.Round(4 * max(0, 1-abs(float64(x)-at)/glint)))
+		}
+		if lit != last {
+			flush()
+			last = lit
+		}
+		run++
+	}
+	flush()
+	return b.String() + Rule(w-n)
 }
+
+// Dimmed is layer drawn w×h with every colour most of the way to the
+// background, for what's behind a drawer.
+func Dimmed(layer *lipgloss.Layer, w, h int) string {
+	c := lipgloss.NewCanvas(w, h).Compose(lipgloss.NewCompositor(layer))
+	p := palette.Load()
+	seen := map[color.Color]color.Color{}
+	dim := func(col color.Color, none colorful.Color) color.Color {
+		if col == nil {
+			return none.BlendRgb(p.bg, dimBy).Clamped()
+		}
+		if d, ok := seen[col]; ok {
+			return d
+		}
+		from, ok := colorful.MakeColor(col)
+		if i, basic := col.(ansi.BasicColor); basic { // the terminal's own
+			from, ok = p.ansi[i&15], true
+		}
+		if !ok {
+			from = none
+		}
+		d := from.BlendRgb(p.bg, dimBy).Clamped()
+		seen[col] = d
+		return d
+	}
+	for y := range h {
+		for x := range w {
+			cell := c.CellAt(x, y)
+			if cell == nil {
+				continue
+			}
+			cell.Style.Fg = dim(cell.Style.Fg, p.fg)
+			if cell.Style.Bg != nil {
+				cell.Style.Bg = dim(cell.Style.Bg, p.bg)
+			}
+		}
+	}
+	return c.Render()
+}
+
+const dimBy = 0.65
 
 // Split lays out two panes side by side, h high, with a Divider between:
 // left is lw wide and right starts after the divider. It returns the left

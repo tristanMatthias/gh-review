@@ -41,10 +41,9 @@ type zen struct {
 	points int
 	notes  int
 	skims  int
-	lost   bool      // flow was just lost
-	shine  time.Time // when a file was last finished, for the bar
-	finish bool      // the end card is up
-	sea    ui.Ocean  // behind it
+	lost   bool     // flow was just lost
+	finish bool     // the end card is up
+	sea    ui.Ocean // behind it
 }
 
 func (z *zen) times() int { return min(flowMax, 1+int(z.flow/flowStep)) }
@@ -143,7 +142,7 @@ func (m *Model) track(file, from int, msg tea.KeyPressMsg) {
 	if m.zen.on {
 		m.zen.score(n)
 		if m.allRead() {
-			m.zen.shine = ui.Now()
+			m.moved, m.marked = ui.Now(), false
 		}
 	}
 	m.saveReading(false)
@@ -179,9 +178,37 @@ func (m *Model) nextLeft() bool {
 // zenView is the file, centred, between its name and the progress bar.
 func (m *Model) zenView() *lipgloss.Layer {
 	root := ui.Canvas(m.h)
-	if m.zen.finish {
+	switch {
+	case m.zen.finish:
 		return m.zenFinish(root)
+	case m.inTree:
+		return m.zenTree(root)
 	}
+	return m.zenFile(root)
+}
+
+// zenTree is the file list as a drawer over the dimmed file.
+func (m *Model) zenTree(root *lipgloss.Layer) *lipgloss.Layer {
+	w := min(m.w, max(32, min(46, m.w/3)))
+	root.AddLayers(lipgloss.NewLayer(ui.Dimmed(m.zenFile(ui.Canvas(m.h)), m.w, m.h)).ID(ui.Zone("shade", 0)))
+	head := ui.Spread(ui.L(ui.S(" Files", ui.Title)), ui.L(ui.S(fmt.Sprintf("%d/%d viewed ", m.viewedCount(), len(m.s.Files)), ui.Dim)), w, nil)
+	switch {
+	case m.promptKind != "":
+		head = ui.FitLines([]string{m.promptLine(w)}, w, 1)
+	case m.filter != "":
+		head = ui.Spread(ui.L(ui.S(" files: ", ui.Dim), ui.S(m.filter, ui.Soft)), ui.L(ui.S(ui.K.Nav.Cancel.Label()+" clears ", ui.Dim)), w, nil)
+	}
+	keys := ui.HelpLine([]ui.HelpItem{{Key: ui.K.List.Search.Label(), Desc: "find"}, {Key: ui.K.Diff.HideViewed.Label(), Desc: "hide viewed"}, {Key: ui.K.Diff.Tree.Label(), Desc: "close"}}, w-1)
+	gap := ui.L().Render(w, nil)
+	root.AddLayers(
+		lipgloss.NewLayer(ui.FitLines([]string{head, gap}, w, zenTop)).Z(1).ID(ui.Zone("drawer", 0)),
+		lipgloss.NewLayer(m.renderTree(w)).Y(zenTop).Z(1).ID(ui.Zone("tree", 0)),
+		lipgloss.NewLayer(ui.FitLines([]string{gap, append(ui.L(ui.Gap(1)), keys...).Render(w, nil)}, w, 2)).Y(m.h-2).Z(1).ID(ui.Zone("drawer", 0)),
+		lipgloss.NewLayer(ui.Divider(m.h)).X(w).Z(1))
+	return root
+}
+
+func (m *Model) zenFile(root *lipgloss.Layer) *lipgloss.Layer {
 	w := m.diffW()
 	x := (m.w - w) / 2
 	root.AddLayers(lipgloss.NewLayer(m.zenHeader(w)).X(x))
@@ -192,9 +219,9 @@ func (m *Model) zenView() *lipgloss.Layer {
 	}
 	root.AddLayers(lipgloss.NewLayer(ui.FitLines(lines, w, m.paneH())).X(x).Y(zenTop).ID(ui.Zone("diff", 0)))
 	done, total := m.Progress()
-	root.AddLayers(lipgloss.NewLayer(ui.ProgressRule{Done: done, Total: total, Shine: m.zen.shine}.Render(w)).X(x).Y(m.h - 2))
+	root.AddLayers(lipgloss.NewLayer(m.Bar().Render(w)).X(x).Y(m.h - 2))
 	foot := m.zenFoot(w, done, total)
-	if m.promptKind != "" || m.status() != "" {
+	if !m.inTree && m.promptKind != "" || m.status() != "" {
 		foot = m.promptLine(w)
 	}
 	return root.AddLayers(lipgloss.NewLayer(foot).X(x).Y(m.h - 1))
@@ -250,7 +277,7 @@ func (m *Model) zenFoot(w, done, total int) string {
 	}
 	switch t := z.times(); {
 	case z.lost:
-		r = append(r, ui.S("   too fast, flow lost", ui.Dim))
+		r = append(r, ui.S("   skimming, flow back to ×1", ui.Dim))
 	case t > 1:
 		r = append(r, ui.S(fmt.Sprintf("   flow ×%d", t), ui.FgS(ui.Teal)))
 	}

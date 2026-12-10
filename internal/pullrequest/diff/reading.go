@@ -6,6 +6,7 @@ import (
 	"math/bits"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
 
 	"github.com/tristanmatthias/gh-review/internal/state"
@@ -183,6 +184,23 @@ func (m *Model) Progress() (done, total int) {
 		}
 	}
 	return done, total
+}
+
+// Bar is Progress as drawn, moving for a moment when a file is marked.
+func (m *Model) Bar() ui.ProgressRule {
+	done, total := m.Progress()
+	b := ui.ProgressRule{Done: done, Total: total, From: done, Moved: m.moved}
+	if m.marked {
+		b.From = m.from
+	}
+	return b
+}
+
+// mark flips file i's viewed mark, and sets the bar moving.
+func (m *Model) mark(i int) tea.Cmd {
+	m.from, _ = m.Progress()
+	m.moved, m.marked = ui.Now(), true
+	return m.s.ToggleViewed(pathOf(m.s.Files[i]))
 }
 
 // Leave keeps what's been read, as the screen closes.

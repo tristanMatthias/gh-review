@@ -56,6 +56,11 @@ type Model struct {
 	numbered map[*gitdiff.File]*fileLines
 	unsaved  bool // read something since it was last saved
 	saved    time.Time
+	// the progress bar's last move: when, and from how many lines if a
+	// file was marked
+	moved  time.Time
+	marked bool
+	from   int
 }
 
 // Remembered across PRs and runs.
@@ -127,7 +132,7 @@ var diffKeys = ui.Keymap[*Model]{
 	{Key: ui.K.Diff.ScrollTop, Hidden: true, Do: func(m *Model) tea.Cmd { m.place(0); return nil }},
 	{Key: ui.K.Diff.ScrollBottom, Hidden: true, Do: func(m *Model) tea.Cmd { m.place(1); return nil }},
 	{Key: ui.K.Nav.Left, Label: "h/l", Help: "scroll sideways", Icon: "↔️", Doc: "Scrolls long lines left and right; `0` and `$` go to the start and the end. At the left edge, `h` moves to the file list.", Hidden: true, Do: func(m *Model) tea.Cmd {
-		if m.xoff == 0 && m.treeW() > 0 {
+		if m.xoff == 0 && m.hasList() {
 			m.inTree = true
 			return nil
 		}
@@ -170,12 +175,13 @@ var treeKeys = ui.Keymap[*Model]{
 	{Key: ui.K.Nav.Into, Label: "⏎/l", Help: "open file", Icon: "📂", Doc: "Moves into the diff of the file you picked, so `j`/`k` move through its lines. `h` comes back to the list.", Do: func(m *Model) tea.Cmd { m.inTree = false; return nil }},
 	{Key: ui.K.List.Search, Help: "find file", Icon: "🔍", ShotType: "lim", Doc: "Narrows the file list to paths containing what you type. `enter` keeps the filter; `esc` clears it.", Do: func(m *Model) tea.Cmd { return m.openPrompt("filter") }},
 	{Key: ui.K.Nav.Cancel, Help: "clear filter", Icon: "🧹", ShotSetup: []string{"/", "l", "i", "m", "enter"}, Doc: "Clears the file list's filter.", When: func(m *Model) bool { return m.filter != "" }, Do: func(m *Model) tea.Cmd { m.filter = ""; m.revealFile(); return nil }},
+	{Key: ui.K.Nav.Cancel, Hidden: true, When: func(m *Model) bool { return m.zen.on }, Do: func(m *Model) tea.Cmd { m.inTree = false; return nil }},
 }
 
 // sharedKeys work in either panel.
 var sharedKeys = ui.Keymap[*Model]{
-	{Key: ui.K.Panes.Switch, Label: "^w", Help: "switch panel", Icon: "🪟", Doc: "Moves between the file list and the diff. `ctrl+h` goes to the list and `ctrl+l` to the diff, as do `h` at the diff's left edge and `l` in the list.", When: func(m *Model) bool { return m.treeW() > 0 }, Do: func(m *Model) tea.Cmd { m.inTree = !m.inTree; return nil }},
-	{Key: ui.K.Panes.Left, Hidden: true, When: func(m *Model) bool { return m.treeW() > 0 }, Do: func(m *Model) tea.Cmd { m.inTree = true; return nil }},
+	{Key: ui.K.Panes.Switch, Label: "^w", Help: "switch panel", Icon: "🪟", Doc: "Moves between the file list and the diff. `ctrl+h` goes to the list and `ctrl+l` to the diff, as do `h` at the diff's left edge and `l` in the list.", When: (*Model).hasList, Do: func(m *Model) tea.Cmd { m.inTree = !m.inTree; return nil }},
+	{Key: ui.K.Panes.Left, Hidden: true, When: (*Model).hasList, Do: func(m *Model) tea.Cmd { m.inTree = true; return nil }},
 	{Key: ui.K.Panes.Right, Hidden: true, Do: func(m *Model) tea.Cmd { m.inTree = false; return nil }},
 	{Key: ui.K.Diff.NextUnviewed, Help: "next unviewed", Icon: "⏭️", Doc: "Moves to the next file you haven't marked viewed. `p` goes to the previous one. (After a [search](#diff-search), `n` goes to the next match instead, until `esc`.)", Label: "n/p", Do: func(m *Model) tea.Cmd { return m.stepFile(1, true) }},
 	{Key: ui.K.Diff.PrevUnviewed, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, true) }},
@@ -186,7 +192,12 @@ var sharedKeys = ui.Keymap[*Model]{
 	{Key: ui.K.Diff.Layout, Help: "tree view", Icon: "🌲", When: (*Model).listing, Do: (*Model).cycleLayout, Shot: "pr-files-tree-view", Doc: "Cycles the file list between a directory tree and a flat list of paths."},
 	{Key: ui.K.Diff.HideViewed, Help: "hide viewed", Icon: "🙈", When: (*Model).listing, Do: (*Model).toggleHideViewed, ShotSetup: []string{"m"},
 		Doc: "Hides the files you've marked viewed from the file list, so only what's left to review is there. Press `H` again to show them all. gh-review remembers this choice."},
-	{Key: ui.K.Diff.Tree, Help: "tree", Icon: "🫥", When: (*Model).listing, Do: func(m *Model) tea.Cmd {
+	{Key: ui.K.Diff.Tree, Help: "tree", Icon: "🫥", Do: func(m *Model) tea.Cmd {
+		if m.zen.on { // a drawer there, open while you're in it
+			m.inTree = !m.inTree
+			m.revealFile()
+			return nil
+		}
 		m.hideTree = !m.hideTree
 		hideTreeSetting.Set(m.hideTree)
 		m.inTree = m.inTree && !m.hideTree
@@ -226,7 +237,7 @@ func (m *Model) Typing() bool { return m.promptKind != "" }
 // back to its own bindings otherwise).
 func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 	m.ensure()
-	m.inTree = m.inTree && m.treeW() > 0
+	m.inTree = m.inTree && m.hasList()
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
 		if m.promptKind != "" {
@@ -256,10 +267,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 			if i := m.tree.At(msg.Y); i < len(m.treeEntries()) && m.treeEntries()[i].file >= 0 {
 				e := m.treeEntries()[i]
 				if gx := ui.L(e.label[0]).Width(); msg.X >= gx && msg.X < gx+2 && m.s.Detail != nil {
-					return m.s.ToggleViewed(pathOf(m.s.Files[e.file])), true // clicked the ✓/kind glyph
+					return m.mark(e.file), true // clicked the ✓/kind glyph
 				}
 				m.selectFile(e.file)
 			}
+		case "shade": // beside the file list, in zen mode
+			m.inTree = false
 		case "diff":
 			m.inTree = false
 			i := m.scroll.Offset() + msg.Y
@@ -359,13 +372,13 @@ func (m *Model) viewed(i int) bool { return m.s.Viewed(pathOf(m.s.Files[i])) }
 // toggleViewed marks the file viewed (and moves on to the next unviewed
 // one, like GitHub) or unmarks it.
 func (m *Model) toggleViewed() tea.Cmd {
-	cmd := m.s.ToggleViewed(pathOf(m.s.Files[m.file]))
+	cmd := m.mark(m.file)
 	switch {
 	case !m.viewed(m.file):
 	case !m.zen.on:
 		m.stepFile(1, true)
 	case !m.nextLeft():
-		m.zen.finish = true
+		m.zen.finish, m.inTree = true, false
 	}
 	return cmd
 }
@@ -491,8 +504,20 @@ func (m *Model) diffW() int {
 	return m.w - m.treeW() - (min(1, m.treeW()))
 }
 
-// listing is whether there's a file list to change: not in zen mode.
-func (m *Model) listing() bool { return !m.zen.on }
+// hasList is whether there's a file list to go to: beside the diff, or
+// in zen mode a drawer that's open while you're in it.
+func (m *Model) hasList() bool { return m.zen.on || m.treeW() > 0 }
+
+// listing is whether the file list can be rearranged: not while it's shut.
+func (m *Model) listing() bool { return !m.zen.on || m.inTree }
+
+// treeH is the file list's height.
+func (m *Model) treeH() int {
+	if m.zen.on {
+		return max(1, m.h-zenChrome)
+	}
+	return m.h
+}
 
 // paneH is the diff's height: the screen less its header, and less the
 // prompt line while one is open.

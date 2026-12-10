@@ -194,7 +194,7 @@ func (m *Model) treeEntries() []treeEntry {
 // revealFile scrolls the sidebar so the selected file is visible.
 func (m *Model) revealFile() {
 	es := m.treeEntries()
-	m.tree.Resize(m.h)
+	m.tree.Resize(m.treeH())
 	m.tree.Layout(len(es), nil)
 	for j, e := range es {
 		if e.file == m.file {
@@ -205,7 +205,7 @@ func (m *Model) revealFile() {
 
 func (m *Model) renderTree(w int) string {
 	es := m.treeEntries()
-	if m.tree.Len() != len(es) || m.tree.Height() != m.h {
+	if m.tree.Len() != len(es) || m.tree.Height() != m.treeH() {
 		m.revealFile()
 	}
 	outer := w
