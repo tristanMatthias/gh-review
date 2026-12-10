@@ -406,3 +406,14 @@ func TestCopyBranch(t *testing.T) {
 		})
 	}
 }
+
+// The run that failed shows beside the one that passed since, opening on
+// the failure.
+func TestChecksEarlierFailure(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.World.RunAgain(s.World.PRs[0], "ci")
+	s.Press("P", "enter", "3")
+	s.Contains("earlier run", "FAIL: TestLimiterEvictsIdleBuckets")
+	s.Press("g", "space") // its own fold, not the other's
+	s.Contains("✓ test (ubuntu-latest)")
+}

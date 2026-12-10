@@ -517,19 +517,22 @@ func (w *World) actions(r *http.Request, repo string, m []string) *http.Response
 	}
 	switch {
 	case m[2] == "actions/runs":
-		branch := r.URL.Query().Get("branch")
+		branch, sha := r.URL.Query().Get("branch"), r.URL.Query().Get("head_sha")
 		out := []obj{}
 		for _, p := range w.PRs {
-			if p.Repo != repo || p.Head != branch {
+			if p.Repo != repo || (sha == "" && p.Head != branch) {
 				continue
 			}
 			for _, run := range slices.Backward(p.Runs) {
+				if sha != "" && run.SHA != sha {
+					continue
+				}
 				st, c := run.status()
 				started := w.Now
 				if len(run.Jobs) > 0 && !run.Jobs[0].started().IsZero() {
 					started = run.Jobs[0].started()
 				}
-				out = append(out, obj{"id": run.ID, "name": run.Workflow, "status": st, "conclusion": c,
+				out = append(out, obj{"id": run.ID, "name": run.Workflow, "event": "pull_request", "status": st, "conclusion": c,
 					"run_number": run.Number, "run_attempt": 1, "head_sha": run.SHA, "created_at": run.Created,
 					"html_url": fmt.Sprintf("https://github.com/%s/actions/runs/%d", repo, run.ID), "run_started_at": started, "updated_at": w.Now})
 			}
