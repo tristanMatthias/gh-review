@@ -77,7 +77,7 @@ func TestZenSkim(t *testing.T) {
 	s := Start(t, t.TempDir())
 	s.Press("P", "enter", "Z", "n") // a longer file
 	read(t, s, 0)
-	s.Contains("skimming")
+	s.Contains("skimming", " points")
 }
 
 // What's been read survives a restart.

@@ -275,7 +275,7 @@ func (m *Model) zenFoot(w, done, total int) string {
 	case t > 1:
 		r = append(r, ui.S(fmt.Sprintf("   flow ×%d", t), ui.FgS(ui.Teal)))
 	}
-	r = append(r, ui.S(fmt.Sprintf("   %d ", z.points), ui.Soft))
+	r = append(r, ui.S("   "+ui.Plural(z.points, "point")+" ", ui.Soft))
 	return ui.Spread(l, r, w, nil)
 }
 
