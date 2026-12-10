@@ -222,7 +222,7 @@ func (m *Model) viewList() *lipgloss.Layer {
 	}
 	if len(m.rows) > 0 {
 		m.list.Resize(m.listH())
-		body = m.list.View(w, func(i int, _ bool) []string { return paint(&m.search, m.renderRow(i, w)) })
+		body = m.list.View(w, func(i int, _ bool) []string { return paint(&m.search, m.renderRow(i, m.list.Inner(w))) })
 	}
 	root.AddLayers(lipgloss.NewLayer(body).X(1).Y(m.listTop()).ID(ui.Zone("clist", 0)))
 	return root

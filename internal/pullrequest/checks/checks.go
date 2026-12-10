@@ -727,7 +727,9 @@ func (m *Model) View() *lipgloss.Layer {
 	m.list.Resize(listH)
 	left := ui.Empty("nothing matches", lw)
 	if len(m.rows) > 0 {
-		left = m.list.View(lw, func(i int, sel bool) []string { return []string{m.search.Paint(m.renderRow(i, sel && !m.inLog, lw))} })
+		left = m.list.View(lw, func(i int, sel bool) []string {
+			return []string{m.search.Paint(m.renderRow(i, sel && !m.inLog, m.list.Inner(lw)))}
+		})
 	}
 	rw := m.w - lw - 3
 	l, div, r := ui.Split(left, lw, ui.FitLines(m.detail(rw), rw, bodyH), bodyH)

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/tristanmatthias/gh-review/internal/github/sim"
 )
 
@@ -206,4 +208,15 @@ func TestChecks(t *testing.T) {
 	if p := s.World.PRs[0]; p.Checks != "PENDING" {
 		t.Errorf("checks after a re-run: %s", p.Checks)
 	}
+}
+
+// On a short terminal, what doesn't fit scrolls with a scrollbar: the
+// inbox, and a log.
+func TestScrollbars(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Send(tea.WindowSizeMsg{Width: 150, Height: 10})
+	s.Contains("┃")
+	s.Send(tea.WindowSizeMsg{Width: 150, Height: 24})
+	s.Press("enter", "3") // the failing PR's checks: its tree and log
+	s.Contains("┃")
 }

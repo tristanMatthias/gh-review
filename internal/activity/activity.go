@@ -758,7 +758,9 @@ func (m *Model) View() *lipgloss.Layer {
 	case len(m.rows) == 0:
 		body = "\n" + ui.Empty("all done ✨  nothing on your list", w)
 	default:
-		body = m.list.View(w, func(i int, sel bool) []string { return []string{m.search.Paint(m.line(m.rows[i], sel, w))} })
+		body = m.list.View(w, func(i int, sel bool) []string {
+			return []string{m.search.Paint(m.line(m.rows[i], sel, m.list.Inner(w)))}
+		})
 	}
 	return root.AddLayers(lipgloss.NewLayer(body).X(1).Y(m.listTop()).ID(ui.Zone("afeed", 0)))
 }
