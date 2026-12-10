@@ -208,9 +208,8 @@ func (m *Model) View() *lipgloss.Layer {
 	if pr.Mergeable == gh.MergeableConflict {
 		meta = append(meta, ui.ConflictBadge.Long(), sep)
 	}
-	meta = append(meta, ui.S(fmt.Sprintf("+%d", pr.Additions), ui.FgS(ui.Green)), ui.S(" ", ui.Dim),
-		ui.S(fmt.Sprintf("-%d", pr.Deletions), ui.FgS(ui.Red)), sep,
-		ui.S("@"+pr.Author, ui.FgS(ui.Magenta)), ui.S(" · ", ui.Dim), ui.S(pr.HeadRef, ui.FgS(ui.Teal)), ui.S(" → ", ui.Dim), ui.S(pr.BaseRef, ui.FgS(ui.Teal)))
+	meta = append(append(meta, ui.Diffstat(pr.Additions, pr.Deletions)...), sep,
+		ui.User(pr.Author), ui.S(" · ", ui.Dim), ui.S(pr.HeadRef, ui.FgS(ui.Teal)), ui.S(" → ", ui.Dim), ui.S(pr.BaseRef, ui.FgS(ui.Teal)))
 	// title card: shaded, with a soft border. The border cells share the
 	// card's background so there's no seam between frame and fill.
 	panel := ui.Panel{Fill: ui.BgRaised}

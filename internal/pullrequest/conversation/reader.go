@@ -148,15 +148,13 @@ func (m *Model) viewReader() *lipgloss.Layer {
 	root := ui.Canvas(m.h)
 	back := ui.L(ui.S(" ‹ list ", ui.FgS(ui.Blue).Bold(true))).Render(8, ui.BgRaised)
 	pos := ui.L(ui.S(fmt.Sprintf("  %d of %d · %s", m.position(), len(m.filtered), filters[m.filter].Title), ui.Dim))
-	if total := len(m.rlines); total > m.readerH() {
-		pct := 100 * min(m.roffset+m.readerH(), total) / total
-		pos = append(pos, ui.S(fmt.Sprintf("   ↓ %d%%", pct), ui.Dim))
+	if st := m.reader.Status(); len(st) > 0 {
+		pos = append(append(pos, ui.Gap(3)), st...)
 	}
 	root.AddLayers(
 		lipgloss.NewLayer(back).X(1).ID(ui.Zone("cback", 0)),
 		lipgloss.NewLayer(pos.Render(m.w-10, nil)).X(9),
 	)
-	end := min(len(m.rlines), m.roffset+m.readerH())
-	body := ui.FitLines(m.rlines[min(m.roffset, end):end], m.w-2, m.readerH())
-	return root.AddLayers(lipgloss.NewLayer(body).X(2).Y(1).ID(ui.Zone("creader", 0)))
+	m.reader.Resize(m.readerH())
+	return root.AddLayers(lipgloss.NewLayer(m.reader.View(m.w - 1)).X(1).Y(1).ID(ui.Zone("creader", 0)))
 }

@@ -68,8 +68,8 @@ func TestOpenReplyScrollsReaderToIt(t *testing.T) {
 	m.SetSize(100, 8) // small, so there's something to scroll
 	m.list.Set(4)
 	m.open()
-	if m.reading != "t1" || m.roffset == 0 {
-		t.Fatalf("reading %q at offset %d", m.reading, m.roffset)
+	if m.reading != "t1" || m.reader.Offset() == 0 {
+		t.Fatalf("reading %q at offset %d", m.reading, m.reader.Offset())
 	}
 }
 

@@ -67,12 +67,12 @@ var columns = []column{
 				ui.S(fmt.Sprintf("  %d PRs onto ", len(s.Members)), ui.Dim), ui.S(s.Base, ui.FgS(ui.Teal)))
 		}},
 	{Title: "AUTHOR", Width: 14, Shed: 1,
-		Cell: func(p gh.PullRequest) ui.Line { return ui.L(ui.S("@"+p.Author, ui.FgS(ui.Magenta))) },
+		Cell: func(p gh.PullRequest) ui.Line { return ui.L(ui.User(p.Author)) },
 		Stack: func(s *Stack) ui.Line {
 			if n := count(s.Members, func(p gh.PullRequest) bool { return p.Author != s.Members[0].Author }); n > 0 {
 				return ui.L(ui.S("several", ui.FgS(ui.Magenta)))
 			}
-			return ui.L(ui.S("@"+s.Members[0].Author, ui.FgS(ui.Magenta)))
+			return ui.L(ui.User(s.Members[0].Author))
 		}},
 	{Title: "CI", Width: 11,
 		Cell:  func(p gh.PullRequest) ui.Line { return ui.L(ui.Lookup(ui.CheckBadges, p.Checks).Long()) },
@@ -103,12 +103,12 @@ var columns = []column{
 			return changesCell(sum(s.Members, func(p gh.PullRequest) int { return p.Additions }), sum(s.Members, func(p gh.PullRequest) int { return p.Deletions }))
 		}},
 	{Title: "AGE", Width: 4, Align: lipgloss.Right, Shed: 4,
-		Cell:  func(p gh.PullRequest) ui.Line { return ui.L(ui.S(ui.Ago(p.UpdatedAt), ui.Dim)) },
-		Stack: func(s *Stack) ui.Line { return ui.L(ui.S(ui.Ago(s.Updated()), ui.Dim)) }},
+		Cell:  func(p gh.PullRequest) ui.Line { return ui.Age(p.UpdatedAt) },
+		Stack: func(s *Stack) ui.Line { return ui.Age(s.Updated()) }},
 }
 
 func changesCell(add, del int) ui.Line {
-	return ui.L(ui.S(fmt.Sprintf("+%d", add), ui.FgS(ui.Green)), ui.S(" ", ui.Dim), ui.S(fmt.Sprintf("-%d", del), ui.FgS(ui.Red)))
+	return ui.Diffstat(add, del)
 }
 
 func threadsCell(p gh.PullRequest) ui.Line {

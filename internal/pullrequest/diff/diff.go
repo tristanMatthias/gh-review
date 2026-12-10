@@ -132,8 +132,8 @@ var diffKeys = ui.Keymap[*Model]{
 	{Key: ui.K.Diff.LineEnd, Hidden: true, Do: func(m *Model) tea.Cmd { m.xoff = max(0, m.longest()-m.codeW()+1); return nil }},
 	{Key: ui.K.List.Search, Label: "/ ?", Help: "search", Icon: "🔎", ShotType: "limit", Doc: "Searches the file as you type; `enter` keeps the search. `n` goes to the next match and `N` to the one before. `?` searches upwards.", Do: func(m *Model) tea.Cmd { return m.openPrompt("/") }},
 	{Key: ui.K.Diff.SearchBack, Hidden: true, Do: func(m *Model) tea.Cmd { return m.openPrompt("?") }},
-	{Key: ui.K.Diff.NextMatch, Count: true, Hidden: true, When: func(m *Model) bool { return m.search != "" }, Do: func(m *Model) tea.Cmd { return m.findNext(!m.searchBack) }},
-	{Key: ui.K.Diff.PrevMatch, Count: true, Hidden: true, When: func(m *Model) bool { return m.search != "" }, Do: func(m *Model) tea.Cmd { return m.findNext(m.searchBack) }},
+	{Key: ui.K.Find.Next, Count: true, Hidden: true, When: func(m *Model) bool { return m.search != "" }, Do: func(m *Model) tea.Cmd { return m.findNext(!m.searchBack) }},
+	{Key: ui.K.Find.Prev, Count: true, Hidden: true, When: func(m *Model) bool { return m.search != "" }, Do: func(m *Model) tea.Cmd { return m.findNext(m.searchBack) }},
 	{Key: ui.K.Write.Comment, Help: "comment", Icon: "💬", When: (*Model).onCode, Do: (*Model).commentLine, Shot: "pr-line-comment", ShotType: "Can we read this from the environment instead?", Doc: "Comments on the selected line. **add to review** (`ctrl+s`) queues it as a pending comment that goes out when you [submit your review](@pullrequest); **post now** (`ctrl+p`) sends it straight away. Use `v` first to comment on a range."},
 	{Key: ui.K.Diff.Range, Help: "select range", Icon: "📏", ShotThen: []string{"j", "j", "c"}, When: (*Model).onCode, Do: func(m *Model) tea.Cmd {
 		m.visual = map[bool]int{true: -1, false: m.scroll.Cursor}[m.visual >= 0]
@@ -515,9 +515,8 @@ func (m *Model) fileHeader(w int) string {
 	if f.IsRename {
 		name = f.OldName + " → " + f.NewName
 	}
-	l := ui.L(ui.Gap(1), kindOf(f).Seg(), ui.S(" "+name+" ", ui.Title),
-		ui.S(fmt.Sprintf("+%d", add), ui.FgS(ui.Green)), ui.S(" ", ui.Dim), ui.S(fmt.Sprintf("-%d", del), ui.FgS(ui.Red)),
-		ui.S(fmt.Sprintf("   file %d/%d", slices.Index(m.order(), m.file)+1, len(m.s.Files)), ui.Dim))
+	l := append(ui.L(ui.Gap(1), kindOf(f).Seg(), ui.S(" "+name+" ", ui.Title)), ui.Diffstat(add, del)...)
+	l = append(l, ui.S(fmt.Sprintf("   file %d/%d", slices.Index(m.order(), m.file)+1, len(m.s.Files)), ui.Dim))
 	if m.viewed(m.file) {
 		l = append(l, ui.S("   ✓ viewed", ui.FgS(ui.Green)))
 	}

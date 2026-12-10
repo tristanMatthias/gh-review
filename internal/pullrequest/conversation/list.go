@@ -64,7 +64,7 @@ func icons(it item) ui.Line { return ui.L(ui.Raw(" " + emoji(it))) }
 // metaParts make up the first line of an entry, joined by " · ". Parts
 // returning nil are skipped.
 var metaParts = []func(m *Model, it item) ui.Line{
-	func(_ *Model, it item) ui.Line { return ui.L(ui.S("@"+it.author, ui.FgS(it.accent()).Bold(true))) },
+	func(_ *Model, it item) ui.Line { return ui.L(ui.User(it.author, ui.FgS(it.accent()).Bold(true))) },
 	func(_ *Model, it item) ui.Line {
 		if it.thread == nil {
 			return nil
@@ -80,7 +80,7 @@ var metaParts = []func(m *Model, it item) ui.Line{
 }
 
 // age is right-aligned on every row.
-func age(at time.Time) ui.Line { return ui.L(ui.S(" "+ui.Ago(at)+" ", ui.Dim)) }
+func age(at time.Time) ui.Line { return ui.Age(at, true) }
 
 func (m *Model) metaLine(it item) ui.Line {
 	var l ui.Line
@@ -237,7 +237,7 @@ func (m *Model) renderRow(i, w int) []string {
 	switch {
 	case r.reply > 0:
 		c := it.thread.Comments[r.reply]
-		who := append(r.tree(true), ui.S("@"+c.Author, ui.FgS(it.accent()).Bold(true)))
+		who := append(r.tree(true), ui.User(c.Author, ui.FgS(it.accent()).Bold(true)))
 		if r.fold {
 			who = append(who, ui.S("  "+ui.Excerpt(c.Body), ui.Dim.Italic(true)))
 		}

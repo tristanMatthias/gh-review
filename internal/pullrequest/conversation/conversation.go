@@ -6,6 +6,7 @@ package conversation
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,11 +30,10 @@ type Model struct {
 	rows []row
 	list ui.List
 
-	reading string // key of the item open in the reader; "" = list
-	rlines  []string
-	rstarts []int // first reader line of each comment
-	roffset int
-	rbuilt  [3]any // (key, version, width) the reader lines were built for
+	reading string   // key of the item open in the reader; "" = list
+	reader  ui.Pager // the open item, when reading
+	rstarts []int    // first reader line of each comment
+	rbuilt  [3]any   // (key, version, width) the reader lines were built for
 
 	focus *[2]string // pending Focus, applied once the PR has loaded
 
@@ -45,7 +45,7 @@ type Model struct {
 var filterSetting = state.Setting[int]{Key: "conversation.filter"}
 
 func New(s *session.Session) *Model {
-	return &Model{s: s, version: -1, toggled: map[string]bool{}, filter: filterSetting.Get(0) % len(filters)}
+	return &Model{s: s, version: -1, reader: ui.NewPager(), toggled: map[string]bool{}, filter: filterSetting.Get(0) % len(filters)}
 }
 
 // ---- keymaps: navigation differs per mode, actions are shared ----
@@ -83,17 +83,11 @@ var listKeys = append(append(ui.ListKeys(func(m *Model) *ui.List { return &m.lis
 	{Key: ui.K.Filter.Prev, Hidden: true, Do: func(m *Model) tea.Cmd { m.setFilter(m.filter - 1); return nil }},
 }...), actions...)
 
-var readerKeys = append(ui.Keymap[*Model]{
-	{Key: ui.K.Nav.Down, Label: "j/k", Help: "scroll", Icon: "📜", Doc: "Scrolls the reader a line at a time.", Do: func(m *Model) tea.Cmd { m.scrollReader(1); return nil }},
-	{Key: ui.K.Nav.Up, Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollReader(-1); return nil }},
-	{Key: ui.K.Conversation.Page, Label: "space/^d/^u", Help: "page", Icon: "⏬", Doc: "Scrolls the reader a page at a time: `space` or `ctrl+d` down, `ctrl+u` up.", Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollReader(m.readerH() / 2); return nil }},
-	{Key: ui.K.Nav.HalfUp, Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollReader(-m.readerH() / 2); return nil }},
-	{Key: ui.K.Nav.Top, Label: "g/G", Help: "top / bottom", Icon: "⏫", Doc: "Jumps to the top or the end of what you're reading.", Hidden: true, Do: func(m *Model) tea.Cmd { m.roffset = 0; return nil }},
-	{Key: ui.K.Nav.Bottom, Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollReader(1 << 20); return nil }},
+var readerKeys = append(slices.Concat(ui.PagerKeys(func(m *Model) *ui.Pager { return &m.reader }), ui.Keymap[*Model]{
 	{Key: ui.K.Conversation.NextItem, Help: "next", Icon: "⏭️", Doc: "Reads the next item without going back to the list. `p` reads the previous one.", Label: "n/p", Do: func(m *Model) tea.Cmd { m.step(1); return nil }},
 	{Key: ui.K.Conversation.PrevItem, Hidden: true, Do: func(m *Model) tea.Cmd { m.step(-1); return nil }},
 	{Key: ui.K.Conversation.Close, Help: "list", Icon: "🔙", Doc: "Closes the reader and goes back to the list.", Label: "esc", Do: func(m *Model) tea.Cmd { m.reading = ""; return nil }},
-}, actions...)
+}), actions...)
 
 func (m *Model) keys() ui.Keymap[*Model] {
 	if m.reading != "" {
@@ -133,6 +127,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 	m.ensure()
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
+		if m.reading != "" && m.reader.Typing() {
+			return m.reader.Update(msg), true
+		}
 		return m.keys().Handle(m, msg)
 	case ui.ClickMsg:
 		switch msg.Kind {
@@ -151,7 +148,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case ui.WheelMsg:
 		if m.reading != "" {
-			m.scrollReader(msg.Delta)
+			m.reader.ScrollBy(msg.Delta)
 		} else {
 			m.list.Wheel(msg.Delta)
 		}
@@ -179,12 +176,14 @@ func (m *Model) ensure() {
 		if key != m.rbuilt {
 			m.rbuilt = key
 			if it, ok := m.find(m.reading); ok {
-				m.rlines, m.rstarts = m.renderReader(it)
+				var lines []string
+				lines, m.rstarts = m.renderReader(it)
+				m.reader.SetLines(lines)
 			} else {
 				m.reading = ""
 			}
-			m.scrollReader(0)
 		}
+		m.reader.Resize(m.readerH())
 	}
 }
 
@@ -326,11 +325,11 @@ func (m *Model) onThread() bool { return m.cur() != nil && m.cur().thread != nil
 func (m *Model) open() tea.Cmd {
 	if it := m.cur(); it != nil {
 		reply := m.curReply()
-		m.reading, m.roffset = it.key, 0
+		m.reading = it.key
+		m.reader.Top()
 		m.ensure()
 		if reply < len(m.rstarts) {
-			m.roffset = m.rstarts[reply]
-			m.scrollReader(0)
+			m.reader.ScrollTo(m.rstarts[reply])
 		}
 	}
 	return nil
@@ -357,10 +356,6 @@ func (m *Model) position() int {
 		}
 	}
 	return 0
-}
-
-func (m *Model) scrollReader(d int) {
-	m.roffset = max(0, min(m.roffset+d, len(m.rlines)-m.readerH()))
 }
 
 // ---- actions ----
@@ -478,3 +473,6 @@ func skeleton(w, h int) []string {
 	}
 	return out
 }
+
+// Typing is whether the reader's search has the keys.
+func (m *Model) Typing() bool { return m.reading != "" && m.reader.Typing() }

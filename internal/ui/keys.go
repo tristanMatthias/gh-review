@@ -50,6 +50,9 @@ var K = struct {
 	}
 	// Tabs switches a page's tabs: next, previous, or 1-9 straight to one.
 	Tabs struct{ Next, Prev, Jump Key }
+	// Find steps through a search's matches; Pager pages through text.
+	Find  struct{ Next, Prev Key }
+	Pager struct{ HalfDown Key }
 	// Filter cycles filter chips.
 	Filter struct{ Next, Prev Key }
 	// List acts on a list.
@@ -63,7 +66,7 @@ var K = struct {
 	// Inbox is the dashboard's own.
 	Inbox struct{ FoldStack Key }
 	// Conversation is a pull request's discussion.
-	Conversation struct{ Read, ShowInDiff, Close, NextItem, PrevItem, Page Key }
+	Conversation struct{ Read, ShowInDiff, Close, NextItem, PrevItem Key }
 	// Diff is the files changed: panes, files, and vim motions.
 	Diff struct {
 		Panes, ToTree, ToCode, Range, FileViewed, HideViewed Key
@@ -100,6 +103,8 @@ var K = struct {
 		NextGroup: key("]"), PrevGroup: key("["),
 	},
 	Tabs:   struct{ Next, Prev, Jump Key }{Next: key("tab"), Prev: key("shift+tab"), Jump: key("1", "2", "3", "4", "5", "6", "7", "8", "9")},
+	Find:   struct{ Next, Prev Key }{Next: key("n"), Prev: key("N")},
+	Pager:  struct{ HalfDown Key }{HalfDown: key("space", "ctrl+d", "pgdown")},
 	Filter: struct{ Next, Prev Key }{Next: key("f"), Prev: key("F")},
 	List: struct{ Search, Fold, FoldAll, Refresh, Browser Key }{
 		Search: key("/"), Fold: key("space"), FoldAll: key("z"), Refresh: key("R"), Browser: key("o"),
@@ -113,9 +118,9 @@ var K = struct {
 		Approve: key("ctrl+y"), RequestChanges: key("ctrl+x"),
 	},
 	Inbox: struct{ FoldStack Key }{FoldStack: key("enter", "l", "space")},
-	Conversation: struct{ Read, ShowInDiff, Close, NextItem, PrevItem, Page Key }{
+	Conversation: struct{ Read, ShowInDiff, Close, NextItem, PrevItem Key }{
 		Read: key("enter"), ShowInDiff: key("d"), Close: key("esc", "h", "left", "q"),
-		NextItem: key("n", "J"), PrevItem: key("p", "K"), Page: key("space", "ctrl+d", "pgdown"),
+		NextItem: key("n", "J"), PrevItem: key("p", "K"),
 	},
 	Diff: struct {
 		Panes, ToTree, ToCode, Range, FileViewed, HideViewed Key
@@ -131,8 +136,8 @@ var K = struct {
 		FileViewed: key("m"), HideViewed: key("H"),
 		NextUnviewed: key("n"), PrevUnviewed: key("p"), NextFile: key("J"), PrevFile: key("K"),
 		Split: key("s"), Layout: key("`"), Tree: key("t"), FoldThread: key("space", "enter"), Command: key(":"),
-		SearchBack: key("?"), NextMatch: key("n"), PrevMatch: key("N"),
-		LineStart: key("0"), LineEnd: key("$"), BlockUp: key("{"), BlockDown: key("}"),
+		SearchBack: key("?"),
+		LineStart:  key("0"), LineEnd: key("$"), BlockUp: key("{"), BlockDown: key("}"),
 		NextHunk: key("] ]"), PrevHunk: key("[ ["), NextChange: key("] c"), PrevChange: key("[ c"),
 		Center: key("z z"), ScrollTop: key("z t"), ScrollBottom: key("z b"),
 		LineDown: key("ctrl+e"), LineUp: key("ctrl+y"), PageDown: key("ctrl+f"), PageUp: key("ctrl+b"),

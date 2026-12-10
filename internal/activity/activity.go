@@ -854,7 +854,7 @@ func (m *Model) line(r row, cursor bool, w int) string {
 	if reply {
 		l = append(append(l, ui.Gap(2)), ui.TreeGuide(1, nil, r.last, true)...)
 	}
-	l = append(l, mark, ui.Raw(" "+kindEmoji(it.Activity)+" "), ui.S("@"+it.Author, who))
+	l = append(l, mark, ui.Raw(" "+kindEmoji(it.Activity)+" "), ui.User(it.Author, who))
 	if it.why.Label != "" && !it.mine && it.status == todo {
 		l = append(l, ui.S(" "+it.why.Label, ui.Dim))
 	}
@@ -867,7 +867,7 @@ func (m *Model) line(r row, cursor bool, w int) string {
 		body = ui.Lookup(ui.ReviewBadges, it.Review).Label
 	}
 	l = append(l, ui.S(strings.Join(strings.Fields(body), " "), text))
-	right := ui.L(ui.S(" "+ui.Ago(it.At)+" ", ui.Dim))
+	right := ui.Age(it.At, true)
 	if !reply && m.folded[it.ID] {
 		right = append(ui.L(ui.S(fmt.Sprintf(" ▸ %s ", plural(len(c.replies), "reply", "")), ui.FgS(ui.Blue))), right...)
 	}

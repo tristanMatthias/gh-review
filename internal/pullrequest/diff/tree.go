@@ -181,10 +181,10 @@ func (m *Model) treeEntries() []treeEntry {
 		if n := len(m.s.Threads(p)); n > 0 {
 			st = append(st, ui.S(fmt.Sprintf("●%d ", n), ui.FgS(ui.Yellow)))
 		}
-		st = append(st, ui.S(fmt.Sprintf("+%d", add), ui.FgS(ui.Green)), ui.S(fmt.Sprintf(" -%d ", del), ui.FgS(ui.Red)))
+		st = append(append(st, ui.Diffstat(add, del)...), ui.Gap(1))
 		if m.viewed(i) { // checked off: a tick, and everything else greyed out
 			lbl = ui.L(indent, ui.S("✓", ui.FgS(ui.Green).Bold(true)), ui.S(" "+name, ui.Dim))
-			st = ui.L(ui.S(fmt.Sprintf("+%d -%d ", add, del), ui.Dim))
+			st = append(ui.Diffstat(add, del, true), ui.Gap(1))
 		}
 		out = append(out, treeEntry{file: i, label: lbl, stats: st})
 	}

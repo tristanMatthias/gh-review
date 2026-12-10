@@ -38,8 +38,10 @@ below.
 | 🎯 | [Show in diff](#pr-show-in-diff) | <kbd>d</kbd> |
 | 💬 | [Comment](#pr-comment) | <kbd>c</kbd> |
 | 📜 | [Scroll](#conversation-reader-scroll) | <kbd>j/k</kbd> |
-| ⏬ | [Page](#conversation-reader-page) | <kbd>space/^d/^u</kbd> |
+| ⏬ | [Page](#conversation-reader-page) | <kbd>^d/^u</kbd> |
 | ⏫ | [Top / bottom](#conversation-reader-top-bottom) | <kbd>g/G</kbd> |
+| 🔎 | [Find](#conversation-reader-find) | <kbd>/</kbd> |
+| ⏭️ | [Next match](#conversation-reader-next-match) | <kbd>n/N</kbd> |
 | ⏭️ | [Next](#conversation-reader-next) | <kbd>n/p</kbd> |
 | 🔙 | [List](#conversation-reader-list) | <kbd>esc</kbd> |
 | ✅ | [Resolve](#conversation-reader-resolve) | <kbd>x</kbd> |
@@ -234,7 +236,7 @@ Adds a top-level comment to the pull request. Markdown works; `ctrl+s` posts, `e
 
 ### 📜 Scroll <kbd>j/k</kbd>
 
-Scrolls the reader a line at a time.
+Scrolls a line at a time.
 
 ![Scroll](screenshots/conversation-reader-scroll.svg)
 
@@ -242,9 +244,9 @@ Scrolls the reader a line at a time.
 
 <a id="conversation-reader-page"></a>
 
-### ⏬ Page <kbd>space/^d/^u</kbd>
+### ⏬ Page <kbd>^d/^u</kbd>
 
-Scrolls the reader a page at a time: `space` or `ctrl+d` down, `ctrl+u` up.
+Scrolls half a screen: `space` or `ctrl+d` down, `ctrl+u` up.
 
 ![Page](screenshots/conversation-reader-page.svg)
 
@@ -254,11 +256,31 @@ Scrolls the reader a page at a time: `space` or `ctrl+d` down, `ctrl+u` up.
 
 ### ⏫ Top / bottom <kbd>g/G</kbd>
 
-Jumps to the top or the end of what you're reading.
+Jumps to the start or the end.
 
 ![Top / bottom](screenshots/conversation-reader-top-bottom.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>⏎</kbd> <kbd>g</kbd></sub>
+
+<a id="conversation-reader-find"></a>
+
+### 🔎 Find <kbd>/</kbd>
+
+Searches the text as you type, jumping to the first match and marking every one. `n` and `N` step through them; `esc` drops the search.
+
+![Find](screenshots/conversation-reader-find.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>⏎</kbd> <kbd>/</kbd></sub>
+
+<a id="conversation-reader-next-match"></a>
+
+### ⏭️ Next match <kbd>n/N</kbd>
+
+Goes to the next match, or with `N` the previous one.
+
+![Next match](screenshots/conversation-reader-next-match.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>⏎</kbd> <kbd>n</kbd></sub>
 
 <a id="conversation-reader-next"></a>
 

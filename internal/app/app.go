@@ -353,7 +353,7 @@ func (m *Model) View() tea.View {
 func (m *Model) header() string {
 	var right ui.Line
 	if m.viewer != "" {
-		right = ui.L(ui.S("@"+m.viewer+" ", ui.FgS(ui.Magenta)))
+		right = ui.L(ui.User(m.viewer), ui.Gap(1))
 	}
 	if len(m.stack) > 1 {
 		right = append(right, ui.Gap(8)) // room for the ‹ back button
