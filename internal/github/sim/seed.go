@@ -94,6 +94,7 @@ type prSpec struct {
 	mergeable           string
 	requested, involved bool
 	team                bool          // requested through a team
+	state               string        // OPEN if empty
 	created, updated    time.Duration // ago
 	files               []File
 }
@@ -101,7 +102,7 @@ type prSpec struct {
 func (w *World) add(s prSpec) *PR {
 	p := &PR{
 		ID: w.id("PR"), Repo: s.repo, Title: s.title, Body: s.body, Number: s.number, Author: s.author,
-		Head: s.head, Base: s.base, State: "OPEN", Draft: s.draft, Decision: s.decision,
+		Head: s.head, Base: s.base, State: cmpOr(s.state, "OPEN"), Draft: s.draft, Decision: s.decision,
 		Mergeable: cmpOr(s.mergeable, "MERGEABLE"), Checks: s.checks,
 		ReviewRequested: s.requested, ByTeam: s.team, Involved: s.involved,
 		Created: w.ago(s.created), Updated: w.ago(s.updated), Files: s.files,
@@ -218,7 +219,7 @@ func (w *World) seed() {
 				"\treturn true",
 				"}",
 			)},
-			{Path: "internal/server/routes.go", Patch: hunk(18, 18, "func (s *Server) routes() http.Handler {",
+			{Path: "internal/server/routes.go", Around: routesGo, Patch: hunk(18, 18, "func (s *Server) routes() http.Handler {",
 				" \tr := chi.NewRouter()",
 				" \tr.Use(middleware.RequestID)",
 				"-\tr.Use(middleware.Logger)",
@@ -461,4 +462,94 @@ func (w *World) seed() {
 		)}}})
 	w.comment(ci, alex, 1*d, "Our Docker images are amd64-only. Does the integration suite still pass?")
 	w.comment(ci, devon, 7*h, "It does now: I added multi-arch builds in #84.")
+
+	// ---- done with: what "All" reaches back to ----
+	for i, p := range []struct {
+		repo          string
+		number        int
+		author        User
+		state, title  string
+		path, del, in string
+	}{
+		{"acme/api", 399, alex, "MERGED", "Return 404, not 500, for unknown orders", "internal/server/orders.go", "http.StatusInternalServerError", "http.StatusNotFound"},
+		{"acme/web", 229, sam, "MERGED", "Remember the last used currency", "src/currency.ts", "let last = 'USD';", "let last = load('currency') ?? 'USD';"},
+		{"acme/infra", 84, devon, "MERGED", "Build multi-arch images", "docker-bake.hcl", `platforms = ["linux/amd64"]`, `platforms = ["linux/amd64", "linux/arm64"]`},
+		{"acme/web", 226, alex, "CLOSED", "Try Bun for the test suite", "package.json", `"test": "vitest"`, `"test": "bun test"`},
+		{"acme/api", 391, mira, "MERGED", "Drop the v1 webhooks", "internal/webhooks/v1.go", "const enabled = true", "const enabled = false"},
+		{"acme/api", 388, alex, "MERGED", "Cache plan lookups for a minute", "internal/plans/cache.go", "const ttl = 0", "const ttl = time.Minute"},
+		{"acme/web", 219, priya, "MERGED", "Fix focus order in the date picker", "src/DatePicker.tsx", "tabIndex={1}", "tabIndex={0}"},
+		{"acme/infra", 79, alex, "MERGED", "Alert on queue depth, not age", "alerts/queue.yml", "metric: age", "metric: depth"},
+		{"acme/api", 377, devon, "CLOSED", "Move orders to their own service", "cmd/orders/main.go", "package orders", "package main"},
+		{"acme/web", 208, alex, "MERGED", "Lazy-load the charts bundle", "src/charts.ts", "import './charts';", "await import('./charts');"},
+		{"acme/api", 365, alex, "MERGED", "Log slow queries with their plan", "internal/db/log.go", "const slow = time.Second", "const slow = 200 * time.Millisecond"},
+		{"acme/infra", 71, mira, "MERGED", "Rotate the signing keys monthly", "modules/kms/main.tf", "rotation_days = 365", "rotation_days = 30"},
+	} {
+		ago := time.Duration(9+6*i) * d
+		decision := map[string]string{"MERGED": "APPROVED", "CLOSED": "REVIEW_REQUIRED"}[p.state]
+		w.add(prSpec{repo: p.repo, number: p.number, author: p.author, title: p.title, state: p.state, head: fmt.Sprintf("pr-%d", p.number), base: "main",
+			decision: decision, checks: "SUCCESS", involved: true, created: ago + 2*d, updated: ago,
+			files: []File{{Path: p.path, Patch: hunk(1, 1, "", "-"+p.del, "+"+p.in)}}})
+	}
 }
+
+// routesGo is the rest of acme/api's routes.go, around what #412 changes.
+var routesGo = strings.Split(`package server
+
+import (
+	"log/slog"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+)
+
+type Server struct {
+	db  *db.DB
+	log *slog.Logger
+}
+
+// routes is every route, behind the middleware they share.
+func (s *Server) routes() http.Handler {
+		r.Get("/orders/{id}", s.getOrder)
+		r.Post("/orders/{id}/cancel", s.cancelOrder)
+
+		r.Get("/customers", s.listCustomers)
+		r.Post("/customers", s.createCustomer)
+		r.Get("/customers/{id}", s.getCustomer)
+		r.Delete("/customers/{id}", s.deleteCustomer)
+
+		r.Route("/webhooks", func(r chi.Router) {
+			r.Get("/", s.listWebhooks)
+			r.Post("/", s.createWebhook)
+			r.Get("/{id}", s.getWebhook)
+			r.Delete("/{id}", s.deleteWebhook)
+		})
+	})
+
+	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	return r
+}
+
+// fail logs err and answers with a 500 that says nothing about it.
+func (s *Server) fail(w http.ResponseWriter, err error) {
+	s.log.Error("request failed", "err", err)
+	http.Error(w, "something went wrong", http.StatusInternalServerError)
+}
+
+// page reads the page asked for, the first if it's missing or no number.
+func page(r *http.Request) int {
+	n, err := strconv.Atoi(r.URL.Query().Get("page"))
+	if err != nil || n < 1 {
+		return 1
+	}
+	return n
+	page := page(r)
+	orders, err := s.db.Orders(r.Context(), page*50, 50)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, orders)
+}`, "\n")

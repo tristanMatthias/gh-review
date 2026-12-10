@@ -38,6 +38,7 @@
 //	TextBox      the frame around every text field               textbox.go
 //	Composer     the box for writing comments and replies        composer.go
 //	Confirm      a yes/no question                               confirm.go
+//	Ask          a one-line field in front of everything         ask.go
 //	Progress     a bar split between parts; Legend names them    progress.go
 //	ProgressRule  a Rule that fills, and glints at a milestone   progress.go
 //	Pips         a level as circles; the highest is a rainbow     pips.go
@@ -50,6 +51,8 @@
 //	Markdown     GitHub's markdown as lines, at any width        markdown.go
 //	MarkdownView  one whose tasks tick and sections fold         markdown_view.go
 //	MarkdownPager  a Pager with texts in it; MarkdownKeys        markdown_view.go
+//	Reader       a markdown text in a modal                      reader.go
+//	TaskSaver    saves ticked tasks, one at a time               tasks.go
 //	Language     highlighted code, in the diff and in markdown   code.go
 //	Help         the ? overlay and the footer's key bar          help.go
 //	Toast        a message in the footer                         screen.go

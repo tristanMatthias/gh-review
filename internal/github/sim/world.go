@@ -59,6 +59,7 @@ type File struct {
 	Patch  string
 	Viewed bool
 	New    bool
+	Around []string // the lines of the file the patch leaves out, in order; blank if there are too few
 }
 
 type PR struct {
@@ -164,4 +165,33 @@ func (p *PR) Diff() string {
 		}
 	}
 	return b.String()
+}
+
+// whole is the file with the patch applied: the patch's lines, and Around's
+// in the gaps.
+func (f File) whole() string {
+	var out []string
+	around := f.Around
+	fill := func() string {
+		if len(around) == 0 {
+			return ""
+		}
+		l := around[0]
+		around = around[1:]
+		return l
+	}
+	for l := range strings.Lines(f.Patch) {
+		l = strings.TrimSuffix(l, "\n")
+		switch {
+		case strings.HasPrefix(l, "@@"):
+			var o, oc, n, nc int
+			_, _ = fmt.Sscanf(l, "@@ -%d,%d +%d,%d", &o, &oc, &n, &nc)
+			for len(out) < n-1 {
+				out = append(out, fill())
+			}
+		case l != "" && l[0] != '-':
+			out = append(out, l[1:])
+		}
+	}
+	return strings.Join(append(out, around...), "\n") + "\n"
 }

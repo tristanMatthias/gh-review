@@ -192,6 +192,36 @@ type searchQuery struct {
 	} `graphql:"search(query: $query, type: ISSUE, first: 50)"`
 }
 
+// historyQuery uses GitHub's newer search, the one that knows OR.
+// Closed pull requests can be big: more at once and GitHub runs out of time.
+type historyQuery struct {
+	Search struct {
+		IssueCount int
+		PageInfo   struct {
+			HasNextPage bool
+			EndCursor   string
+		}
+		Nodes []struct {
+			PullRequest prSummary `graphql:"... on PullRequest"`
+		}
+	} `graphql:"search(query: $query, type: ISSUE_ADVANCED, first: 25, after: $after)"`
+}
+
+type findQuery struct {
+	Repository struct {
+		PullRequest prSummary `graphql:"pullRequest(number: $number)"`
+	} `graphql:"repository(owner: $owner, name: $name)"`
+}
+
+type descriptionQuery struct {
+	Node struct {
+		PullRequest struct {
+			Body            string
+			ViewerCanUpdate bool
+		} `graphql:"... on PullRequest"`
+	} `graphql:"node(id: $id)"`
+}
+
 type detailQuery struct {
 	Node struct {
 		PullRequest prDetail `graphql:"... on PullRequest"`

@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+
+	gh "github.com/tristanmatthias/gh-review/internal/github"
 )
 
 // A Linker has a link to what's in focus: the selected pull request,
@@ -18,10 +20,11 @@ type Linker interface {
 	Link() (url, what string)
 }
 
-// A Brancher is on a pull request, open or selected (or on something of
-// one's, like a comment): B copies its branch's name.
-type Brancher interface {
-	Branch() string // "" when no pull request is in focus
+// An OnPR screen is on a pull request, open or selected (or on something of
+// one's, like a comment): B copies its branch's name, i reads its
+// description.
+type OnPR interface {
+	PR() (gh.PullRequest, bool) // false when none is in focus
 }
 
 // Clipboard puts text on the system clipboard with the platform's tool.
@@ -58,11 +61,8 @@ func CopyLink(url, what string) tea.Cmd {
 }
 
 // CopyBranch copies a pull request's branch name, the same two ways.
-func CopyBranch(name string) tea.Cmd {
-	if name == "" {
-		return Toast("no pull request selected")
-	}
-	return copyText(name, "🌿 copied branch "+name)
+func CopyBranch(pr gh.PullRequest) tea.Cmd {
+	return copyText(pr.HeadRef, "🌿 copied branch "+pr.HeadRef)
 }
 
 func copyText(text, done string) tea.Cmd {

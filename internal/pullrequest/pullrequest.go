@@ -27,6 +27,9 @@ type pane interface {
 	Update(tea.Msg) (tea.Cmd, bool)
 	View() *lipgloss.Layer
 	Help() []ui.HelpSection
+	// Goto moves to a place, and says whether it's there: not while what
+	// it's in is loading, when it's called again.
+	Goto(gh.Place) (tea.Cmd, bool)
 }
 
 // tabs declares the PR screen's tabs; the tab bar, number keys and click
@@ -63,6 +66,7 @@ type Model struct {
 	conv   *conversation.Model
 	diff   *diff.Model
 	checks *checks.Model
+	goal   *gh.Place // where a link goes, until it has loaded
 	w, h   int
 }
 
@@ -119,6 +123,40 @@ func (m *Model) ShowFiles() *Model {
 func (m *Model) Init() tea.Cmd { return tea.Batch(m.s.Load(), m.s.LoadChecks()) }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
+	cmd := tea.Batch(m.update(msg), m.arrive())
+	if m.pane() == pane(m.diff) {
+		cmd = tea.Batch(cmd, m.diff.Fetch()) // the file it's now on, if all of it is wanted
+	}
+	return cmd
+}
+
+// Goto opens the tab p is in, and goes to it there as soon as it has
+// loaded, unless you do something else first.
+func (m *Model) Goto(p gh.Place) tea.Cmd {
+	if p.Tab == gh.TabNone {
+		return nil
+	}
+	m.show(int(p.Tab - gh.TabConversation)) // in the order of tabs
+	m.goal = &p
+	return m.arrive()
+}
+
+func (m *Model) arrive() tea.Cmd {
+	if m.goal == nil {
+		return nil
+	}
+	cmd, done := m.pane().Goto(*m.goal)
+	if done {
+		m.goal = nil
+	}
+	return cmd
+}
+
+func (m *Model) update(msg tea.Msg) tea.Cmd {
+	switch msg.(type) {
+	case tea.KeyPressMsg, ui.ClickMsg, ui.WheelMsg:
+		m.goal = nil
+	}
 	switch msg := msg.(type) {
 	case session.LoadedMsg:
 		if msg.S != m.s {
@@ -142,6 +180,18 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case checks.LogMsg, checks.JobsMsg:
 		cmd, _ := m.checks.Update(msg)
 		return cmd
+	case diff.WholeMsg:
+		if msg.S != m.s {
+			return nil
+		}
+		cmd, _ := m.diff.Update(msg)
+		return cmd
+	case ui.DescribedMsg: // a task ticked in its description, over this
+		if d := m.s.Detail; d != nil && msg.ID == m.s.PR.ID {
+			d.Body = msg.Body
+			m.s.Version++
+		}
+		return nil
 	case session.UndoMsg:
 		if msg.S != m.s {
 			return nil
@@ -345,8 +395,8 @@ func (m *Model) Link() (string, string) {
 	return m.s.PR.URL, "pull request"
 }
 
-// Branch is the pull request's, for B.
-func (m *Model) Branch() string { return m.s.PR.HeadRef }
+// PR is the pull request.
+func (m *Model) PR() (gh.PullRequest, bool) { return m.s.PR, true }
 
 // canEdit is whether you may change the pull request: it's open and you
 // have write access.

@@ -17,7 +17,7 @@ func (r Root) SetSize(w, h int)           { r.Model.Update(tea.WindowSizeMsg{Wid
 func (r Root) View() *lipgloss.Layer      { return lipgloss.NewLayer(r.Model.View().Content) }
 func (r Root) Help() []ui.HelpSection     { return r.helpSections() }
 func (r Root) Crumb() string              { return r.top().Crumb() }
-func (r Root) Typing() bool               { return r.top().Typing() || r.composer.Open }
+func (r Root) Typing() bool               { return r.top().Typing() || r.composer.Open || r.ask != nil }
 
 // Top is the screen currently shown.
 func (r Root) Top() ui.Screen { return r.top() }
@@ -30,6 +30,10 @@ func (r Root) Overlay() string {
 	switch {
 	case r.composer.Open:
 		return "composer"
+	case r.ask != nil:
+		return "ask"
+	case r.desc != nil:
+		return "description"
 	case r.update.open:
 		return "update"
 	case r.help.Open:
@@ -54,6 +58,12 @@ func (r Root) Shots() []ui.Shot {
 			Doc: "Copies the link to whatever is selected, on any screen: the pull request in the reviews, the comment in the inbox feed, the comment or thread in a conversation, the thread or line in a diff. Paste it into chat or an issue. It works over ssh too, through the terminal."},
 		{Name: "copy-branch", Title: "Copy branch name", Icon: "🌿", KeyLabel: ui.K.App.CopyBranch.Label(), Pkg: "app", Keys: ui.K.App.CopyBranch.Press(),
 			Doc: "Copies the branch name of the pull request you're on, ready for `git switch`: the one that's open, on any of its tabs, or the one selected in Updates, Reviews or the inbox, a comment's included."},
+		{Name: "description", Title: "Read the description", Icon: "📰", KeyLabel: ui.K.App.Describe.Label(), Pkg: "app", Keys: ui.K.App.Describe.Press(),
+			Featured: "Read any pull request's description from wherever you are, without losing your place.",
+			Doc:      "Opens the description of the pull request you're on, in front of whatever you're doing: the one that's open, on any of its tabs and in zen mode, or the one selected in Updates, Reviews or the inbox. It's the description as you'd read it in the [conversation](@pullrequest/conversation): `/` finds, `]` and `enter` tick tasks and open sections. `i` again, or `esc`, puts you back where you were."},
+		{Name: "open-link", Title: "Open a link", Icon: "🎫", KeyLabel: ui.K.App.GoTo.Label(), Pkg: "app", Keys: ui.K.App.GoTo.Press(), Type: "acme/api#412",
+			Featured: "Paste any link, anywhere: a pull request, a comment, a line of code or of a failing log. It opens right there.",
+			Doc:      "Opens what a link goes to, at the exact spot: a pull request, a comment, thread or review, a file or line of the diff, or a workflow run, job, step or line of its log. Whatever `y` copies, this opens, and so do links copied from GitHub. You don't need the key: paste the link on any screen. `O` gives you a field to type in. It finds the link in the middle of a pasted message, and also takes Graphite's links and `owner/repo#12`. `gh review <link>` starts there."},
 		{Name: "update-available", Title: "Updates", Icon: "⬆️", Pkg: "app", Msg: updateFoundMsg{demoRelease},
 			Doc: "When a new version is released, its notes open on launch: `u` upgrades in place, `s` skips that version, `esc` asks again next time. `gh review update` does the same from the shell."},
 	}

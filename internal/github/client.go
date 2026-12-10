@@ -4,8 +4,10 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"net/url"
 	"os/exec"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -20,6 +22,7 @@ type Client struct {
 	gql    *api.GraphQLClient
 	diff   *api.RESTClient
 	rest   *api.RESTClient // JSON, and job logs
+	raw    *api.RESTClient // files
 	viewer func() (string, error)
 	name   func() (string, error)
 }
@@ -48,7 +51,12 @@ func NewWithOptions(opts api.ClientOptions) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Client{gql: gql, diff: diff, rest: rest}
+	opts.Headers = map[string]string{"Accept": "application/vnd.github.raw+json"}
+	raw, err := api.NewRESTClient(opts)
+	if err != nil {
+		return nil, err
+	}
+	c := &Client{gql: gql, diff: diff, rest: rest, raw: raw}
 	who := sync.OnceValues(func() (viewerQuery, error) {
 		var q viewerQuery
 		err := c.gql.Query("Viewer", &q, nil)
@@ -138,6 +146,80 @@ func (c *Client) PullRequests() ([]PullRequest, error) {
 	return out, nil
 }
 
+// History is a page of every pull request you've had a part in, open,
+// merged or closed, the latest first.
+type History struct {
+	PRs   []PullRequest
+	Total int    // how many there are, on every page
+	Next  string // the next page, "" on the last
+}
+
+// History finds the pull requests you wrote, reviewed or were otherwise
+// involved in, whose titles have words in them, if any: "@sam" finds the
+// ones Sam wrote. after is the page before's Next.
+func (c *Client) History(words, after string) (History, error) {
+	var q historyQuery
+	vars := map[string]any{"query": graphql.String(historySearch(words)), "after": (*graphql.String)(nil)}
+	if after != "" {
+		vars["after"] = graphql.NewString(graphql.String(after))
+	}
+	if err := c.gql.Query("History", &q, vars); err != nil {
+		return History{}, err
+	}
+	h := History{Total: q.Search.IssueCount}
+	if q.Search.PageInfo.HasNextPage {
+		h.Next = q.Search.PageInfo.EndCursor
+	}
+	for _, n := range q.Search.Nodes {
+		h.PRs = append(h.PRs, n.PullRequest.toDomain())
+	}
+	return h, nil
+}
+
+var notWord = regexp.MustCompile(`[^\p{L}\p{N}_.@-]+`)
+
+func historySearch(words string) string {
+	q := "is:pr (involves:@me OR reviewed-by:@me) archived:false sort:updated-desc"
+	title := false
+	for _, w := range strings.Fields(notWord.ReplaceAllString(words, " ")) {
+		if who, ok := strings.CutPrefix(w, "@"); ok {
+			if who = strings.Trim(who, "@."); who != "" {
+				q += " author:" + who
+			}
+			continue
+		}
+		q += ` "` + w + `"` // quoted, so OR and the like are only words
+		title = true
+	}
+	if title {
+		q += " in:title"
+	}
+	return q
+}
+
+// Find is the pull request r names, or that what it names is on.
+func (c *Client) Find(r Ref) (PullRequest, error) {
+	if r.Number == 0 {
+		n, err := c.pullOf(r)
+		if err != nil {
+			return PullRequest{}, err
+		}
+		r.Number = n
+	}
+	var q findQuery
+	owner, name, _ := strings.Cut(r.Repo, "/")
+	err := c.gql.Query("Find", &q, map[string]any{"owner": graphql.String(owner), "name": graphql.String(name), "number": graphql.Int(r.Number)})
+	return q.Repository.PullRequest.toDomain(), err
+}
+
+// Description is a pull request's text as it is now, and whether you may
+// change it.
+func (c *Client) Description(id string) (body string, canEdit bool, err error) {
+	var q descriptionQuery
+	err = c.gql.Query("Description", &q, map[string]any{"id": graphql.ID(id)})
+	return q.Node.PullRequest.Body, q.Node.PullRequest.ViewerCanUpdate, err
+}
+
 func (c *Client) Detail(id string) (*Detail, error) {
 	var q detailQuery
 	if err := c.gql.Query("Detail", &q, map[string]any{"id": graphql.ID(id)}); err != nil {
@@ -148,7 +230,20 @@ func (c *Client) Detail(id string) (*Detail, error) {
 
 // Diff returns the unified diff of the pull request.
 func (c *Client) Diff(repo string, number int) (string, error) {
-	resp, err := c.diff.Request("GET", fmt.Sprintf("repos/%s/pulls/%d", repo, number), nil)
+	return read(c.diff, fmt.Sprintf("repos/%s/pulls/%d", repo, number))
+}
+
+// File is a file's contents at a commit.
+func (c *Client) File(repo, sha, path string) (string, error) {
+	parts := strings.Split(path, "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	return read(c.raw, fmt.Sprintf("repos/%s/contents/%s?ref=%s", repo, strings.Join(parts, "/"), sha))
+}
+
+func read(c *api.RESTClient, path string) (string, error) {
+	resp, err := c.Request("GET", path, nil)
 	if err != nil {
 		return "", err
 	}

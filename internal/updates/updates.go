@@ -472,12 +472,12 @@ func (m *Model) Link() (string, string) {
 	return m.cur().pr.URL, "pull request"
 }
 
-// Branch is the selected pull request's, for B.
-func (m *Model) Branch() string {
+// PR is the selected card's pull request.
+func (m *Model) PR() (gh.PullRequest, bool) {
 	if !m.hasCard() {
-		return ""
+		return gh.PullRequest{}, false
 	}
-	return m.cur().pr.HeadRef
+	return m.cur().pr, true
 }
 
 // ---- view ----

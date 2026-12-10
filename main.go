@@ -23,6 +23,7 @@ const usage = `gh-review: a TUI for GitHub pull request reviews
 
 Usage:
   gh review            open the TUI
+  gh review <link>     open a pull request, or a comment, line or job on one; or owner/repo#12
   gh review update     install the latest release
   gh review version    print the version
   gh review --demo     try it on a simulated project (no login needed)
@@ -37,10 +38,16 @@ func main() {
 		w.Latency = 150 * time.Millisecond // enough to see loading states
 		_ = os.Setenv("GH_REVIEW_NO_UPDATE_CHECK", "1")
 		_ = os.Setenv("GH_REVIEW_STATE_DIR", filepath.Join(os.TempDir(), "gh-review-demo"))
-		run(w.Client())
+		run(w.Client(), nil)
 		return
 	}
+	var start *gh.Ref
 	if len(os.Args) > 1 {
+		if r, ok := gh.ParseRef(os.Args[1]); ok {
+			start = &r
+		}
+	}
+	if len(os.Args) > 1 && start == nil {
 		switch os.Args[1] {
 		case "update", "upgrade":
 			if err := update.Run(os.Stdout); err != nil {
@@ -62,15 +69,19 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	run(client)
+	run(client, start)
 }
 
-func run(client *gh.Client) {
+// run opens the app, on a pull request if start names one.
+func run(client *gh.Client, start *gh.Ref) {
 	m := app.New(client,
 		app.Page{Title: "Updates", Emoji: "✨", Key: ui.K.App.Updates, Screen: updates.New(client)},
 		app.Page{Title: "Reviews", Emoji: "👀", Key: ui.K.App.Reviews, Screen: reviews.New(client)},
 		app.Page{Title: "Inbox", Emoji: "📥", Key: ui.K.App.Inbox, Screen: inbox.New(client)},
 	)
+	if start != nil {
+		m.Open(*start)
+	}
 	if _, err := tea.NewProgram(m).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

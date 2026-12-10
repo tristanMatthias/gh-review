@@ -24,6 +24,8 @@ comment or fold; scroll the pane under the pointer.
 | 🌐 | [Open in browser](#open-in-browser) | <kbd>o</kbd> |
 | 🔗 | [Copy link](#copy-link) | <kbd>y</kbd> |
 | 🌿 | [Copy branch name](#copy-branch) | <kbd>B</kbd> |
+| 📰 | [Read the description](#description) | <kbd>i</kbd> |
+| 🎫 | [Open a link](#open-link) | <kbd>O</kbd> |
 | ⬆️ | [Updates](#update-available) |  |
 
 <a id="help"></a>
@@ -75,6 +77,30 @@ Copies the branch name of the pull request you're on, ready for `git switch`: th
 ![Copy branch name](screenshots/copy-branch.svg)
 
 <sub>From launch: <kbd>P</kbd> <kbd>B</kbd></sub>
+
+<a id="description"></a>
+
+### 📰 Read the description <kbd>i</kbd>
+
+<!-- featured: Read any pull request's description from wherever you are, without losing your place. -->
+
+Opens the description of the pull request you're on, in front of whatever you're doing: the one that's open, on any of its tabs and in zen mode, or the one selected in Updates, Reviews or the inbox. It's the description as you'd read it in the [conversation](../pullrequest/conversation/README.md): `/` finds, `]` and `enter` tick tasks and open sections. `i` again, or `esc`, puts you back where you were.
+
+![Read the description](screenshots/description.svg)
+
+<sub>From launch: <kbd>P</kbd> <kbd>i</kbd></sub>
+
+<a id="open-link"></a>
+
+### 🎫 Open a link <kbd>O</kbd>
+
+<!-- featured: Paste any link, anywhere: a pull request, a comment, a line of code or of a failing log. It opens right there. -->
+
+Opens what a link goes to, at the exact spot: a pull request, a comment, thread or review, a file or line of the diff, or a workflow run, job, step or line of its log. Whatever `y` copies, this opens, and so do links copied from GitHub. You don't need the key: paste the link on any screen. `O` gives you a field to type in. It finds the link in the middle of a pasted message, and also takes Graphite's links and `owner/repo#12`. `gh review <link>` starts there.
+
+![Open a link](screenshots/open-link.svg)
+
+<sub>From launch: <kbd>P</kbd> <kbd>O</kbd></sub>
 
 <a id="update-available"></a>
 

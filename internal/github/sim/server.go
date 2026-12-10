@@ -34,7 +34,8 @@ type request struct {
 var (
 	opName   = regexp.MustCompile(`^(query|mutation)\s+(\w+)`)
 	pullPath = regexp.MustCompile(`/repos/([^/]+/[^/]+)/pulls/(\d+)$`)
-	ciPath   = regexp.MustCompile(`/repos/([^/]+/[^/]+)/(actions/runs|actions/runs/(\d+)/jobs|actions/runs/(\d+)/rerun-failed-jobs|actions/jobs/(\d+)/logs|commits/(\w+)/check-runs|commits/(\w+)/statuses)$`)
+	filePath = regexp.MustCompile(`/repos/([^/]+/[^/]+)/contents/(.+)$`)
+	ciPath   = regexp.MustCompile(`/repos/([^/]+/[^/]+)/(actions/runs|actions/runs/(\d+)/jobs|actions/runs/(\d+)/rerun-failed-jobs|actions/jobs/(\d+)/logs|commits/(\w+)/check-runs|commits/(\w+)/statuses|actions/runs/(\d+)|actions/jobs/(\d+)|commits/(\w+)/pulls)$`)
 )
 
 // RoundTrip makes World an http.RoundTripper standing in for api.github.com.
@@ -49,6 +50,19 @@ func (w *World) RoundTrip(r *http.Request) (*http.Response, error) {
 		n, _ := strconv.Atoi(m[2])
 		if p := w.prByNumber(m[1], n); p != nil {
 			return reply(r, 200, p.Diff()), nil
+		}
+		return reply(r, 404, `{"message":"Not Found"}`), nil
+	}
+	if m := filePath.FindStringSubmatch(r.URL.Path); m != nil {
+		for _, p := range w.PRs {
+			if p.Repo != m[1] || p.sha() != r.URL.Query().Get("ref") {
+				continue
+			}
+			for _, f := range p.Files {
+				if f.Path == m[2] {
+					return reply(r, 200, f.whole()), nil
+				}
+			}
 		}
 		return reply(r, 404, `{"message":"Not Found"}`), nil
 	}
@@ -105,6 +119,24 @@ func (w *World) query(op string, vars map[string]any) (any, error) {
 		return w.search(vars, func(p *PR) obj { return w.summary(p) }), nil
 	case "Inbox":
 		return w.search(vars, func(p *PR) obj { return w.feed(p) }), nil
+	case "History":
+		return w.past(vars), nil
+	case "Find":
+		owner, _ := vars["owner"].(string)
+		name, _ := vars["name"].(string)
+		n, _ := vars["number"].(float64)
+		p := w.prByNumber(owner+"/"+name, int(n))
+		if p == nil {
+			return nil, fmt.Errorf("could not resolve to a PullRequest with the number of %d", int(n))
+		}
+		return obj{"repository": obj{"pullRequest": w.summary(p)}}, nil
+	case "Description":
+		id, _ := vars["id"].(string)
+		p := w.pr(id)
+		if p == nil {
+			return nil, fmt.Errorf("could not resolve to a node with the global id of '%s'", id)
+		}
+		return obj{"node": obj{"body": p.Body, "viewerCanUpdate": true}}, nil
 	case "Body":
 		id, _ := vars["id"].(string)
 		if p := w.pr(id); p != nil {
@@ -158,6 +190,39 @@ func (w *World) search(vars map[string]any, shape func(*PR) obj) obj {
 	return obj{"search": obj{"nodes": nodes}}
 }
 
+// historyPage is how many pull requests a page of the history has: fewer
+// than GitHub's, so the demo has more than one.
+const historyPage = 10
+
+var quoted = regexp.MustCompile(`"([^"]+)"`)
+
+// past answers History: everything the viewer had a part in, in any
+// state, with the words asked for in its title.
+func (w *World) past(vars map[string]any) obj {
+	q, _ := vars["query"].(string)
+	after, _ := vars["after"].(string)
+	from, _ := strconv.Atoi(after)
+	me := w.Viewer.Login
+	prs := slices.DeleteFunc(slices.Clone(w.PRs), func(p *PR) bool {
+		if _, who, ok := strings.Cut(q, "author:"); ok && strings.Fields(who)[0] != p.Author.Login {
+			return true
+		}
+		for _, m := range quoted.FindAllStringSubmatch(q, -1) {
+			if !strings.Contains(strings.ToLower(p.Title), strings.ToLower(m[1])) {
+				return true
+			}
+		}
+		return p.Author.Login != me && !p.Involved && !slices.ContainsFunc(p.Reviews, func(r Review) bool { return r.Author.Login == me })
+	})
+	slices.SortFunc(prs, func(a, b *PR) int { return b.Updated.Compare(a.Updated) })
+	to := min(from+historyPage, len(prs))
+	nodes := []obj{}
+	for _, p := range prs[min(from, to):to] {
+		nodes = append(nodes, w.summary(p))
+	}
+	return obj{"search": obj{"issueCount": len(prs), "nodes": nodes, "pageInfo": obj{"hasNextPage": to < len(prs), "endCursor": strconv.Itoa(to)}}}
+}
+
 func actor(u User) obj {
 	t := "User"
 	if u.Bot {
@@ -194,7 +259,7 @@ func (w *World) summary(p *PR) obj {
 }
 
 func (w *World) commentNode(p *PR, c Comment) obj {
-	return obj{"id": c.ID, "body": c.Body, "url": p.url() + "#" + c.ID, "createdAt": c.At, "author": actor(c.Author), "reactionGroups": w.reactions(c.Reactions),
+	return obj{"id": c.ID, "body": c.Body, "url": p.url() + "#issuecomment-" + c.ID, "createdAt": c.At, "author": actor(c.Author), "reactionGroups": w.reactions(c.Reactions),
 		"viewerDidAuthor": c.Author.Login == w.Viewer.Login, "viewerCanUpdate": c.Author.Login == w.Viewer.Login}
 }
 
@@ -215,7 +280,7 @@ func (w *World) threadNode(p *PR, t Thread, last int) obj {
 	nodes := make([]obj, len(cs))
 	for i, c := range cs {
 		n := w.commentNode(p, c)
-		n["diffHunk"] = t.Hunk
+		n["url"], n["diffHunk"] = p.url()+"#discussion_r"+c.ID, t.Hunk
 		if t.ReviewID != "" {
 			n["pullRequestReview"] = obj{"id": t.ReviewID}
 		} else {
@@ -597,6 +662,26 @@ func (w *World) actions(r *http.Request, repo string, m []string) *http.Response
 		return ok(obj{"check_runs": out})
 	case m[7] != "":
 		return ok([]obj{})
+	case m[8] != "":
+		if p, run := find(id(m[8])); run != nil {
+			return ok(obj{"id": run.ID, "head_sha": run.SHA, "pull_requests": []obj{{"number": p.Number}}})
+		}
+	case m[9] != "":
+		for _, p := range w.PRs {
+			for _, run := range p.Runs {
+				for _, j := range run.Jobs {
+					if p.Repo == repo && j.ID == id(m[9]) {
+						return ok(obj{"id": j.ID, "run_id": run.ID, "head_sha": run.SHA})
+					}
+				}
+			}
+		}
+	case m[10] != "":
+		out := []obj{}
+		if p := bySHA(m[10]); p != nil {
+			out = append(out, obj{"number": p.Number, "state": strings.ToLower(p.State), "head": obj{"sha": p.sha()}})
+		}
+		return ok(out)
 	}
 	return reply(r, 404, `{"message":"Not Found"}`)
 }

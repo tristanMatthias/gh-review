@@ -111,6 +111,17 @@ func (l *log) place(j gh.Job, n int) (step, line int) {
 	return step, n - first + 1
 }
 
+// line is place backwards: where line n of a step (by its number) is.
+func (l *log) line(j gh.Job, step, n int) int {
+	first := 0
+	for i, s := range j.Steps {
+		if s.Number == step {
+			first = max(0, l.stepLine(j, i))
+		}
+	}
+	return max(0, min(first+n-1, len(l.lines)-1))
+}
+
 // start is where to open the log for row r: the step's first line, or
 // the job's first error (else its end, where a failure usually is).
 func (l *log) start(r row, j gh.Job) int {

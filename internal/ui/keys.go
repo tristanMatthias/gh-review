@@ -36,7 +36,7 @@ func Digit(msg tea.KeyPressMsg) int {
 // Global is the keys the app takes on every screen, before the screen
 // sees them (unless it's typing).
 func Global() []Key {
-	return []Key{K.App.Help, K.App.CopyLink, K.App.CopyBranch, K.App.Open, K.App.Reviews, K.App.Inbox, K.App.Updates, K.App.ForceQuit}
+	return []Key{K.App.Help, K.App.CopyLink, K.App.CopyBranch, K.App.Open, K.App.Describe, K.App.GoTo, K.App.Reviews, K.App.Inbox, K.App.Updates, K.App.ForceQuit}
 }
 
 // K is every key gh-review uses, by what it does. Bindings refer to keys
@@ -47,7 +47,7 @@ func Global() []Key {
 //	if ui.K.Dialog.Yes.Matches(msg) { … }
 var K = struct {
 	// App works everywhere.
-	App struct{ Help, Quit, ForceQuit, CopyLink, CopyBranch, Open, Back, Reviews, Inbox, Updates Key }
+	App struct{ Help, Quit, ForceQuit, CopyLink, CopyBranch, Open, Describe, GoTo, Back, Reviews, Inbox, Updates Key }
 	// Nav moves around lists and panes.
 	Nav struct {
 		Down, Up, HalfDown, HalfUp, Top, Bottom Key
@@ -71,6 +71,8 @@ var K = struct {
 	PR struct{ Title, Merge, Draft, Submit, Zen, Squash, MergeCommit, Rebase, Approve, RequestChanges Key }
 	// Reviews is the dashboard's own.
 	Reviews struct{ FoldStack Key }
+	// Inbox is the list of comments' own.
+	Inbox struct{ ByTime Key }
 	// Conversation is a pull request's discussion.
 	Conversation struct{ Read, ShowInDiff, Close, NextItem, PrevItem Key }
 	// Diff is the files changed: panes, files, and vim motions.
@@ -78,6 +80,7 @@ var K = struct {
 		Range, FileViewed, HideViewed                  Key
 		NextUnviewed, PrevUnviewed, NextFile, PrevFile Key
 		Split, Layout, Tree, FoldThread, Command       Key
+		WholeFile                                      Key
 		SearchBack, NextMatch, PrevMatch               Key
 		LineStart, LineEnd, BlockUp, BlockDown         Key
 		NextHunk, PrevHunk, NextChange, PrevChange     Key
@@ -100,8 +103,8 @@ var K = struct {
 	// Help closes the ? overlay.
 	Help struct{ Close Key }
 }{
-	App: struct{ Help, Quit, ForceQuit, CopyLink, CopyBranch, Open, Back, Reviews, Inbox, Updates Key }{
-		Help: key("?"), Quit: key("q"), ForceQuit: key("ctrl+c"), CopyLink: key("y"), CopyBranch: key("B"), Open: key("o"), Back: key("esc", "q"),
+	App: struct{ Help, Quit, ForceQuit, CopyLink, CopyBranch, Open, Describe, GoTo, Back, Reviews, Inbox, Updates Key }{
+		Help: key("?"), Quit: key("q"), ForceQuit: key("ctrl+c"), CopyLink: key("y"), CopyBranch: key("B"), Open: key("o"), Describe: key("i"), GoTo: key("O"), Back: key("esc", "q"),
 		Reviews: key("P"), Inbox: key("I"), Updates: key("U"),
 	},
 	Nav: struct {
@@ -131,6 +134,7 @@ var K = struct {
 		Approve: key("ctrl+y"), RequestChanges: key("ctrl+x"),
 	},
 	Reviews: struct{ FoldStack Key }{FoldStack: key("enter", "l", "space")},
+	Inbox:   struct{ ByTime Key }{ByTime: key("T")},
 	Conversation: struct{ Read, ShowInDiff, Close, NextItem, PrevItem Key }{
 		Read: key("enter"), ShowInDiff: key("d"), Close: key("esc", "h", "left", "q"),
 		NextItem: key("n", "J"), PrevItem: key("p", "K"),
@@ -139,6 +143,7 @@ var K = struct {
 		Range, FileViewed, HideViewed                  Key
 		NextUnviewed, PrevUnviewed, NextFile, PrevFile Key
 		Split, Layout, Tree, FoldThread, Command       Key
+		WholeFile                                      Key
 		SearchBack, NextMatch, PrevMatch               Key
 		LineStart, LineEnd, BlockUp, BlockDown         Key
 		NextHunk, PrevHunk, NextChange, PrevChange     Key
@@ -148,7 +153,7 @@ var K = struct {
 		Range:      key("v", "V"),
 		FileViewed: key("m"), HideViewed: key("H"),
 		NextUnviewed: key("n"), PrevUnviewed: key("p"), NextFile: key("J"), PrevFile: key("K"),
-		Split: key("s"), Layout: key("`"), Tree: key("t"), FoldThread: key("space", "enter"), Command: key(":"),
+		Split: key("s"), Layout: key("`"), Tree: key("t"), FoldThread: key("space", "enter"), Command: key(":"), WholeFile: key("f"),
 
 		LineStart: key("0"), LineEnd: key("$"), BlockUp: key("{"), BlockDown: key("}"),
 		NextHunk: key("] ]"), PrevHunk: key("[ ["), NextChange: key("] c"), PrevChange: key("[ c"),

@@ -26,7 +26,7 @@ type Model struct {
 	rows       []row
 	scroll     ui.List // the code view
 	tree       ui.List // the sidebar; its cursor follows m.file
-	built      [6]int  // file, width, session version, fold version, theme version, split
+	built      [7]int  // file, width, session version, fold version, theme version, split, whole file
 	hl         map[*gitdiff.TextFragment][]ui.Line
 	expanded   ui.Folds // resolved threads opened by the user
 	collapsed  ui.Folds // unresolved threads folded by the user
@@ -51,6 +51,7 @@ type Model struct {
 	searchBack bool   // it was a ? search
 	filter     string // narrows the file list
 
+	whole    whole
 	zen      zen
 	read     map[string]*readFile // by path; loaded when first needed
 	numbered map[*gitdiff.File]*fileLines
@@ -92,7 +93,8 @@ func (m *Model) toggleSplit() tea.Cmd {
 func New(s *session.Session) *Model {
 	p := ui.TextInput()
 	p.Prompt = ""
-	return &Model{s: s, numbered: map[*gitdiff.File]*fileLines{}, visual: -1, built: [6]int{-1}, prompt: p,
+	return &Model{s: s, numbered: map[*gitdiff.File]*fileLines{}, visual: -1, built: [7]int{-1}, prompt: p,
+		whole:    whole{on: wholeSetting.Get(false), text: map[string]*contents{}, hunks: map[*gitdiff.File]*gitdiff.TextFragment{}},
 		hideTree: hideTreeSetting.Get(false), hideViewed: hideViewedSetting.Get(false), treeMode: treeModeSetting.Get(0) % len(layouts),
 		split: splitSetting.Get(false), vim: vimSetting.Get(false),
 		hl: map[*gitdiff.TextFragment][]ui.Line{}, expanded: ui.Folds{}, collapsed: ui.Folds{}}
@@ -189,6 +191,8 @@ var sharedKeys = ui.Keymap[*Model]{
 	{Key: ui.K.Diff.PrevFile, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, false) }},
 	{Key: ui.K.Diff.FileViewed, Help: "viewed", Icon: "☑️", When: func(m *Model) bool { return len(m.s.Files) > 0 && m.s.Detail != nil }, Do: (*Model).toggleViewed, Shot: "pr-file-viewed", Featured: "Tick off files as you go. It's GitHub's own checkbox, so the web stays in sync.", Doc: "Marks the current file viewed, the same checkbox as on github.com, so it stays in sync with the web. Viewed files are ticked in the file list, and `n`/`p` skip them."},
 	{Key: ui.K.Diff.Split, Help: "side by side", Icon: "🪞", Do: (*Model).toggleSplit, Shot: "pr-files-split", Featured: "Read a change side by side, old on the left and new on the right.", Doc: "Shows the old and new file side by side instead of one above the other. Press `s` again to go back. gh-review remembers this choice; on a narrow window it shows the unified diff until there's room."},
+	{Key: ui.K.Diff.WholeFile, Help: "whole file", Icon: "🔭", Do: (*Model).toggleWhole, Shot: "pr-files-whole", ShotSetup: []string{"J", "J"}, Featured: "See the whole file around a change, not just the few lines GitHub shows.",
+		Doc: "Shows the whole file, with its changes in place, instead of only the lines around each change. The line you're on stays put. `]c` and `[c` jump between the changes, and `/` searches all of it. Press `f` again to go back; gh-review remembers this choice. GitHub only takes comments on lines that are in the diff."},
 	{Key: ui.K.Diff.Layout, Help: "tree view", Icon: "🌲", When: (*Model).listing, Do: (*Model).cycleLayout, Shot: "pr-files-tree-view", Doc: "Cycles the file list between a directory tree and a flat list of paths."},
 	{Key: ui.K.Diff.HideViewed, Help: "hide viewed", Icon: "🙈", When: (*Model).listing, Do: (*Model).toggleHideViewed, ShotSetup: []string{"m"},
 		Doc: "Hides the files you've marked viewed from the file list, so only what's left to review is there. Press `H` again to show them all. gh-review remembers this choice."},
@@ -236,6 +240,9 @@ func (m *Model) Typing() bool { return m.promptKind != "" }
 // Handles reports whether the diff wants this key (so the parent can fall
 // back to its own bindings otherwise).
 func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
+	if f, ok := msg.(WholeMsg); ok {
+		return m.fetched(f), true
+	}
 	m.ensure()
 	m.inTree = m.inTree && m.hasList()
 	switch msg := msg.(type) {
@@ -316,15 +323,46 @@ func (m *Model) Focus(path string, line int, side gh.Side) {
 			break
 		}
 	}
+	m.land(side, line)
+}
+
+// land puts the cursor on a line of the file on screen, if it's there.
+func (m *Model) land(side gh.Side, line int) bool {
 	m.inTree = false
 	m.ensure()
 	for i, r := range m.rows {
 		if r.kind == rowCode && r.at(side, line) {
 			m.code().Set(i)
 			m.code().ScrollTo(max(0, i-m.paneH()/3))
-			return
+			return true
 		}
 	}
+	return false
+}
+
+// Goto shows the line a link goes to. One outside the diff needs the whole
+// file, so that's shown.
+func (m *Model) Goto(p gh.Place) (tea.Cmd, bool) {
+	if len(m.s.Files) == 0 {
+		return nil, false
+	}
+	if p.File == "" && p.Sum == "" {
+		return nil, true // the tab will do
+	}
+	i := slices.IndexFunc(m.s.Files, func(f *gitdiff.File) bool { return pathOf(f) == p.File || pathSum(pathOf(f)) == p.Sum })
+	if i < 0 {
+		return ui.Toast("that file isn't in this pull request any more"), true
+	}
+	m.selectFile(i)
+	if p.Line == 0 || m.land(p.Side, p.Line) {
+		return nil, true
+	}
+	f := m.s.Files[i]
+	if c := m.whole.text[m.wholeKey(f)]; partial(f) && (!m.whole.on || c == nil || c.loading) {
+		m.whole.on = true // for now: what you chose with f is kept
+		return m.Fetch(), false
+	}
+	return ui.Toast("that line isn't in the file any more"), true
 }
 
 // ---- state ----
@@ -343,14 +381,25 @@ func (m *Model) ensure() {
 		}
 	}
 	m.file = max(0, min(m.file, len(m.s.Files)-1))
-	key := [6]int{m.file, m.diffW(), m.s.Version, m.folds, int(ui.ThemeVersion.Load()), b2i(m.splitOn())}
+	key := [7]int{m.file, m.diffW(), m.s.Version, m.folds, int(ui.ThemeVersion.Load()), b2i(m.splitOn()), b2i(m.wholeHunk(m.s.Files[m.file]) != nil)}
 	if key == m.built {
 		return
+	}
+	var was row
+	up := m.scroll.Cursor - m.scroll.Offset()
+	if r := m.cur(); r != nil && key[0] == m.built[0] && key[6] != m.built[6] {
+		was = *r
+	} else {
+		was.kind = rowHunk // nothing to stay on
+	}
+	if key[6] != m.built[6] {
+		m.visual = -1 // its rows have moved
 	}
 	m.built = key
 	m.rows = m.build(m.s.Files[m.file], m.diffW(), m.splitOn())
 	m.code().Set(m.scroll.Cursor)
 	m.snap(1)
+	m.stayOn(was, up)
 }
 
 func (m *Model) selectFile(i int) {
@@ -364,6 +413,9 @@ func (m *Model) selectFile(i int) {
 	m.file, m.scroll, m.visual, m.xoff, m.picked = i, ui.List{}, -1, 0, true
 	m.ensure()
 	m.snap(1)
+	if m.built[6] == 1 && !m.cur().changed() { // a whole file opens on its first change
+		m.nextChange(1)
+	}
 	m.revealFile()
 }
 
@@ -413,6 +465,9 @@ func (m *Model) commentLine() tea.Cmd {
 	start := end
 	if m.visual >= 0 {
 		start, end = min(m.visual, end), max(m.visual, end)
+	}
+	if !m.commentable(start) || !m.commentable(end) {
+		return ui.Toast("GitHub only takes comments on lines in the diff")
 	}
 	last := m.rows[end]
 	side, line := last.anchor()
@@ -600,6 +655,13 @@ func (m *Model) fileHeader(w int) string {
 	}
 	l := append(ui.L(ui.Gap(1), kindOf(f).Seg(), ui.S(" "+name+" ", ui.Title)), ui.Diffstat(add, del)...)
 	l = append(l, ui.S(fmt.Sprintf("   file %d/%d", slices.Index(m.order(), m.file)+1, len(m.s.Files)), ui.Dim))
+	if m.whole.on && partial(f) {
+		if c := m.whole.text[m.wholeKey(f)]; c != nil && c.loading {
+			l = append(append(l, ui.Gap(3)), ui.Busy("loading the whole file")...)
+		} else if m.built[6] == 1 {
+			l = append(l, ui.S("   whole file", ui.FgS(ui.Blue)))
+		}
+	}
 	if m.viewed(m.file) {
 		l = append(l, ui.S("   ✓ viewed", ui.FgS(ui.Green)))
 	}
@@ -740,6 +802,9 @@ func (m *Model) longest() int {
 	return n
 }
 
+// pathSum is how GitHub names a file in a link to its diff.
+func pathSum(path string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(path))) }
+
 // Link is the selected thread's, or the selected line's on github.com's
 // Files changed page, for y.
 func (m *Model) Link() (string, string) {
@@ -751,8 +816,10 @@ func (m *Model) Link() (string, string) {
 		return r.thread.Comments[0].URL, "thread"
 	case r.kind == rowCode:
 		side, line := r.anchor()
-		sum := sha256.Sum256([]byte(pathOf(m.s.Files[m.file])))
-		return fmt.Sprintf("%s/files#diff-%x%s%d", m.s.PR.URL, sum, map[gh.Side]string{gh.SideLeft: "L", gh.SideRight: "R"}[side], line), "line"
+		if !m.commentable(m.scroll.Cursor) { // not on that page: the file's own
+			return fmt.Sprintf("%s/blob/%s/%s#L%d", m.s.PR.RepoURL(), m.s.PR.HeadSHA, pathOf(m.s.Files[m.file]), line), "line"
+		}
+		return fmt.Sprintf("%s/files#diff-%s%s%d", m.s.PR.URL, pathSum(pathOf(m.s.Files[m.file])), map[gh.Side]string{gh.SideLeft: "L", gh.SideRight: "R"}[side], line), "line"
 	}
 	return "", ""
 }

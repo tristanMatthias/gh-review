@@ -40,6 +40,7 @@ what you haven't looked at yet. Press `I` from anywhere to come here.
 | ✅ | [Done](#inbox-done) | <kbd>x</kbd> |
 | 🧹 | [All done](#inbox-all-done) | <kbd>X</kbd> |
 | 🙈 | [Show done](#inbox-show-done) | <kbd>H</kbd> |
+| 🕐 | [By time](#inbox-by-time) | <kbd>T</kbd> |
 | 📁 | [Fold](#inbox-fold) | <kbd>space</kbd> |
 | 🔎 | [Search](#inbox-search) | <kbd>/</kbd> |
 | 📂 | [Open](#inbox-open) | <kbd>⏎</kbd> |
@@ -151,6 +152,18 @@ Shows what's done as well, struck through, or hides it again. gh-review remember
 ![Show done](screenshots/inbox-show-done.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>H</kbd></sub>
+
+<a id="inbox-by-time"></a>
+
+### 🕐 By time <kbd>T</kbd>
+
+<!-- featured: Your inbox by pull request, or simply newest first. -->
+
+Shows every comment in one list, the newest first, each saying which pull request it's on. Press `T` again to group them by pull request. gh-review remembers this choice.
+
+![By time](screenshots/inbox-by-time.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>T</kbd></sub>
 
 <a id="inbox-fold"></a>
 

@@ -40,6 +40,7 @@ type Model struct {
 	loading bool
 	err     error
 	filter  ui.Search
+	past    history // for All
 	w, h    int
 }
 
@@ -61,7 +62,7 @@ var keys = slices.Concat(ui.ListKeys(func(m *Model) *ui.List { return &m.list },
 		{Key: ui.K.List.Search, Help: "filter", Icon: "🔍", Do: func(m *Model) tea.Cmd { cmd := m.filter.Open(); m.resize(); return cmd }, Shot: "reviews-filter", Featured: "Find any PR as you type, across titles, repos, authors and branches.", ShotType: "auth",
 			Doc: "Narrows the list as you type, matching titles, repositories, authors and branch names. `enter` keeps the filter and returns to the list; `esc` clears it."},
 		{Key: ui.K.Nav.Cancel, Help: "clear filter", Icon: "🧹", Doc: "Clears the filter and shows the whole tab again.", ShotSetup: []string{"/", "a", "u", "t", "h", "enter"}, When: func(m *Model) bool { return m.filter.Query() != "" },
-			Do: func(m *Model) tea.Cmd { m.filter.Clear(); m.resize(); m.apply(); return nil }},
+			Do: func(m *Model) tea.Cmd { m.filter.Clear(); m.resize(); m.apply(); return m.find() }},
 		{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the list now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
 		{Key: ui.K.App.Quit, Help: "quit", Icon: "🚪", Doc: "Quits gh-review. `ctrl+c` quits from anywhere.", Do: func(*Model) tea.Cmd { return tea.Quit }},
 	})
@@ -77,6 +78,11 @@ func (m *Model) load() tea.Cmd {
 }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
+	cmd := m.update(msg)
+	return tea.Batch(cmd, m.more())
+}
+
+func (m *Model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case loadedMsg:
 		m.loading, m.err = false, msg.err
@@ -84,7 +90,18 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			m.all = msg.prs
 			m.apply()
 		}
-		return tea.Tick(refreshEvery, func(time.Time) tea.Msg { return tickMsg{} })
+		again := tea.Tick(refreshEvery, func(time.Time) tea.Msg { return tickMsg{} })
+		if m.past.started { // what's been merged or closed since
+			return tea.Batch(again, m.fetch(m.filter.Query(), ""))
+		}
+		return again
+	case historyMsg:
+		return m.found(msg)
+	case findMsg:
+		if m.onAll() && msg.words == m.filter.Query() && msg.words != m.past.words {
+			return m.fetch(msg.words, "")
+		}
+		return nil
 	case tickMsg:
 		return m.load()
 	case tea.KeyPressMsg:
@@ -93,6 +110,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			m.resize()
 			if changed {
 				m.apply()
+				return tea.Batch(cmd, m.find())
 			}
 			return cmd
 		}
@@ -128,7 +146,11 @@ func (m *Model) apply() {
 		keep = e.id()
 	}
 	m.visible = m.visible[:0]
-	for _, p := range m.all {
+	from := m.all
+	if m.onAll() {
+		from = m.everything()
+	}
+	for _, p := range from {
 		if tabs[m.tab].Match(p) && m.filter.Match(p.Title, p.Repo, fmt.Sprintf("#%d", p.Number), "@"+p.Author, p.HeadRef) {
 			m.visible = append(m.visible, p)
 		}
@@ -271,18 +293,21 @@ func (m *Model) View() *lipgloss.Layer {
 
 func (m *Model) tabBar() []*lipgloss.Layer {
 	t := ui.Tabs{Zone: "tab", Active: m.tab}
-	for _, tab := range tabs {
+	for i, tab := range tabs {
 		n := 0
 		for _, p := range m.all {
 			if tab.Match(p) {
 				n++
 			}
 		}
+		if i == len(tabs)-1 {
+			n = max(len(m.everything()), m.past.total)
+		}
 		t.Items = append(t.Items, ui.Tab{Title: tab.Title, Count: n})
 	}
 	out := t.Layers(1, 0)
-	if m.loading && len(m.all) > 0 {
-		busy := ui.Busy("refreshing")
+	if older := m.onAll() && m.past.loading; older || m.loading && len(m.all) > 0 {
+		busy := ui.Busy(map[bool]string{true: "loading older ones", false: "refreshing"}[older && !m.loading])
 		out = append(out, lipgloss.NewLayer(busy.Render(busy.Width(), nil)).X(1+t.Width()+1).Y(0))
 	}
 	return out
@@ -296,10 +321,10 @@ func (m *Model) Link() (string, string) {
 	return m.selected().URL, "pull request"
 }
 
-// Branch is the selected pull request's, for B.
-func (m *Model) Branch() string {
+// PR is the selected pull request.
+func (m *Model) PR() (gh.PullRequest, bool) {
 	if !m.hasSelection() {
-		return ""
+		return gh.PullRequest{}, false
 	}
-	return m.selected().HeadRef
+	return m.selected(), true
 }
