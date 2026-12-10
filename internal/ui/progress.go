@@ -3,7 +3,9 @@ package ui
 import (
 	"fmt"
 	"image/color"
+	"math"
 	"strings"
+	"time"
 )
 
 // Part is a share of a progress bar: n of the total, in a colour.
@@ -36,6 +38,70 @@ func Progress(parts []Part, w int) Line {
 		at = max(at, end)
 	}
 	return l
+}
+
+// ProgressRule is a Rule that fills, a little heavier, as work gets done.
+// For a moment after Moved it grows from From to Done with a glint running
+// along it: a file finished, a milestone.
+type ProgressRule struct {
+	Done, Total int
+	From        int
+	Moved       time.Time
+}
+
+const (
+	ruleGrows = 700 * time.Millisecond
+	ruleGlint = 1500 * time.Millisecond
+)
+
+// Render draws the bar w wide.
+func (p ProgressRule) Render(w int) string {
+	w = max(0, w)
+	if p.Total <= 0 {
+		return Rule(w)
+	}
+	cells := func(done int) int { // something done always shows, and only everything done fills it
+		switch {
+		case done <= 0:
+			return 0
+		case done >= p.Total:
+			return w
+		}
+		return min(max(1, w*done/p.Total), max(0, w-1))
+	}
+	n := cells(p.Done)
+	gone := Now().Sub(p.Moved)
+	moving := gone >= 0 && gone < ruleGlint
+	if moving {
+		animating.Store(true)
+		left := 1 - min(1, float64(gone)/float64(ruleGrows))
+		from := cells(p.From)
+		n = from + int(math.Round(float64(n-from)*(1-left*left*left))) // quick, then settling
+	}
+	var b strings.Builder
+	const glint = 16.0
+	at := float64(gone)/float64(ruleGlint)*(float64(n)+2*glint) - glint
+	run, last := 0, -1
+	flush := func() {
+		if run > 0 {
+			c := EdgeGreen.Color().BlendLab(palette.Load().ansi[10], float64(last)/4).Clamped()
+			b.WriteString(FgS(c).Render(strings.Repeat("━", run)))
+		}
+		run = 0
+	}
+	for x := range n {
+		lit := 0 // in a few steps, so neighbours share a style
+		if moving && p.Done >= p.From {
+			lit = int(math.Round(4 * max(0, 1-abs(float64(x)-at)/glint)))
+		}
+		if lit != last {
+			flush()
+			last = lit
+		}
+		run++
+	}
+	flush()
+	return b.String() + Rule(w-n)
 }
 
 // Legend names a bar's parts: "● 3 to do   ● 5 viewed".

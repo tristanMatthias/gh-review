@@ -30,6 +30,7 @@
 //	Modal        a box in front of everything, with key Hints    panel.go
 //	Center       places a modal mid-screen                       panel.go
 //	Split        two panes side by side, a Divider between       panel.go
+//	Drawer       a list over the left, the rest Dimmed behind    drawer.go
 //	Rule         a horizontal line under a header                panel.go
 //	Indent       tree indentation, two columns a level           panel.go
 //	Empty, Failed  what a list shows with nothing, or an error   panel.go
@@ -38,6 +39,8 @@
 //	Composer     the box for writing comments and replies        composer.go
 //	Confirm      a yes/no question                               confirm.go
 //	Progress     a bar split between parts; Legend names them    progress.go
+//	ProgressRule  a Rule that fills, and glints at a milestone   progress.go
+//	Pips         a level as circles; the highest is a rainbow     pips.go
 //	Metric       a number in a coloured block                    progress.go
 //	User         @name                                           people.go
 //	Diffstat     +12 -3                                          people.go
@@ -53,5 +56,6 @@
 //
 // A page is a Screen (screen.go): it lays its parts out on a Canvas as
 // layers, and takes keys through its Keymap and the mouse as ClickMsg and
-// WheelMsg in the zones it names.
+// WheelMsg in the zones it names. One that is Immersive can take the whole
+// terminal.
 package ui

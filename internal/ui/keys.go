@@ -68,7 +68,7 @@ var K = struct {
 	// Write is comments and replies, and editing anything you can.
 	Write struct{ Reply, Comment, Edit, Send, PostNow, Discard Key }
 	// PR acts on a pull request.
-	PR struct{ Title, Merge, Draft, Submit, Squash, MergeCommit, Rebase, Approve, RequestChanges Key }
+	PR struct{ Title, Merge, Draft, Submit, Zen, Squash, MergeCommit, Rebase, Approve, RequestChanges Key }
 	// Reviews is the dashboard's own.
 	Reviews struct{ FoldStack Key }
 	// Conversation is a pull request's discussion.
@@ -126,8 +126,8 @@ var K = struct {
 		Viewed: key("v"), Done: key("x"), AllDone: key("X"), ShowDone: key("H"), PickDown: key("J", "shift+down"), PickUp: key("K", "shift+up"),
 	},
 	Write: struct{ Reply, Comment, Edit, Send, PostNow, Discard Key }{Reply: key("r"), Comment: key("c"), Edit: key("e"), Send: key("ctrl+s"), PostNow: key("ctrl+p"), Discard: key("d")},
-	PR: struct{ Title, Merge, Draft, Submit, Squash, MergeCommit, Rebase, Approve, RequestChanges Key }{
-		Title: key("E"), Merge: key("M"), Draft: key("D"), Submit: key("S"), Squash: key("ctrl+s"), MergeCommit: key("ctrl+g"), Rebase: key("ctrl+r"),
+	PR: struct{ Title, Merge, Draft, Submit, Zen, Squash, MergeCommit, Rebase, Approve, RequestChanges Key }{
+		Title: key("E"), Merge: key("M"), Draft: key("D"), Submit: key("S"), Zen: key("Z"), Squash: key("ctrl+s"), MergeCommit: key("ctrl+g"), Rebase: key("ctrl+r"),
 		Approve: key("ctrl+y"), RequestChanges: key("ctrl+x"),
 	},
 	Reviews: struct{ FoldStack Key }{FoldStack: key("enter", "l", "space")},

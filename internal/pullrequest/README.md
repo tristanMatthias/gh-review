@@ -23,6 +23,7 @@ then submit them together as one review with your verdict.
 | 🔀 | [Switch tab](#pullrequest-switch-tab) | <kbd>⇥/⇤</kbd> |
 | 🔢 | [Jump to tab](#pullrequest-jump-to-tab) | <kbd>1-3</kbd> |
 | 🚀 | [Submit review](#pr-submit-review) | <kbd>S</kbd> |
+| 🧘 | [Zen mode](#pr-zen) | <kbd>Z</kbd> |
 | 🔀 | [Merge](#pr-merge) | <kbd>M</kbd> |
 | 📝 | [Draft / ready](#pullrequest-draft-ready) | <kbd>D</kbd> |
 | 🏷️ | [Edit title](#pullrequest-edit-title) | <kbd>E</kbd> |
@@ -62,6 +63,20 @@ Submits your review with any pending line comments. Choose the verdict when you 
 ![Submit review](screenshots/pr-submit-review.svg)
 
 <sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>S</kbd></sub>
+
+<a id="pr-zen"></a>
+
+### 🧘 Zen mode <kbd>Z</kbd>
+
+<!-- featured: Just the file in front of you, and a quiet game of reading every line. -->
+
+Hides everything but the file you're reading: no header, tabs or line of keys (`?` still shows them). `t` slides the file list over the dimmed code, where `/` finds a file, `H` hides viewed ones and `esc` closes it. Threads fold to one line; `space` opens one. Press `Z` again, or `esc`, to leave.
+
+It's also a game. Each changed line your cursor passes scores, times your **flow**, which goes up one for every 12 changed lines you read, to ×5: the circles at the bottom fill and change colour, and pulse at the top. Skimming loses it; stopping to think doesn't, and a comment scores extra. When you've read all of a file, `m` marks it viewed and brings up the next. After the last you get up to three stars: every file viewed, every line read, never skimmed.
+
+![Zen mode](screenshots/pr-zen.svg)
+
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>Z</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd></sub>
 
 <a id="pr-merge"></a>
 

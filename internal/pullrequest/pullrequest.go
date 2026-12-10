@@ -71,9 +71,12 @@ func New(c *gh.Client, pr gh.PullRequest) *Model {
 	return &Model{s: s, conv: conversation.New(s), diff: diff.New(s), checks: checks.New(s)}
 }
 
-var keys = append(ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, func(m *Model, i int) { m.tab = i }, "`1` Conversation, `2` Files changed, `3` Checks"), ui.Keymap[*Model]{
+var keys = append(ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, (*Model).show, "`1` Conversation, `2` Files changed, `3` Checks"), ui.Keymap[*Model]{
 	{Key: ui.K.PR.Submit, Help: "submit review", Icon: "🚀", Do: (*Model).submit, Shot: "pr-submit-review", Featured: "Send your line comments as one review: approve, comment or request changes.", ShotType: "Looks good, just the two notes above.",
 		Doc: "Submits your review with any pending line comments. Choose the verdict when you send it: `ctrl+s` comment, `ctrl+y` approve, `ctrl+x` request changes. The summary is optional when approving or when there are pending comments."},
+	{Key: ui.K.PR.Zen, Help: "zen mode", Icon: "🧘", When: func(m *Model) bool { return len(m.s.Files) > 0 }, Do: (*Model).toggleZen, Shot: "pr-zen", ShotThen: []string{"j", "j", "j", "j"},
+		Featured: "Just the file in front of you, and a quiet game of reading every line.",
+		Doc:      "Hides everything but the file you're reading: no header, tabs or line of keys (`?` still shows them). `t` slides the file list over the dimmed code, where `/` finds a file, `H` hides viewed ones and `esc` closes it. Threads fold to one line; `space` opens one. Press `Z` again, or `esc`, to leave.\n\nIt's also a game. Each changed line your cursor passes scores, times your **flow**, which goes up one for every 12 changed lines you read, to ×5: the circles at the bottom fill and change colour, and pulse at the top. Skimming loses it; stopping to think doesn't, and a comment scores extra. When you've read all of a file, `m` marks it viewed and brings up the next. After the last you get up to three stars: every file viewed, every line read, never skimmed."},
 	{Key: ui.K.PR.Merge, Help: "merge", Icon: "🔀", When: (*Model).canMerge, Do: (*Model).merge, Shot: "pr-merge",
 		Featured: "Merge when it's ready: squash, merge commit or rebase, with your own commit message.",
 		Doc:      "Merges the pull request. Choose how as you confirm: `ctrl+s` squash and merge, `ctrl+g` a merge commit, `ctrl+r` rebase (only the ones the repository allows are offered). Type a commit message, first line the title, or leave it empty for GitHub's. Anything in the way, like failing checks, conflicts or missing approvals, is shown first."},
@@ -82,7 +85,7 @@ var keys = append(ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, fun
 	{Key: ui.K.PR.Title, Help: "edit title", Icon: "🏷️", When: func(m *Model) bool { return m.s.Detail != nil && m.s.Detail.CanUpdate }, Do: func(m *Model) tea.Cmd { return m.s.EditTitle() },
 		Doc: "Edits the pull request's title. `ctrl+s` saves, `esc` cancels. To edit the description, press `e` on it in the [conversation](@pullrequest/conversation)."},
 	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the pull request.", Do: func(m *Model) tea.Cmd { return m.s.Load() }},
-	{Key: ui.K.App.Back, Help: "back", Icon: "🔙", Doc: "Goes back to where you opened it from.", Do: func(*Model) tea.Cmd { return ui.Pop() }},
+	{Key: ui.K.App.Back, Help: "back", Icon: "🔙", Doc: "Goes back to where you opened it from.", Do: (*Model).back},
 }...)
 
 // Shots: each tab and what it declares, reached by its number key, plus the
@@ -154,7 +157,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		}
 		return tea.Batch(ui.Toast("✓ "+msg.Text), m.s.Load(), m.s.LoadChecks())
 	case session.JumpMsg:
-		m.tab = 1
+		m.show(1)
 		m.diff.Focus(msg.Path, msg.Line, msg.Side)
 		return nil
 	case tea.KeyPressMsg:
@@ -165,7 +168,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		return cmd
 	case ui.ClickMsg:
 		if msg.Kind == "prtab" {
-			m.tab = msg.Index
+			m.show(msg.Index)
 			return nil
 		}
 		cmd, _ := m.pane().Update(msg)
@@ -175,6 +178,43 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		return cmd
 	}
 	return nil
+}
+
+// show opens a tab, leaving zen mode.
+func (m *Model) show(i int) {
+	m.setZen(false)
+	m.tab = i
+}
+
+// Zen is whether the screen wants the whole terminal, without the app's
+// header and footer.
+func (m *Model) Zen() bool { return m.diff.Zen() }
+
+func (m *Model) setZen(on bool) {
+	if on != m.Zen() {
+		m.diff.SetZen(on)
+		m.SetSize(m.w, m.h)
+	}
+}
+
+func (m *Model) toggleZen() tea.Cmd {
+	if m.Zen() {
+		m.setZen(false)
+		return nil
+	}
+	m.ShowFiles()
+	m.setZen(true)
+	return ui.Toast(ui.K.PR.Zen.Label() + " or " + ui.K.App.Back.Label() + " to leave")
+}
+
+// back leaves zen mode, else the pull request.
+func (m *Model) back() tea.Cmd {
+	if m.Zen() {
+		m.setZen(false)
+		return nil
+	}
+	m.diff.Leave()
+	return ui.Pop()
 }
 
 func (m *Model) pane() pane { return tabs[m.tab].Pane(m) }
@@ -207,8 +247,11 @@ func (m *Model) submit() tea.Cmd {
 
 func (m *Model) SetSize(w, h int) {
 	m.w, m.h = w, h
+	if !m.Zen() {
+		h -= headerH
+	}
 	for _, t := range tabs {
-		t.Pane(m).SetSize(w, h-headerH)
+		t.Pane(m).SetSize(w, h)
 	}
 }
 
@@ -229,6 +272,9 @@ func (m *Model) Help() []ui.HelpSection {
 // ---- view ----
 
 func (m *Model) View() *lipgloss.Layer {
+	if m.Zen() {
+		return m.pane().View()
+	}
 	pr := m.s.PR
 	root := ui.Canvas(m.h)
 
@@ -270,7 +316,12 @@ func (m *Model) View() *lipgloss.Layer {
 		root.AddLayers(lipgloss.NewLayer(status.Render(status.Width(), ui.BgRaised)).X(x + 1).Y(barY).Z(1))
 	}
 
-	root.AddLayers(lipgloss.NewLayer(ui.Rule(m.w)).Y(headerH - 1))
+	// the rule under the tabs fills as you review
+	done, total := m.diff.Progress()
+	root.AddLayers(lipgloss.NewLayer(m.diff.Bar().Render(m.w)).Y(headerH - 1))
+	if l := ui.L(ui.S(fmt.Sprintf("%d of %s reviewed ", done, ui.Plural(total, "line")), ui.Dim)); done > 0 && x+status.Width()+2+l.Width() <= m.w {
+		root.AddLayers(lipgloss.NewLayer(l.Render(l.Width(), ui.BgRaised)).X(m.w - l.Width()).Y(barY).Z(1))
+	}
 
 	body := m.pane().View()
 	return root.AddLayers(lipgloss.NewLayer("", body).Y(headerH))
