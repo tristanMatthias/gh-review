@@ -49,18 +49,24 @@ func (e entry) id() string {
 	return e.pr.ID
 }
 
+func live(p gh.PullRequest) bool { return p.State != gh.StateMerged && p.State != gh.StateClosed }
+
 // group finds stacks among prs and flattens everything into rows, keeping
 // the list ordered by most recent inbox (a stack sorts by its newest PR).
+// Only open ones stack: branches that were merged long ago, or a release
+// branch's, would gather unrelated pull requests.
 func group(prs []gh.PullRequest, folded map[string]bool) []entry {
 	ref := func(repo, branch string) string { return repo + ":" + branch }
 	byHead := make(map[string]int, len(prs))
 	for i, p := range prs {
-		byHead[ref(p.Repo, p.HeadRef)] = i
+		if live(p) {
+			byHead[ref(p.Repo, p.HeadRef)] = i
+		}
 	}
 	children := map[int][]int{}
 	hasParent := make([]bool, len(prs))
 	for i, p := range prs {
-		if j, ok := byHead[ref(p.Repo, p.BaseRef)]; ok && j != i {
+		if j, ok := byHead[ref(p.Repo, p.BaseRef)]; ok && j != i && live(p) {
 			children[j] = append(children[j], i)
 			hasParent[i] = true
 		}

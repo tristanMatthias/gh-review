@@ -143,5 +143,5 @@ var tabs = []Tab{
 	}, "reviews-needs-attention",
 		"Your pull requests that need you to act: CI is failing, a reviewer requested changes, or threads are still unresolved.", "🚨"},
 	{"All", func(gh.PullRequest) bool { return true }, "reviews-all",
-		"Everything from the other tabs in one list.", "📋"},
+		"Every pull request you wrote, reviewed, commented on or were mentioned in, whatever its state: merged (`◆`) and closed (`✕`) ones too, the latest first. Older ones load as you go down the list, and filtering looks through all of them on GitHub, by words in the title or `@author`.", "📋"},
 }
