@@ -49,7 +49,12 @@ var bakeBillows = sync.OnceValue(func() *billows {
 			top := -0.30 + 0.75*swells + 0.35*looped(x, z, 13, 31)*swells
 			for yi := range blockH {
 				y := cloudFloor + blockTall*(float32(yi)+0.5)/blockH
-				in := top - y + (0.75*(0.62-balls(x, y/cloudSpan, z, 13, 5))+0.36*(0.62-balls(x, y/cloudSpan, z, 31, 71)))*(0.5+0.5*swells)
+				in := top - y
+				if in > 0.6 || in < -0.8 { // no ball reaches here
+					b[(yi*blockW+zi)*blockW+xi] = in
+					continue
+				}
+				in += (0.75*(0.62-balls(x, y/cloudSpan, z, 13, 5)) + 0.36*(0.62-balls(x, y/cloudSpan, z, 31, 71))) * (0.5 + 0.5*swells)
 				b[(yi*blockW+zi)*blockW+xi] = in
 			}
 		}
@@ -65,8 +70,17 @@ func balls(x, y, z float32, n, seed int) float32 {
 	yi, fy := floor32(y * float32(n))
 	zi, fz := floor32(z * float32(n))
 	near := float32(9)
+	// how far it is to the cells on each side, this one first: most are
+	// further than what's already been found
+	side := [3]int{0, -1, 1}
+	gap := func(f float32) [3]float32 { return [3]float32{0, f * f, (1 - f) * (1 - f)} }
+	gx, gy, gz := gap(fx), gap(fy), gap(fz)
 	for k := range 27 {
-		a, b, c := k%3-1, k/3%3-1, k/9-1
+		i, j, l := k%3, k/3%3, k/9
+		if gx[i]+gy[j]+gz[l] >= near {
+			continue
+		}
+		a, b, c := side[i], side[j], side[l]
 		h := int(perm[(int(perm[(int(perm[((xi+a+n)%n+seed)&255])+(zi+c+n)%n)&255])+yi+b+seed)&255])
 		dx := float32(a) + grain[h] - fx
 		dy := float32(b) + grain[perm[h]] - fy
