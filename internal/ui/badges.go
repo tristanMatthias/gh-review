@@ -30,6 +30,16 @@ var (
 		gh.ChecksExpected: {"◌", "expected", Yellow, "⏳"},
 		gh.ChecksNone:     {"·", "no checks", Muted, "⚪"},
 	}
+	// OutcomeBadges is a check, job or step's result. Running is drawn
+	// as a Spinner instead of its glyph (see OutcomeSeg).
+	OutcomeBadges = map[gh.Outcome]Badge{
+		gh.OutcomeSuccess:   {"✓", "passed", Green, "✅"},
+		gh.OutcomeFailure:   {"✗", "failed", Red, "❌"},
+		gh.OutcomeRunning:   {"●", "running", Yellow, "⏳"},
+		gh.OutcomeQueued:    {"○", "queued", Muted, "🕒"},
+		gh.OutcomeCancelled: {"⊘", "cancelled", Muted, "🚫"},
+		gh.OutcomeSkipped:   {"–", "skipped", Muted, "⏭️"},
+	}
 	DecisionBadges = map[gh.ReviewDecision]Badge{
 		gh.DecisionApproved:         {"✓", "approved", Green, "✅"},
 		gh.DecisionChangesRequested: {"✗", "changes", Red, "❌"},
@@ -62,6 +72,14 @@ func Lookup[K comparable](table map[K]Badge, k K) Badge {
 		return b
 	}
 	return FallbackBadge
+}
+
+// OutcomeSeg is an outcome's glyph, turning while it's running.
+func OutcomeSeg(o gh.Outcome) Seg {
+	if o == gh.OutcomeRunning {
+		return Spinner(Yellow)
+	}
+	return Lookup(OutcomeBadges, o).Seg()
 }
 
 // PRBadge folds draft into the lifecycle state.

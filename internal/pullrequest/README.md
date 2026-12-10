@@ -21,14 +21,14 @@ then submit them together as one review with your verdict.
 | | Feature | Key |
 |---|---|---|
 | 🔀 | [Switch tab](#pullrequest-switch-tab) | <kbd>⇥/⇤</kbd> |
-| 🔢 | [Jump to tab](#pullrequest-jump-to-tab) | <kbd>1-2</kbd> |
+| 🔢 | [Jump to tab](#pullrequest-jump-to-tab) | <kbd>1-3</kbd> |
 | 🚀 | [Submit review](#pr-submit-review) | <kbd>S</kbd> |
 | 🔀 | [Merge](#pr-merge) | <kbd>M</kbd> |
 | 📝 | [Draft / ready](#pullrequest-draft-ready) | <kbd>D</kbd> |
-| 🌐 | [Browser](#pullrequest-browser) | <kbd>o</kbd> |
 | 🔄 | [Refresh](#pullrequest-refresh) | <kbd>R</kbd> |
 | 🔙 | [Back](#pullrequest-back) | <kbd>esc</kbd> |
 | 📄 | [Files changed](#pr-files) | <kbd>2</kbd> |
+| 🚦 | [Checks](#pr-checks) | <kbd>3</kbd> |
 
 <a id="pullrequest-switch-tab"></a>
 
@@ -42,9 +42,9 @@ Moves to the next tab; `shift+tab` goes back one.
 
 <a id="pullrequest-jump-to-tab"></a>
 
-### 🔢 Jump to tab <kbd>1-2</kbd>
+### 🔢 Jump to tab <kbd>1-3</kbd>
 
-Jumps straight to a tab by its number: `1` Conversation, `2` Files changed.
+Jumps straight to a tab by its number: `1` Conversation, `2` Files changed, `3` Checks.
 
 ![Jump to tab](screenshots/pullrequest-jump-to-tab.svg)
 
@@ -84,16 +84,6 @@ Marks a draft pull request ready for review, or turns an open one back into a dr
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>D</kbd></sub>
 
-<a id="pullrequest-browser"></a>
-
-### 🌐 Browser <kbd>o</kbd>
-
-Opens the pull request on github.com.
-
-![Browser](screenshots/pullrequest-browser.svg)
-
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>o</kbd></sub>
-
 <a id="pullrequest-refresh"></a>
 
 ### 🔄 Refresh <kbd>R</kbd>
@@ -123,3 +113,13 @@ The [changed files](diff/README.md): a file list beside a syntax-highlighted dif
 ![Files changed](screenshots/pr-files.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd></sub>
+
+<a id="pr-checks"></a>
+
+### 🚦 Checks <kbd>3</kbd>
+
+The [checks](checks/README.md) that ran on the latest commit, workflow by workflow, opening on the first failure with the step that broke.
+
+![Checks](screenshots/pr-checks.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd></sub>

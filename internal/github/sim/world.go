@@ -77,6 +77,8 @@ type PR struct {
 	Comments              []Comment
 	Reviews               []Review
 	Threads               []Thread
+	Runs                  []*Run          // Actions runs on the head commit
+	External              []ExternalCheck // checks from other apps
 }
 
 func (p *PR) url() string { return fmt.Sprintf("https://github.com/%s/pull/%d", p.Repo, p.Number) }

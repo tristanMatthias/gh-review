@@ -163,7 +163,6 @@ var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "list,
 		Doc: "Opens the pull request, with the [conversation](@pullrequest/conversation) scrolled to the comment."},
 	{Key: ui.K.Write.Reply, Help: "reply", Icon: "↩️", When: (*Model).onItem, Do: (*Model).reply, Shot: "activity-reply", ShotSetup: []string{"j"}, Featured: "Answer a comment straight from your list, without opening anything.", ShotType: "Thanks, that looks right to me.",
 		Doc: "Replies without leaving the list: in the thread for review comments, on the pull request otherwise. `ctrl+s` posts."},
-	{Key: ui.K.List.Browser, Help: "browser", Icon: "🌐", Doc: "Opens the comment, or the pull request, on github.com.", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd { u, _ := m.Link(); return ui.Browse(u) }},
 	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the list now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
 	{Key: ui.K.App.Quit, Help: "quit", Icon: "🚪", Doc: "Quits gh-review.", Do: func(*Model) tea.Cmd { return tea.Quit }},
 }...)
@@ -759,7 +758,7 @@ func (m *Model) View() *lipgloss.Layer {
 	case len(m.rows) == 0:
 		body = "\n" + ui.Empty("all done ✨  nothing on your list", w)
 	default:
-		body = m.list.View(w, func(i int, sel bool) []string { return []string{m.line(m.rows[i], sel, w)} })
+		body = m.list.View(w, func(i int, sel bool) []string { return []string{m.search.Paint(m.line(m.rows[i], sel, w))} })
 	}
 	return root.AddLayers(lipgloss.NewLayer(body).X(1).Y(m.listTop()).ID(ui.Zone("afeed", 0)))
 }

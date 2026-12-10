@@ -89,6 +89,22 @@ func (t Table[T]) Row(ws []int, v T, bg color.Color) string {
 // Skeleton is n placeholder rows while the table loads.
 func (t Table[T]) Skeleton(ws []int, n, y int) []string { return SkelTable(ws, t.gap(), n, y) }
 
+// At is the title of the column under x (from the table's left edge)
+// when it's w wide, or "" in a gap.
+func (t Table[T]) At(x, w int) string {
+	at := 0
+	for i, ws := range t.Widths(w) {
+		if ws < 0 {
+			continue
+		}
+		if x >= at && x < at+ws {
+			return t.Columns[i].Title
+		}
+		at += ws + t.gap()
+	}
+	return ""
+}
+
 func (t Table[T]) line(ws []int, cell func(Column[T]) Line, bg color.Color) string {
 	var b strings.Builder
 	gap := L(Gap(t.gap())).Render(t.gap(), bg)

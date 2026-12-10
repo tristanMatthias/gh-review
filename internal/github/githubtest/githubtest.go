@@ -56,6 +56,14 @@ func (f *Server) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		return respond(200, f.Diff, r), nil
 	}
+	switch { // checks: nothing ran
+	case strings.HasSuffix(r.URL.Path, "/actions/runs"):
+		return respond(200, `{"workflow_runs":[]}`, r), nil
+	case strings.HasSuffix(r.URL.Path, "/check-runs"):
+		return respond(200, `{"check_runs":[]}`, r), nil
+	case strings.HasSuffix(r.URL.Path, "/statuses"):
+		return respond(200, `[]`, r), nil
+	}
 	f.t.Errorf("unexpected request %s %s", r.Method, r.URL)
 	return respond(404, `{}`, r), nil
 }

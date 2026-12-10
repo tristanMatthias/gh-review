@@ -223,6 +223,11 @@ var spinFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧"
 // fetching what it already shows. Like the skeletons, it keeps itself
 // turning while it's on screen.
 func Busy(label string) Line {
+	return L(Spinner(Blue), S(" "+label, Dim))
+}
+
+// Spinner is Busy's turning glyph alone, in c: a job that's running.
+func Spinner(c color.Color) Seg {
 	animating.Store(true)
-	return L(S(spinFrames[int(frame.Load()/2)%len(spinFrames)]+" ", FgS(Blue)), S(label, Dim))
+	return S(spinFrames[int(frame.Load()/2)%len(spinFrames)], FgS(c))
 }

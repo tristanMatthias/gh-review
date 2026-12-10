@@ -47,6 +47,7 @@ type Model struct {
 	stack    []ui.Screen // stack[0] is the current page's screen
 	composer ui.Composer
 	confirm  *ui.ConfirmMsg // a yes/no question in front of everything
+	pick     *ui.Picker     // a list to choose from, in front of everything
 	restart  bool           // quit to run the version just installed
 	// shimmering: a frame is on its way for the skeletons on screen
 	shimmering bool
@@ -200,6 +201,9 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case ui.ConfirmMsg:
 		m.confirm = &msg
 		return m, nil
+	case ui.PickMsg:
+		m.pick = ui.NewPicker(msg)
+		return m, nil
 	case ui.ComposeMsg:
 		return m, m.composer.Start(ui.ComposeRequest(msg), m.w, m.h)
 	case ui.ToastMsg:
@@ -225,6 +229,13 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
+		if p := m.pick; p != nil {
+			cmd, done := p.Update(msg)
+			if done {
+				m.pick = nil
+			}
+			return m, cmd
+		}
 		if m.update.open {
 			return m, m.updateKey(msg)
 		}
@@ -241,14 +252,17 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if i, ok := m.pageKey(msg); ok {
 			return m, m.switchTo(i)
 		}
-		if ui.K.App.CopyLink.Matches(msg) {
-			if l, ok := m.top().(ui.Linker); ok {
+		if l, ok := m.top().(ui.Linker); ok { // y and o: the same link
+			switch {
+			case ui.K.App.CopyLink.Matches(msg):
 				return m, ui.CopyLink(l.Link())
+			case ui.K.App.Open.Matches(msg):
+				return m, ui.OpenLink(l.Link())
 			}
 		}
 		return m, m.top().Update(msg)
 	case tea.MouseClickMsg:
-		if m.composer.Open || m.update.open || m.confirm != nil || msg.Button != tea.MouseLeft {
+		if m.composer.Open || m.update.open || m.confirm != nil || m.pick != nil || msg.Button != tea.MouseLeft {
 			return m, nil
 		}
 		if m.help.Open { // click anywhere closes it
@@ -330,6 +344,9 @@ func (m *Model) View() tea.View {
 	}
 	if m.help.Open {
 		layers = append(layers, ui.Center(m.help.View(m.top().Crumb(), m.helpSections(), m.w, m.h), m.w, m.h, 20, "help"))
+	}
+	if m.pick != nil {
+		layers = append(layers, ui.Center(m.pick.View(m.w), m.w, m.h, 15, "pick"))
 	}
 	if m.confirm != nil {
 		layers = append(layers, ui.Center(ui.ConfirmView(*m.confirm, m.w), m.w, m.h, 15, "confirm"))
@@ -436,6 +453,7 @@ func (m *Model) helpSections() []ui.HelpSection {
 	}
 	global.Items = append(global.Items,
 		ui.HelpItem{Key: ui.K.App.CopyLink.Label(), Desc: "copy link"},
+		ui.HelpItem{Key: ui.K.App.Open.Label(), Desc: "open in browser"},
 		ui.HelpItem{Key: ui.K.App.Help.Label(), Desc: "this help"},
 		ui.HelpItem{Key: ui.K.App.ForceQuit.Label(), Desc: "quit"},
 	)

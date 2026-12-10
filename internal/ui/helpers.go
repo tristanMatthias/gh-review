@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"strings"
 
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	gh "github.com/tristanmatthias/gh-review/internal/github"
@@ -25,12 +24,4 @@ func Plural(n int, noun string) string {
 	return fmt.Sprintf("%d %s", n, noun)
 }
 
-// Browse opens url on github.com, toasting if it can't.
-func Browse(url string) tea.Cmd {
-	return func() tea.Msg {
-		if err := gh.OpenInBrowser(url); err != nil {
-			return ToastMsg{Text: err.Error(), Err: true}
-		}
-		return ToastMsg{Text: "opened in browser"}
-	}
-}
+func openInBrowser(url string) error { return gh.OpenInBrowser(url) }

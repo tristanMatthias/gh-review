@@ -6,12 +6,15 @@ package pullrequest
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	gh "github.com/tristanmatthias/gh-review/internal/github"
+	"github.com/tristanmatthias/gh-review/internal/pullrequest/checks"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest/conversation"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest/diff"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest/session"
@@ -28,14 +31,16 @@ type pane interface {
 
 // tabs declares the PR screen's tabs; the tab bar, number keys and click
 // targets are all derived from it.
-var tabs = []struct {
+type tab = struct {
 	Title string
 	Count func(*session.Session) int
 	Pane  func(*Model) pane
 	Shot  string // screenshot of the tab (see ui.Shot); the first is the screen's own
 	Doc   string // what the tab is for, in the docs
 	Icon  string // its emoji in the docs
-}{
+}
+
+var tabs = []tab{
 	{"Conversation", func(s *session.Session) int {
 		if s.Detail == nil {
 			return 0
@@ -44,6 +49,8 @@ var tabs = []struct {
 	}, func(m *Model) pane { return m.conv }, "", "", ""},
 	{"Files changed", func(s *session.Session) int { return len(s.Files) }, func(m *Model) pane { return m.diff }, "pr-files",
 		"The [changed files](@pullrequest/diff): a file list beside a syntax-highlighted diff, with review threads shown inline at their lines.", "📄"},
+	{"Checks", checks.Count, func(m *Model) pane { return m.checks }, "pr-checks",
+		"The [checks](@pullrequest/checks) that ran on the latest commit, workflow by workflow, opening on the first failure with the step that broke.", "🚦"},
 }
 
 // headerH is the boxed title card (border + title + meta + border), the tab
@@ -51,19 +58,20 @@ var tabs = []struct {
 const headerH = 6
 
 type Model struct {
-	s    *session.Session
-	tab  int
-	conv *conversation.Model
-	diff *diff.Model
-	w, h int
+	s      *session.Session
+	tab    int
+	conv   *conversation.Model
+	diff   *diff.Model
+	checks *checks.Model
+	w, h   int
 }
 
 func New(c *gh.Client, pr gh.PullRequest) *Model {
 	s := session.New(c, pr)
-	return &Model{s: s, conv: conversation.New(s), diff: diff.New(s)}
+	return &Model{s: s, conv: conversation.New(s), diff: diff.New(s), checks: checks.New(s)}
 }
 
-var keys = append(ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, func(m *Model, i int) { m.tab = i }, "`1` Conversation, `2` Files changed"), ui.Keymap[*Model]{
+var keys = append(ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, func(m *Model, i int) { m.tab = i }, "`1` Conversation, `2` Files changed, `3` Checks"), ui.Keymap[*Model]{
 	{Key: ui.K.PR.Submit, Help: "submit review", Icon: "🚀", Do: (*Model).submit, Shot: "pr-submit-review", Featured: "Send your line comments as one review: approve, comment or request changes.", ShotType: "Looks good, just the two notes above.",
 		Doc: "Submits your review with any pending line comments. Choose the verdict when you send it: `ctrl+s` comment, `ctrl+y` approve, `ctrl+x` request changes. The summary is optional when approving or when there are pending comments."},
 	{Key: ui.K.PR.Merge, Help: "merge", Icon: "🔀", When: (*Model).canMerge, Do: (*Model).merge, Shot: "pr-merge",
@@ -71,7 +79,6 @@ var keys = append(ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, fun
 		Doc:      "Merges the pull request. Choose how as you confirm: `ctrl+s` squash and merge, `ctrl+g` a merge commit, `ctrl+r` rebase (only the ones the repository allows are offered). Type a commit message, first line the title, or leave it empty for GitHub's. Anything in the way, like failing checks, conflicts or missing approvals, is shown first."},
 	{Key: ui.K.PR.Draft, Help: "draft / ready", Icon: "📝", When: (*Model).canEdit, Do: func(m *Model) tea.Cmd { return m.s.SetDraft(!m.s.PR.IsDraft) },
 		Doc: "Marks a draft pull request ready for review, or turns an open one back into a draft."},
-	{Key: ui.K.List.Browser, Help: "browser", Icon: "🌐", Doc: "Opens the pull request on github.com.", Do: func(m *Model) tea.Cmd { return ui.Browse(m.s.PR.URL) }},
 	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the pull request.", Do: func(m *Model) tea.Cmd { return m.s.Load() }},
 	{Key: ui.K.App.Back, Help: "back", Icon: "🔙", Doc: "Goes back to where you opened it from.", Do: func(*Model) tea.Cmd { return ui.Pop() }},
 }...)
@@ -92,7 +99,13 @@ func (m *Model) Shots() []ui.Shot {
 	return out
 }
 
-func (m *Model) Init() tea.Cmd { return m.s.Load() }
+// ShowChecks opens the screen on the Checks tab.
+func (m *Model) ShowChecks() *Model {
+	m.tab = slices.IndexFunc(tabs, func(t tab) bool { return t.Title == "Checks" })
+	return m
+}
+
+func (m *Model) Init() tea.Cmd { return tea.Batch(m.s.Load(), m.s.LoadChecks()) }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
@@ -105,6 +118,19 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return ui.Fail(msg.Err)
 		}
 		return nil
+	case session.ChecksMsg:
+		if msg.S != m.s {
+			return nil
+		}
+		m.s.ApplyChecks(msg)
+		load, _ := m.checks.Update(msg) // the selected job's log
+		if checks.Running(m.s.Checks) { // follow them until they finish
+			return tea.Batch(load, tea.Tick(checks.Poll, func(time.Time) tea.Msg { return m.s.LoadChecks()() }))
+		}
+		return load
+	case checks.LogMsg, checks.JobsMsg:
+		cmd, _ := m.checks.Update(msg)
+		return cmd
 	case session.UndoMsg:
 		if msg.S != m.s {
 			return nil
@@ -118,7 +144,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if msg.ClearDrafts {
 			m.s.Drafts = nil
 		}
-		return tea.Batch(ui.Toast("✓ "+msg.Text), m.s.Load())
+		return tea.Batch(ui.Toast("✓ "+msg.Text), m.s.Load(), m.s.LoadChecks())
 	case session.JumpMsg:
 		m.tab = 1
 		m.diff.Focus(msg.Path, msg.Line, msg.Side)

@@ -33,3 +33,18 @@ func Age(t time.Time, pad ...bool) Line {
 	}
 	return L(S(Ago(t), Dim))
 }
+
+// Duration is how long something took, to the second: "49s", "1m 31s",
+// "2h 5m". Zero is "".
+func Duration(d time.Duration) string {
+	d = d.Round(time.Second)
+	switch {
+	case d <= 0:
+		return ""
+	case d < time.Minute:
+		return fmt.Sprintf("%ds", int(d.Seconds()))
+	case d < time.Hour:
+		return fmt.Sprintf("%dm %ds", int(d.Minutes()), int(d.Seconds())%60)
+	}
+	return fmt.Sprintf("%dh %dm", int(d.Hours()), int(d.Minutes())%60)
+}

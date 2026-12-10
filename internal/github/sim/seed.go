@@ -103,6 +103,7 @@ func (w *World) add(s prSpec) *PR {
 		Created: w.ago(s.created), Updated: w.ago(s.updated), Files: s.files,
 	}
 	w.PRs = append(w.PRs, p)
+	w.ci(p)
 	return p
 }
 
@@ -146,7 +147,7 @@ func (w *World) say(by User, ago time.Duration, body string) Comment {
 func (w *World) seed() {
 	// ---- yours: changes requested, with open threads ----
 	rate := w.add(prSpec{repo: "acme/api", number: 412, author: alex, title: "Add rate limiting to public endpoints",
-		head: "rate-limit", base: "main", decision: "CHANGES_REQUESTED", checks: "SUCCESS",
+		head: "rate-limit", base: "main", decision: "CHANGES_REQUESTED", checks: "FAILURE",
 		created: 3 * d, updated: 25 * m,
 		body: "Adds a token-bucket limiter in front of every `/v2` route.\n\n" +
 			"- 100 req/min per API key, burst of 20\n- `429` responses carry `Retry-After`\n- limits are configurable per plan\n\n" +
