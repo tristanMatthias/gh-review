@@ -294,6 +294,9 @@ func (m *Model) Link() (string, string) {
 	return m.s.PR.URL, "pull request"
 }
 
+// Branch is the pull request's, for B.
+func (m *Model) Branch() string { return m.s.PR.HeadRef }
+
 // canEdit is whether you may change the pull request: it's open and you
 // have write access.
 func (m *Model) canEdit() bool {

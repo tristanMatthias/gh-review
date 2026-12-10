@@ -52,6 +52,8 @@ func (r Root) Shots() []ui.Shot {
 			Doc: "Opens whatever is selected on GitHub, on any screen: the same place `y` copies a link to. A pull request, a comment or reply, a thread, a line of the diff, a job, a step or a line of its log."},
 		{Name: "copy-link", Title: "Copy link", Icon: "🔗", KeyLabel: ui.K.App.CopyLink.Label(), Pkg: "app", Keys: ui.K.App.CopyLink.Press(),
 			Doc: "Copies the link to whatever is selected, on any screen: the pull request in the reviews, the comment in the inbox feed, the comment or thread in a conversation, the thread or line in a diff. Paste it into chat or an issue. It works over ssh too, through the terminal."},
+		{Name: "copy-branch", Title: "Copy branch name", Icon: "🌿", KeyLabel: ui.K.App.CopyBranch.Label(), Pkg: "app", Keys: ui.K.App.CopyBranch.Press(),
+			Doc: "Copies the branch name of the pull request you're on, ready for `git switch`: the one that's open, on any of its tabs, or the one selected in Updates, Reviews or the inbox, a comment's included."},
 		{Name: "update-available", Title: "Updates", Icon: "⬆️", Pkg: "app", Msg: updateFoundMsg{demoRelease},
 			Doc: "When a new version is released, its notes open on launch: `u` upgrades in place, `s` skips that version, `esc` asks again next time. `gh review update` does the same from the shell."},
 	}

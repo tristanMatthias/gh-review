@@ -944,3 +944,11 @@ func (m *Model) Link() (string, string) {
 	}
 	return m.curItem().URL, "comment"
 }
+
+// Branch is the selected pull request's, for B.
+func (m *Model) Branch() string {
+	if !m.hasSelection() {
+		return ""
+	}
+	return m.groups[m.cur().group].pr.HeadRef
+}

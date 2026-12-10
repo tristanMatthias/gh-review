@@ -18,6 +18,12 @@ type Linker interface {
 	Link() (url, what string)
 }
 
+// A Brancher is on a pull request, open or selected (or on something of
+// one's, like a comment): B copies its branch's name.
+type Brancher interface {
+	Branch() string // "" when no pull request is in focus
+}
+
 // Clipboard puts text on the system clipboard with the platform's tool.
 // Tests replace it.
 var Clipboard = func(text string) error {
@@ -48,9 +54,21 @@ func CopyLink(url, what string) tea.Cmd {
 	if url == "" {
 		return Toast("nothing to copy a link to here")
 	}
-	return tea.Batch(tea.SetClipboard(url), func() tea.Msg {
-		_ = Clipboard(url) // OSC 52 may have done it; a missing tool isn't worth an error
-		return ToastMsg{Text: "🔗 copied link to " + what}
+	return copyText(url, "🔗 copied link to "+what)
+}
+
+// CopyBranch copies a pull request's branch name, the same two ways.
+func CopyBranch(name string) tea.Cmd {
+	if name == "" {
+		return Toast("no pull request selected")
+	}
+	return copyText(name, "🌿 copied branch "+name)
+}
+
+func copyText(text, done string) tea.Cmd {
+	return tea.Batch(tea.SetClipboard(text), func() tea.Msg {
+		_ = Clipboard(text) // OSC 52 may have done it; a missing tool isn't worth an error
+		return ToastMsg{Text: done}
 	})
 }
 
