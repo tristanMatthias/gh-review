@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/tristanmatthias/gh-review/internal/pullrequest/checks"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest/conversation"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest/diff"
 	"github.com/tristanmatthias/gh-review/internal/ui"
@@ -13,7 +14,7 @@ import (
 // one of its modes (esc closes the reader rather than going back), but
 // every key of the page's must get through somewhere.
 func TestNoDeadKeys(t *testing.T) {
-	panes := slices.Concat(conversation.Claims(), diff.Claims())
+	panes := slices.Concat(conversation.Claims(), diff.Claims(), checks.Claims())
 	count := map[string]int{}
 	for _, pane := range panes {
 		for _, d := range keys.Dead(append(ui.Global(), pane...)...) {

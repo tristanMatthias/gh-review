@@ -34,6 +34,7 @@ type request struct {
 var (
 	opName   = regexp.MustCompile(`^(query|mutation)\s+(\w+)`)
 	pullPath = regexp.MustCompile(`/repos/([^/]+/[^/]+)/pulls/(\d+)$`)
+	ciPath   = regexp.MustCompile(`/repos/([^/]+/[^/]+)/(actions/runs|actions/runs/(\d+)/jobs|actions/runs/(\d+)/rerun-failed-jobs|actions/jobs/(\d+)/logs|commits/(\w+)/check-runs|commits/(\w+)/statuses)$`)
 )
 
 // RoundTrip makes World an http.RoundTripper standing in for api.github.com.
@@ -50,6 +51,9 @@ func (w *World) RoundTrip(r *http.Request) (*http.Response, error) {
 			return reply(r, 200, p.Diff()), nil
 		}
 		return reply(r, 404, `{"message":"Not Found"}`), nil
+	}
+	if m := ciPath.FindStringSubmatch(r.URL.Path); m != nil {
+		return w.actions(r, m[1], m), nil
 	}
 	if !strings.HasSuffix(r.URL.Path, "/graphql") {
 		return reply(r, 404, `{"message":"Not Found"}`), nil
@@ -416,4 +420,126 @@ func hunkAt(p *PR, path string) string {
 		}
 	}
 	return ""
+}
+
+// ---- actions ----
+
+// actions answers the REST calls for checks: m is ciPath's match.
+func (w *World) actions(r *http.Request, repo string, m []string) *http.Response {
+	id := func(s string) int64 { n, _ := strconv.ParseInt(s, 10, 64); return n }
+	bySHA := func(sha string) *PR {
+		for _, p := range w.PRs {
+			if p.Repo == repo && fmt.Sprintf("%040x", p.Number) == sha {
+				return p
+			}
+		}
+		return nil
+	}
+	ok := func(v any) *http.Response { b, _ := json.Marshal(v); return reply(r, 200, string(b)) }
+	find := func(run int64) (*PR, *Run) {
+		for _, p := range w.PRs {
+			for _, r := range p.Runs {
+				if p.Repo == repo && r.ID == run {
+					return p, r
+				}
+			}
+		}
+		return nil, nil
+	}
+	findJob := func(job int64) *Job {
+		for _, p := range w.PRs {
+			for _, r := range p.Runs {
+				for _, j := range r.Jobs {
+					if p.Repo == repo && j.ID == job {
+						return j
+					}
+				}
+			}
+		}
+		return nil
+	}
+	switch {
+	case m[2] == "actions/runs":
+		p := bySHA(r.URL.Query().Get("head_sha"))
+		out := []obj{}
+		if p != nil {
+			for _, run := range p.Runs {
+				st, c := run.status()
+				started := w.Now
+				if len(run.Jobs) > 0 && !run.Jobs[0].started().IsZero() {
+					started = run.Jobs[0].started()
+				}
+				out = append(out, obj{"id": run.ID, "name": run.Workflow, "status": st, "conclusion": c,
+					"html_url": fmt.Sprintf("https://github.com/%s/actions/runs/%d", repo, run.ID), "run_started_at": started, "updated_at": w.Now})
+			}
+		}
+		return ok(obj{"workflow_runs": out})
+	case m[3] != "":
+		if _, run := find(id(m[3])); run != nil {
+			jobs := []obj{}
+			for _, j := range run.Jobs {
+				st, c := j.status()
+				steps := []obj{}
+				for i, s := range j.Steps {
+					o := obj{"number": i + 1, "name": s.Name, "status": s.Status, "conclusion": nilIfEmpty(s.Conclusion)}
+					if !s.Started.IsZero() {
+						o["started_at"] = s.Started
+						if s.Status == "completed" {
+							o["completed_at"] = s.Started.Add(s.Took)
+						}
+					}
+					steps = append(steps, o)
+				}
+				o := obj{"id": j.ID, "run_id": run.ID, "name": j.Name, "status": st, "conclusion": nilIfEmpty(c), "steps": steps,
+					"html_url": fmt.Sprintf("https://github.com/%s/actions/runs/%d/job/%d", repo, run.ID, j.ID)}
+				if t := j.started(); !t.IsZero() {
+					o["started_at"] = t
+				}
+				if t := j.completed(); !t.IsZero() {
+					o["completed_at"] = t
+				}
+				jobs = append(jobs, o)
+			}
+			return ok(obj{"jobs": jobs})
+		}
+	case m[4] != "":
+		if p, run := find(id(m[4])); r.Method == http.MethodPost && run != nil && w.rerunFailed(p, run.ID) {
+			return reply(r, 201, "{}")
+		}
+	case m[5] != "":
+		if j := findJob(id(m[5])); j != nil {
+			resp := reply(r, 200, j.log())
+			resp.Header.Set("Content-Type", "text/plain")
+			return resp
+		}
+	case m[6] != "":
+		out := []obj{}
+		if p := bySHA(m[6]); p != nil {
+			for _, run := range p.Runs { // Actions' own check runs, which the client skips
+				for _, j := range run.Jobs {
+					st, c := j.status()
+					out = append(out, obj{"name": j.Name, "status": st, "conclusion": nilIfEmpty(c), "app": obj{"slug": "github-actions"}})
+				}
+			}
+			for _, e := range p.External {
+				st := "completed"
+				if e.Conclusion == "" {
+					st = "in_progress"
+				}
+				out = append(out, obj{"name": e.Name, "status": st, "conclusion": nilIfEmpty(e.Conclusion), "output": obj{"title": e.Title},
+					"details_url": "https://app.codecov.io/gh/" + repo, "app": obj{"slug": "codecov"}})
+			}
+		}
+		return ok(obj{"check_runs": out})
+	case m[7] != "":
+		return ok([]obj{})
+	}
+	return reply(r, 404, `{"message":"Not Found"}`)
+}
+
+func nilIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }

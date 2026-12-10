@@ -16,14 +16,18 @@ import (
 )
 
 type Session struct {
-	GH      *gh.Client
-	PR      gh.PullRequest
-	Detail  *gh.Detail
-	Files   []*gitdiff.File
-	Drafts  []gh.DraftThread
-	Loading bool
-	Err     error
-	Version int // bumps whenever anything changes, so views can memoise
+	GH     *gh.Client
+	PR     gh.PullRequest
+	Detail *gh.Detail
+	Files  []*gitdiff.File
+	Drafts []gh.DraftThread
+	// Checks is what ran on the head commit; nil until loaded. ChecksErr
+	// is why it couldn't load, shown in the Checks tab only.
+	Checks    *gh.Checks
+	ChecksErr error
+	Loading   bool
+	Err       error
+	Version   int // bumps whenever anything changes, so views can memoise
 }
 
 type (
@@ -45,6 +49,12 @@ type (
 		S    *Session
 		Err  error
 		Undo func()
+	}
+	// ChecksMsg is the checks, (re)loaded.
+	ChecksMsg struct {
+		S      *Session
+		Checks gh.Checks
+		Err    error
 	}
 	// JumpMsg asks the PR screen to show a location in the diff.
 	JumpMsg struct {
@@ -89,6 +99,28 @@ func (s *Session) Apply(m LoadedMsg) {
 		s.Files = m.Files
 	}
 	s.Version++
+}
+
+// LoadChecks fetches what ran on the head commit.
+func (s *Session) LoadChecks() tea.Cmd {
+	return func() tea.Msg {
+		c, err := s.GH.Checks(s.PR.Repo, s.PR.HeadSHA)
+		return ChecksMsg{S: s, Checks: c, Err: err}
+	}
+}
+
+// ApplyChecks takes loaded checks; a failed reload keeps the last ones.
+func (s *Session) ApplyChecks(m ChecksMsg) {
+	s.ChecksErr = m.Err
+	if m.Err == nil {
+		s.Checks = &m.Checks
+	}
+	s.Version++
+}
+
+// Rerun re-runs a workflow run's failed jobs.
+func (s *Session) Rerun(w gh.Workflow) tea.Cmd {
+	return s.do("re-running "+w.Name, func() error { return s.GH.RerunFailed(s.PR.Repo, w.ID) })
 }
 
 // ---- actions ----

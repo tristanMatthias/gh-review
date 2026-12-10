@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"image/color"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
 	gh "github.com/tristanmatthias/gh-review/internal/github"
+	"github.com/tristanmatthias/gh-review/internal/pullrequest/checks"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest/conversation"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest/diff"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest/session"
@@ -44,6 +46,8 @@ var tabs = []struct {
 	}, func(m *Model) pane { return m.conv }, "", "", ""},
 	{"Files changed", func(s *session.Session) int { return len(s.Files) }, func(m *Model) pane { return m.diff }, "pr-files",
 		"The [changed files](@pullrequest/diff): a file list beside a syntax-highlighted diff, with review threads shown inline at their lines.", "📄"},
+	{"Checks", checks.Count, func(m *Model) pane { return m.checks }, "pr-checks",
+		"The [checks](@pullrequest/checks) that ran on the latest commit, workflow by workflow, opening on the first failure with the step that broke.", "🚦"},
 }
 
 // headerH is the boxed title card (border + title + meta + border), the tab
@@ -51,19 +55,20 @@ var tabs = []struct {
 const headerH = 6
 
 type Model struct {
-	s    *session.Session
-	tab  int
-	conv *conversation.Model
-	diff *diff.Model
-	w, h int
+	s      *session.Session
+	tab    int
+	conv   *conversation.Model
+	diff   *diff.Model
+	checks *checks.Model
+	w, h   int
 }
 
 func New(c *gh.Client, pr gh.PullRequest) *Model {
 	s := session.New(c, pr)
-	return &Model{s: s, conv: conversation.New(s), diff: diff.New(s)}
+	return &Model{s: s, conv: conversation.New(s), diff: diff.New(s), checks: checks.New(s)}
 }
 
-var keys = append(ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, func(m *Model, i int) { m.tab = i }, "`1` Conversation, `2` Files changed"), ui.Keymap[*Model]{
+var keys = append(ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, func(m *Model, i int) { m.tab = i }, "`1` Conversation, `2` Files changed, `3` Checks"), ui.Keymap[*Model]{
 	{Key: ui.K.PR.Submit, Help: "submit review", Icon: "🚀", Do: (*Model).submit, Shot: "pr-submit-review", Featured: "Send your line comments as one review: approve, comment or request changes.", ShotType: "Looks good, just the two notes above.",
 		Doc: "Submits your review with any pending line comments. Choose the verdict when you send it: `ctrl+s` comment, `ctrl+y` approve, `ctrl+x` request changes. The summary is optional when approving or when there are pending comments."},
 	{Key: ui.K.PR.Merge, Help: "merge", Icon: "🔀", When: (*Model).canMerge, Do: (*Model).merge, Shot: "pr-merge",
@@ -92,7 +97,7 @@ func (m *Model) Shots() []ui.Shot {
 	return out
 }
 
-func (m *Model) Init() tea.Cmd { return m.s.Load() }
+func (m *Model) Init() tea.Cmd { return tea.Batch(m.s.Load(), m.s.LoadChecks()) }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
@@ -103,6 +108,15 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.s.Apply(msg)
 		if msg.Err != nil {
 			return ui.Fail(msg.Err)
+		}
+		return nil
+	case session.ChecksMsg:
+		if msg.S != m.s {
+			return nil
+		}
+		m.s.ApplyChecks(msg)
+		if checks.Running(m.s.Checks) { // follow them until they finish
+			return tea.Tick(checks.Poll, func(time.Time) tea.Msg { return m.s.LoadChecks()() })
 		}
 		return nil
 	case session.UndoMsg:
@@ -118,7 +132,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if msg.ClearDrafts {
 			m.s.Drafts = nil
 		}
-		return tea.Batch(ui.Toast("✓ "+msg.Text), m.s.Load())
+		return tea.Batch(ui.Toast("✓ "+msg.Text), m.s.Load(), m.s.LoadChecks())
 	case session.JumpMsg:
 		m.tab = 1
 		m.diff.Focus(msg.Path, msg.Line, msg.Side)

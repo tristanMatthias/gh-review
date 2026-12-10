@@ -17,7 +17,7 @@ swaps). Moving around the diff works like vim:
 | `]c` `[c` | change by change |
 | `]]` `[[` | hunk by hunk |
 | `gg` `G` `:42` | to the top, the end, or line 42 |
-| `/` `?` `n` `N` | search down or up, then the next or previous match |
+| `/` `n` `N` | search, then the next or previous match |
 | `zz` `zt` `zb` | scroll the cursor to the middle, top or bottom |
 | `J` `K` | file by file |
 | `n` `p` | to the next or previous file you haven't marked viewed |

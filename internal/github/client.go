@@ -18,6 +18,7 @@ import (
 type Client struct {
 	gql    *api.GraphQLClient
 	diff   *api.RESTClient
+	rest   *api.RESTClient // JSON, and job logs
 	viewer func() (string, error)
 }
 
@@ -36,12 +37,16 @@ func NewWithOptions(opts api.ClientOptions) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	rest, err := api.NewRESTClient(opts)
+	if err != nil {
+		return nil, err
+	}
 	opts.Headers = map[string]string{"Accept": "application/vnd.github.v3.diff"}
 	diff, err := api.NewRESTClient(opts)
 	if err != nil {
 		return nil, err
 	}
-	c := &Client{gql: gql, diff: diff}
+	c := &Client{gql: gql, diff: diff, rest: rest}
 	c.viewer = sync.OnceValues(func() (string, error) {
 		var q viewerQuery
 		err := c.gql.Query("Viewer", &q, nil)
