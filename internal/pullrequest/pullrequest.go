@@ -105,6 +105,12 @@ func (m *Model) ShowChecks() *Model {
 	return m
 }
 
+// ShowFiles opens the screen on the Files changed tab.
+func (m *Model) ShowFiles() *Model {
+	m.tab = slices.IndexFunc(tabs, func(t tab) bool { return t.Title == "Files changed" })
+	return m
+}
+
 func (m *Model) Init() tea.Cmd { return tea.Batch(m.s.Load(), m.s.LoadChecks()) }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {

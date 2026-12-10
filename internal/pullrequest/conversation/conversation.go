@@ -55,11 +55,11 @@ var actions = ui.Keymap[*Model]{
 	{Key: ui.K.Write.Reply, Help: "reply", Icon: "↩️", When: (*Model).hasItem, Do: (*Model).reply, Shot: "pr-reply", ShotType: "Done, pushed a fix with a test for the missing header.",
 		Doc: "Replies to the selected thread, or comments on the pull request when a top-level comment or review is selected. The thread's code is shown above the text box. `ctrl+s` posts."},
 	{Key: ui.K.Mark.Done, Help: "resolve", Icon: "✅", Doc: "Resolves the selected thread, or reopens it if it's resolved.", When: (*Model).onThread, Do: func(m *Model) tea.Cmd { return m.s.ToggleResolved(*m.cur().thread) }},
-	{Key: ui.K.Mark.Done, Help: "done", Icon: "👍", Doc: "On a comment or review, which can't be resolved: marks it done with a 👍, as in [Activity](@activity). Press again to undo.", When: func(m *Model) bool { return m.hasItem() && m.cur().thread == nil && m.cur().subject != "" }, Do: func(m *Model) tea.Cmd {
+	{Key: ui.K.Mark.Done, Help: "done", Icon: "👍", Doc: "On a comment or review, which can't be resolved: marks it done with a 👍, as in [Inbox](@inbox). Press again to undo.", When: func(m *Model) bool { return m.hasItem() && m.cur().thread == nil && m.cur().subject != "" }, Do: func(m *Model) tea.Cmd {
 		it := m.cur()
 		return m.s.React(it.subject, gh.ReactThumbsUp, !it.mine.Has(gh.ReactThumbsUp))
 	}},
-	{Key: ui.K.Mark.Viewed, Help: "viewed", Icon: "👀", Doc: "Marks the selected comment viewed with a 👀, as in [Activity](@activity); on a thread, its latest reply. Press again to undo.", When: func(m *Model) bool { return m.hasItem() && m.cur().subject != "" }, Do: func(m *Model) tea.Cmd {
+	{Key: ui.K.Mark.Viewed, Help: "viewed", Icon: "👀", Doc: "Marks the selected comment viewed with a 👀, as in [Inbox](@inbox); on a thread, its latest reply. Press again to undo.", When: func(m *Model) bool { return m.hasItem() && m.cur().subject != "" }, Do: func(m *Model) tea.Cmd {
 		it := m.cur()
 		return m.s.React(it.subject, gh.ReactEyes, !it.mine.Has(gh.ReactEyes))
 	}},

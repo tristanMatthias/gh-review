@@ -22,7 +22,7 @@ Wait+Screen /Needs attention/
 Show
 Sleep 1.5s
 
-# Inbox: your PRs, a stack, then what you're asked to review
+# Reviews: your PRs, a stack, then what you're asked to review
 Down Sleep 500ms Down Sleep 500ms
 Type "2" Sleep 1.5s
 Type "1" Sleep 800ms
@@ -46,7 +46,7 @@ Type "J" Sleep 1.2s
 Down Down Down Down Sleep 400ms
 Type "m" Sleep 1s
 
-# Back to the activity feed: what needs you
+# Back to the inbox feed: what needs you
 Escape Sleep 600ms
 Type "A" Sleep 2s
 Down Sleep 500ms Down Sleep 800ms

@@ -36,7 +36,7 @@ func Digit(msg tea.KeyPressMsg) int {
 // Global is the keys the app takes on every screen, before the screen
 // sees them (unless it's typing).
 func Global() []Key {
-	return []Key{K.App.Help, K.App.CopyLink, K.App.Open, K.App.Inbox, K.App.Activity, K.App.ForceQuit}
+	return []Key{K.App.Help, K.App.CopyLink, K.App.Open, K.App.Reviews, K.App.Inbox, K.App.Updates, K.App.ForceQuit}
 }
 
 // K is every key gh-review uses, by what it does. Bindings refer to keys
@@ -47,7 +47,7 @@ func Global() []Key {
 //	if ui.K.Dialog.Yes.Matches(msg) { … }
 var K = struct {
 	// App works everywhere.
-	App struct{ Help, Quit, ForceQuit, CopyLink, Open, Back, Inbox, Activity Key }
+	App struct{ Help, Quit, ForceQuit, CopyLink, Open, Back, Reviews, Inbox, Updates Key }
 	// Nav moves around lists and panes.
 	Nav struct {
 		Down, Up, HalfDown, HalfUp, Top, Bottom Key
@@ -69,8 +69,8 @@ var K = struct {
 	Write struct{ Reply, Comment, Send, PostNow, Discard Key }
 	// PR acts on a pull request.
 	PR struct{ Merge, Draft, Submit, Squash, MergeCommit, Rebase, Approve, RequestChanges Key }
-	// Inbox is the dashboard's own.
-	Inbox struct{ FoldStack Key }
+	// Reviews is the dashboard's own.
+	Reviews struct{ FoldStack Key }
 	// Conversation is a pull request's discussion.
 	Conversation struct{ Read, ShowInDiff, Close, NextItem, PrevItem Key }
 	// Diff is the files changed: panes, files, and vim motions.
@@ -92,15 +92,17 @@ var K = struct {
 	// Panes moves between a screen's side-by-side panes: Switch flips,
 	// Left and Right go to one.
 	Panes struct{ Switch, Left, Right Key }
+	// Updates is the home screen's cards.
+	Updates struct{ Left, Right, Undo Key }
 	// Dialog answers a question; Update the update prompt.
 	Dialog struct{ Yes, No Key }
 	Update struct{ Upgrade, Skip, Later Key }
 	// Help closes the ? overlay.
 	Help struct{ Close Key }
 }{
-	App: struct{ Help, Quit, ForceQuit, CopyLink, Open, Back, Inbox, Activity Key }{
+	App: struct{ Help, Quit, ForceQuit, CopyLink, Open, Back, Reviews, Inbox, Updates Key }{
 		Help: key("?"), Quit: key("q"), ForceQuit: key("ctrl+c"), CopyLink: key("y"), Open: key("o"), Back: key("esc", "q"),
-		Inbox: key("I"), Activity: key("A"),
+		Reviews: key("P"), Inbox: key("I"), Updates: key("U"),
 	},
 	Nav: struct {
 		Down, Up, HalfDown, HalfUp, Top, Bottom Key
@@ -128,7 +130,7 @@ var K = struct {
 		Merge: key("M"), Draft: key("D"), Submit: key("S"), Squash: key("ctrl+s"), MergeCommit: key("ctrl+g"), Rebase: key("ctrl+r"),
 		Approve: key("ctrl+y"), RequestChanges: key("ctrl+x"),
 	},
-	Inbox: struct{ FoldStack Key }{FoldStack: key("enter", "l", "space")},
+	Reviews: struct{ FoldStack Key }{FoldStack: key("enter", "l", "space")},
 	Conversation: struct{ Read, ShowInDiff, Close, NextItem, PrevItem Key }{
 		Read: key("enter"), ShowInDiff: key("d"), Close: key("esc", "h", "left", "q"),
 		NextItem: key("n", "J"), PrevItem: key("p", "K"),
@@ -153,10 +155,11 @@ var K = struct {
 		Center: key("z z"), ScrollTop: key("z t"), ScrollBottom: key("z b"),
 		LineDown: key("ctrl+e"), LineUp: key("ctrl+y"), PageDown: key("ctrl+f"), PageUp: key("ctrl+b"),
 	},
-	Field:  struct{ Accept, Cancel, Leave, Erase Key }{Accept: key("enter"), Cancel: key("esc"), Leave: key("enter", "down", "up"), Erase: key("backspace")},
-	Checks: struct{ Rerun, CloseLog, Runs Key }{Rerun: key("ctrl+r"), CloseLog: key("h", "left", "esc", "q"), Runs: key("r")},
-	Panes:  struct{ Switch, Left, Right Key }{Switch: key("ctrl+w"), Left: key("ctrl+h"), Right: key("ctrl+l")},
-	Dialog: struct{ Yes, No Key }{Yes: key("y", "enter"), No: key("n", "esc")},
-	Update: struct{ Upgrade, Skip, Later Key }{Upgrade: key("u", "enter"), Skip: key("s"), Later: key("esc", "q", "l")},
-	Help:   struct{ Close Key }{Close: key("?", "esc", "q")},
+	Field:   struct{ Accept, Cancel, Leave, Erase Key }{Accept: key("enter"), Cancel: key("esc"), Leave: key("enter", "down", "up"), Erase: key("backspace")},
+	Checks:  struct{ Rerun, CloseLog, Runs Key }{Rerun: key("ctrl+r"), CloseLog: key("h", "left", "esc", "q"), Runs: key("r")},
+	Panes:   struct{ Switch, Left, Right Key }{Switch: key("ctrl+w"), Left: key("ctrl+h"), Right: key("ctrl+l")},
+	Updates: struct{ Left, Right, Undo Key }{Left: key("h", "left"), Right: key("l", "right"), Undo: key("u")},
+	Dialog:  struct{ Yes, No Key }{Yes: key("y", "enter"), No: key("n", "esc")},
+	Update:  struct{ Upgrade, Skip, Later Key }{Upgrade: key("u", "enter"), Skip: key("s"), Later: key("esc", "q", "l")},
+	Help:    struct{ Close Key }{Close: key("?", "esc", "q")},
 }

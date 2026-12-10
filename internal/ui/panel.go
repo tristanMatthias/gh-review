@@ -7,7 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Panel is a rounded box: a pull request's header card, the activity
+// Panel is a rounded box: a pull request's header card, the inbox
 // summary, every modal. Lines go in at Inner(w) wide.
 //
 //	p := ui.Panel{Fill: ui.BgRaised}
@@ -17,6 +17,7 @@ type Panel struct {
 	Fill color.Color // the background, border included; none if nil
 	PadX int         // columns inside the border, each side
 	PadY int         // lines inside the border, top and bottom
+	Card bool        // a flat filled card, no border: Edge, if set, is a bar down its left
 }
 
 // Inner is the width lines should be, for the panel to be w wide.
@@ -29,7 +30,27 @@ func (p Panel) Render(lines []string, w int) string {
 		edge = Border
 	}
 	st := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(edge).Padding(p.PadY, p.PadX).Width(w)
-	if p.Fill != nil {
+	switch {
+	case p.Fill != nil && p.Card: // flat: filled edge to edge, no border; Edge is a bar down the left
+		inner := p.Inner(w)
+		left := L(Gap(p.PadX + 1))
+		if p.Edge != nil {
+			left = L(S("▌", FgS(p.Edge)), Gap(p.PadX))
+		}
+		right := L(Gap(p.PadX + 1))
+		blank := left.Render(p.PadX+1, p.Fill) + L().Render(inner, p.Fill) + right.Render(p.PadX+1, p.Fill)
+		var out []string
+		for range p.PadY {
+			out = append(out, blank)
+		}
+		for _, l := range lines {
+			out = append(out, left.Render(p.PadX+1, p.Fill)+l+right.Render(p.PadX+1, p.Fill))
+		}
+		for range p.PadY {
+			out = append(out, blank)
+		}
+		return strings.Join(out, "\n")
+	case p.Fill != nil:
 		st = st.BorderBackground(p.Fill).Background(p.Fill)
 	}
 	return st.Render(strings.Join(lines, "\n"))

@@ -11,7 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Tabs is a row of tabs, each with a count: the inbox's, a pull request's,
+// Tabs is a row of tabs, each with a count: the reviews's, a pull request's,
 // the conversation's filters. Clicks come back as a ClickMsg with Kind
 // Zone and Index the tab.
 //

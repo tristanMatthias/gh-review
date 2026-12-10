@@ -94,8 +94,8 @@ func (m *Model) Init() tea.Cmd {
 	return tea.Batch(append(cmds, m.activate())...)
 }
 
-// switchTo shows page i as you left it: a PR opened from the inbox is still
-// open when you come back from the activity feed. Pressing the current
+// switchTo shows page i as you left it: a PR opened from the reviews is still
+// open when you come back from the inbox feed. Pressing the current
 // page's key goes back to the page itself.
 func (m *Model) switchTo(i int) tea.Cmd {
 	if i == m.page {

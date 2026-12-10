@@ -9,13 +9,14 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/tristanmatthias/gh-review/internal/activity"
 	"github.com/tristanmatthias/gh-review/internal/app"
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/github/sim"
 	"github.com/tristanmatthias/gh-review/internal/inbox"
+	"github.com/tristanmatthias/gh-review/internal/reviews"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/update"
+	"github.com/tristanmatthias/gh-review/internal/updates"
 )
 
 const usage = `gh-review: a TUI for GitHub pull request reviews
@@ -66,8 +67,9 @@ func main() {
 
 func run(client *gh.Client) {
 	m := app.New(client,
+		app.Page{Title: "Updates", Emoji: "✨", Key: ui.K.App.Updates, Screen: updates.New(client)},
+		app.Page{Title: "Reviews", Emoji: "👀", Key: ui.K.App.Reviews, Screen: reviews.New(client)},
 		app.Page{Title: "Inbox", Emoji: "📥", Key: ui.K.App.Inbox, Screen: inbox.New(client)},
-		app.Page{Title: "Activity", Emoji: "💬", Key: ui.K.App.Activity, Screen: activity.New(client)},
 	)
 	if _, err := tea.NewProgram(m).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)

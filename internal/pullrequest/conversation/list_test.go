@@ -81,7 +81,7 @@ func TestSettledCollapsedAndNewestFirst(t *testing.T) {
 		Reviews:       []gh.Review{{ID: "rv", Author: "r", State: gh.ReviewApproved, CreatedAt: mid}},
 		Threads: []gh.Thread{
 			{ID: "done", IsResolved: true, Comments: []gh.Comment{{ID: "d1", Author: "b", Body: "y", CreatedAt: old}}},
-			// opened earliest, but its reply is the newest activity
+			// opened earliest, but its reply is the newest inbox
 			{ID: "open", Comments: []gh.Comment{{ID: "o1", Author: "b", Body: "z", CreatedAt: old}, {ID: "o2", Author: "me", Body: "w", CreatedAt: recent}}},
 		},
 	}}

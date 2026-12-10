@@ -30,7 +30,7 @@ a `checksums.txt` to verify them.
 <!-- shot:update-available -->
 ![Updates](../internal/app/screenshots/update-available.svg)
 
-<sub>From launch: <kbd>I</kbd></sub>
+<sub>From launch: <kbd>P</kbd></sub>
 <!-- /shot -->
 
 On launch, gh-review checks for a newer release and shows its notes: `u`

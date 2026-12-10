@@ -7,14 +7,15 @@ import (
 	"os"
 	"time"
 
-	"github.com/tristanmatthias/gh-review/internal/activity"
 	"github.com/tristanmatthias/gh-review/internal/app"
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/github/sim"
 	"github.com/tristanmatthias/gh-review/internal/inbox"
+	"github.com/tristanmatthias/gh-review/internal/reviews"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/ui/uitest"
 	"github.com/tristanmatthias/gh-review/internal/update"
+	"github.com/tristanmatthias/gh-review/internal/updates"
 )
 
 // DemoVersion is the version the app reports in demos and screenshots.
@@ -43,8 +44,9 @@ func Start(t uitest.TB, stateDir string) *Session {
 	ui.Clipboard = func(string) error { return nil }
 	c := w.Client()
 	root := app.Root{Model: app.New(c,
+		app.Page{Title: "Updates", Emoji: "✨", Key: ui.K.App.Updates, Screen: updates.New(c)},
+		app.Page{Title: "Reviews", Emoji: "👀", Key: ui.K.App.Reviews, Screen: reviews.New(c)},
 		app.Page{Title: "Inbox", Emoji: "📥", Key: ui.K.App.Inbox, Screen: inbox.New(c)},
-		app.Page{Title: "Activity", Emoji: "💬", Key: ui.K.App.Activity, Screen: activity.New(c)},
 	)}
 	return &Session{Driver: uitest.NewRoot(t, root, Width, Height), World: w, App: root}
 }

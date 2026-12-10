@@ -51,7 +51,7 @@ func (r Root) Shots() []ui.Shot {
 		{Name: "open-in-browser", Title: "Open in browser", Icon: "🌐", KeyLabel: ui.K.App.Open.Label(), Pkg: "app", Keys: ui.K.App.Open.Press(),
 			Doc: "Opens whatever is selected on GitHub, on any screen: the same place `y` copies a link to. A pull request, a comment or reply, a thread, a line of the diff, a job, a step or a line of its log."},
 		{Name: "copy-link", Title: "Copy link", Icon: "🔗", KeyLabel: ui.K.App.CopyLink.Label(), Pkg: "app", Keys: ui.K.App.CopyLink.Press(),
-			Doc: "Copies the link to whatever is selected, on any screen: the pull request in the inbox, the comment in the activity feed, the comment or thread in a conversation, the thread or line in a diff. Paste it into chat or an issue. It works over ssh too, through the terminal."},
+			Doc: "Copies the link to whatever is selected, on any screen: the pull request in the reviews, the comment in the inbox feed, the comment or thread in a conversation, the thread or line in a diff. Paste it into chat or an issue. It works over ssh too, through the terminal."},
 		{Name: "update-available", Title: "Updates", Icon: "⬆️", Pkg: "app", Msg: updateFoundMsg{demoRelease},
 			Doc: "When a new version is released, its notes open on launch: `u` upgrades in place, `s` skips that version, `esc` asks again next time. `gh review update` does the same from the shell."},
 	}
@@ -64,11 +64,11 @@ func (r Root) Shots() []ui.Shot {
 // demoRelease is what the update prompt shows in screenshots.
 var demoRelease = update.Release{Tag: "v1.4.0", Notes: `### 🚀 Features
 
-- **activity:** Snooze a thread until it changes
+- **inbox:** Snooze a thread until it changes
 - **diff:** Word-level highlighting inside changed lines
 - Open the PR's checks with ` + "`C`" + `
 
 ### 🐛 Fixes
 
-- **inbox:** Stacks with a merged base no longer disappear
+- **reviews:** Stacks with a merged base no longer disappear
 - Keep the scroll position when a refresh lands`}

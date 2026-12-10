@@ -5,7 +5,7 @@ These work on every screen.
 
 | Key | Does |
 |---|---|
-| `I` / `A` | switch to [Inbox](../inbox/README.md) / [Activity](../activity/README.md) |
+| `I` / `A` | switch to [Reviews](../reviews/README.md) / [Inbox](../inbox/README.md) |
 | `?` | keyboard shortcuts for this screen |
 | `esc` | back |
 | `ctrl+c` | quit |
@@ -33,7 +33,7 @@ Every key the current screen understands, plus the ones that work everywhere. Ke
 
 ![Keyboard shortcuts](screenshots/help.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>?</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>?</kbd></sub>
 
 <a id="help-filter"></a>
 
@@ -43,7 +43,7 @@ In the shortcuts overlay, `/` filters it as you type, by key, description or sec
 
 ![Filter shortcuts](screenshots/help-filter.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>?</kbd> <kbd>/</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>?</kbd> <kbd>/</kbd></sub>
 
 <a id="open-in-browser"></a>
 
@@ -53,17 +53,17 @@ Opens whatever is selected on GitHub, on any screen: the same place `y` copies a
 
 ![Open in browser](screenshots/open-in-browser.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>o</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>o</kbd></sub>
 
 <a id="copy-link"></a>
 
 ### 🔗 Copy link <kbd>y</kbd>
 
-Copies the link to whatever is selected, on any screen: the pull request in the inbox, the comment in the activity feed, the comment or thread in a conversation, the thread or line in a diff. Paste it into chat or an issue. It works over ssh too, through the terminal.
+Copies the link to whatever is selected, on any screen: the pull request in the reviews, the comment in the inbox feed, the comment or thread in a conversation, the thread or line in a diff. Paste it into chat or an issue. It works over ssh too, through the terminal.
 
 ![Copy link](screenshots/copy-link.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>y</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>y</kbd></sub>
 
 <a id="update-available"></a>
 
@@ -73,4 +73,4 @@ When a new version is released, its notes open on launch: `u` upgrades in place,
 
 ![Updates](screenshots/update-available.svg)
 
-<sub>From launch: <kbd>I</kbd></sub>
+<sub>From launch: <kbd>P</kbd></sub>

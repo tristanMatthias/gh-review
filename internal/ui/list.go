@@ -8,7 +8,7 @@ import (
 )
 
 // List is a cursor over rows, each one or more lines tall, seen through a
-// window. Every list in the app (inbox, activity, conversation, file tree,
+// window. Every list in the app (reviews, inbox, conversation, file tree,
 // checks) is one: they all move, scroll, wheel and click alike.
 //
 //	m.list.Layout(len(rows), nil)                 // rows one line each

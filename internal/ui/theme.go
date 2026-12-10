@@ -46,6 +46,16 @@ var (
 	DelBg     = tone(0.13, 1) // towards its red
 	DelGutter = tone(0.24, 1)
 	HunkBg    = tone(0.12, 4)
+
+	// Tints are card backgrounds, a wash of a colour; Edges their borders.
+	TintRed, EdgeRed         = tone(0.09, 1), tone(0.45, 1)
+	TintGreen, EdgeGreen     = tone(0.09, 2), tone(0.45, 2)
+	TintYellow, EdgeYellow   = tone(0.09, 3), tone(0.45, 3)
+	TintBlue, EdgeBlue       = tone(0.09, 4), tone(0.45, 4)
+	TintMagenta, EdgeMagenta = tone(0.09, 5), tone(0.45, 5)
+	// Glows are a selected card's: a stronger wash.
+	GlowRed, GlowGreen, GlowYellow = tone(0.16, 1), tone(0.16, 2), tone(0.16, 3)
+	GlowBlue, GlowMagenta          = tone(0.16, 4), tone(0.16, 5)
 )
 
 // A Tone is a colour mixed from the terminal's background: towards one of

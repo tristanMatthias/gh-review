@@ -205,3 +205,6 @@ func Highlight(line string, bg color.Color) string {
 	line = strings.ReplaceAll(strings.ReplaceAll(line, "\x1b[0m", "\x1b[0m"+on), "\x1b[m", "\x1b[m"+on)
 	return on + line + "\x1b[0m"
 }
+
+// Truncate cuts plain text to w cells, with an ellipsis if it's cut.
+func Truncate(s string, w int) string { return ansi.Truncate(s, max(0, w), "…") }

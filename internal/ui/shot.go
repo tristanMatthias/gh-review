@@ -14,7 +14,7 @@ import (
 // captures the frame. Before is pressed first, e.g. to reach a pane. Opening a new screen is followed, so its own shots are
 // found too.
 type Shot struct {
-	Name     string      // file name, e.g. "inbox-filter"; unique across the app
+	Name     string      // file name, e.g. "reviews-filter"; unique across the app
 	Title    string      // short name of the feature, e.g. "filter"
 	Doc      string      // the feature's documentation (markdown)
 	Icon     string      // its emoji in the docs

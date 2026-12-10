@@ -43,7 +43,10 @@ func Crawl(t uitest.TB, visit func(Visit)) {
 	defer func() { _ = os.RemoveAll(dir) }()
 	c := &crawler{t: t, dir: dir, visit: visit, seen: map[string]bool{}, taken: map[string]bool{}}
 	s := c.start(nil)
-	for _, p := range s.App.Pages() {
+	// the first page (Updates) last: its cards open pull requests on
+	// whichever tab they're about, so those are crawled from Reviews instead
+	pages := s.App.Pages()
+	for _, p := range append(pages[1:], pages[0]) {
 		c.crawl(p.Key.Press())
 	}
 }

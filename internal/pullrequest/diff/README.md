@@ -28,7 +28,7 @@ In vim mode (`:set vim`), digits are counts: `10j`, `3]c`, `42G`.
 
 ![Files changed](../screenshots/pr-files.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd></sub>
 
 ## Features
 
@@ -73,7 +73,7 @@ Moves line by line through the diff, stopping on threads too. In [vim mode](#dif
 
 ![Move](screenshots/diff-move.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd></sub>
 
 <a id="diff-half-page"></a>
 
@@ -83,7 +83,7 @@ Moves half a screen at a time; `ctrl+u` goes back up. `ctrl+f` and `ctrl+b` move
 
 ![Half page](screenshots/diff-half-page.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>^d</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>^d</kbd></sub>
 
 <a id="diff-top-bottom"></a>
 
@@ -93,7 +93,7 @@ Jumps to the top or the end of the file (`gg` works too). With a count, `G` goes
 
 ![Top / bottom](screenshots/diff-top-bottom.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>g</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>g</kbd></sub>
 
 <a id="diff-block"></a>
 
@@ -103,7 +103,7 @@ Jumps to the next blank line, like vim's paragraph motion: through code a block 
 
 ![Block](screenshots/diff-block.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>}</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>}</kbd></sub>
 
 <a id="diff-change"></a>
 
@@ -113,7 +113,7 @@ Jumps to the next run of added or deleted lines, as in vim's diff mode. `[c` jum
 
 ![Change](screenshots/diff-change.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>]</kbd> <kbd>c</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>]</kbd> <kbd>c</kbd></sub>
 
 <a id="diff-hunk"></a>
 
@@ -123,7 +123,7 @@ Jumps to the next hunk, the `@@` sections of the diff. `[[` jumps back.
 
 ![Hunk](screenshots/diff-hunk.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>]</kbd> <kbd>]</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>]</kbd> <kbd>]</kbd></sub>
 
 <a id="diff-scroll-to-cursor"></a>
 
@@ -133,7 +133,7 @@ Scrolls so the cursor's line is in the middle of the screen (`zz`), at the top (
 
 ![Scroll to cursor](screenshots/diff-scroll-to-cursor.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>z</kbd> <kbd>z</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>z</kbd> <kbd>z</kbd></sub>
 
 <a id="diff-scroll-sideways"></a>
 
@@ -143,7 +143,7 @@ Scrolls long lines left and right; `0` and `$` go to the start and the end. At t
 
 ![Scroll sideways](screenshots/diff-scroll-sideways.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>h</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>h</kbd></sub>
 
 <a id="diff-search"></a>
 
@@ -153,7 +153,7 @@ Searches the file as you type; `enter` keeps the search. `n` goes to the next ma
 
 ![Search](screenshots/diff-search.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>/</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>/</kbd></sub>
 
 <a id="pr-line-comment"></a>
 
@@ -163,7 +163,7 @@ Comments on the selected line. **add to review** (`ctrl+s`) queues it as a pendi
 
 ![Comment](screenshots/pr-line-comment.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>c</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>c</kbd></sub>
 
 <a id="pr-select-range"></a>
 
@@ -175,7 +175,7 @@ Starts a line range at the cursor: move with `j`/`k` to extend it, then `c` to c
 
 ![Select range](screenshots/pr-select-range.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>v</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>c</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>v</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>c</kbd></sub>
 
 <a id="pr-diff-reply"></a>
 
@@ -185,17 +185,17 @@ Replies to the thread under the cursor, right in the diff.
 
 ![Reply](screenshots/pr-diff-reply.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>r</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>r</kbd></sub>
 
 <a id="diff-viewed"></a>
 
 ### 👀 Viewed <kbd>v</kbd>
 
-On a thread: marks its latest reply viewed with a 👀, as in [Activity](../../activity/README.md). Press again to undo.
+On a thread: marks its latest reply viewed with a 👀, as in [Inbox](../../inbox/README.md). Press again to undo.
 
 ![Viewed](screenshots/diff-viewed.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>v</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>v</kbd></sub>
 
 <a id="diff-resolve"></a>
 
@@ -205,7 +205,7 @@ Resolves the thread under the cursor, or reopens it. Resolved threads fold to on
 
 ![Resolve](screenshots/diff-resolve.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>x</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>x</kbd></sub>
 
 <a id="diff-fold"></a>
 
@@ -215,7 +215,7 @@ Folds the thread under the cursor to one line, or unfolds it.
 
 ![Fold](screenshots/diff-fold.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>space</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>space</kbd></sub>
 
 <a id="diff-discard-draft"></a>
 
@@ -225,7 +225,7 @@ Deletes a pending comment you added to your review but haven't submitted.
 
 ![Discard draft](screenshots/diff-discard-draft.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd> <kbd>c</kbd> <kbd>N</kbd> <kbd>i</kbd> <kbd>t</kbd> <kbd>^s</kbd> <kbd>j</kbd> <kbd>d</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd> <kbd>c</kbd> <kbd>N</kbd> <kbd>i</kbd> <kbd>t</kbd> <kbd>^s</kbd> <kbd>j</kbd> <kbd>d</kbd></sub>
 
 <a id="diff-cancel-range"></a>
 
@@ -235,7 +235,7 @@ Drops the range you're selecting.
 
 ![Cancel range](screenshots/diff-cancel-range.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd> <kbd>v</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>esc</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd> <kbd>v</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>esc</kbd></sub>
 
 <a id="diff-switch-panel"></a>
 
@@ -245,7 +245,7 @@ Moves between the file list and the diff. `ctrl+h` goes to the list and `ctrl+l`
 
 ![Switch panel](screenshots/diff-switch-panel.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>^w</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>^w</kbd></sub>
 
 <a id="diff-next-unviewed"></a>
 
@@ -255,7 +255,7 @@ Moves to the next file you haven't marked viewed. `p` goes to the previous one. 
 
 ![Next unviewed](screenshots/diff-next-unviewed.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>n</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>n</kbd></sub>
 
 <a id="diff-any-file"></a>
 
@@ -265,7 +265,7 @@ Moves to the next file, viewed or not. `K` goes to the previous one.
 
 ![Any file](screenshots/diff-any-file.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>J</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>J</kbd></sub>
 
 <a id="pr-file-viewed"></a>
 
@@ -277,7 +277,7 @@ Marks the current file viewed, the same checkbox as on github.com, so it stays i
 
 ![Viewed](screenshots/pr-file-viewed.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>m</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>m</kbd></sub>
 
 <a id="pr-files-split"></a>
 
@@ -289,7 +289,7 @@ Shows the old and new file side by side instead of one above the other. Press `s
 
 ![Side by side](screenshots/pr-files-split.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>s</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>s</kbd></sub>
 
 <a id="pr-files-tree-view"></a>
 
@@ -299,7 +299,7 @@ Cycles the file list between a directory tree and a flat list of paths.
 
 ![Tree view](screenshots/pr-files-tree-view.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>`</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>`</kbd></sub>
 
 <a id="diff-hide-viewed"></a>
 
@@ -309,7 +309,7 @@ Hides the files you've marked viewed from the file list, so only what's left to 
 
 ![Hide viewed](screenshots/diff-hide-viewed.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>m</kbd> <kbd>H</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>m</kbd> <kbd>H</kbd></sub>
 
 <a id="pr-files-no-tree"></a>
 
@@ -319,7 +319,7 @@ Hides the file list to give the diff the full width. Press `t` again to bring it
 
 ![Tree](screenshots/pr-files-no-tree.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>t</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>t</kbd></sub>
 
 <a id="diff-command"></a>
 
@@ -335,7 +335,7 @@ gh-review remembers vim mode.
 
 ![Command](screenshots/diff-command.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>:</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>:</kbd></sub>
 
 <a id="diff-pick-a-file"></a>
 
@@ -345,7 +345,7 @@ In the file list, moves from file to file, showing each in the diff as you go.
 
 ![Pick a file](screenshots/diff-pick-a-file.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>^h</kbd> <kbd>j</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>^h</kbd> <kbd>j</kbd></sub>
 
 <a id="diff-open-file"></a>
 
@@ -355,7 +355,7 @@ Moves into the diff of the file you picked, so `j`/`k` move through its lines. `
 
 ![Open file](screenshots/diff-open-file.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>^h</kbd> <kbd>⏎</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>^h</kbd> <kbd>⏎</kbd></sub>
 
 <a id="diff-find-file"></a>
 
@@ -365,7 +365,7 @@ Narrows the file list to paths containing what you type. `enter` keeps the filte
 
 ![Find file](screenshots/diff-find-file.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>^h</kbd> <kbd>/</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>^h</kbd> <kbd>/</kbd></sub>
 
 <a id="diff-clear-filter"></a>
 
@@ -375,4 +375,4 @@ Clears the file list's filter.
 
 ![Clear filter](screenshots/diff-clear-filter.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>^h</kbd> <kbd>/</kbd> <kbd>l</kbd> <kbd>i</kbd> <kbd>m</kbd> <kbd>⏎</kbd> <kbd>esc</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>^h</kbd> <kbd>/</kbd> <kbd>l</kbd> <kbd>i</kbd> <kbd>m</kbd> <kbd>⏎</kbd> <kbd>esc</kbd></sub>

@@ -126,7 +126,7 @@ type feature struct {
 	Intro string            // everything above the marker
 }
 
-// meta is a README's first line: <!-- docs: order=1 hero=inbox -->.
+// meta is a README's first line: <!-- docs: order=1 hero=reviews -->.
 var meta = regexp.MustCompile(`^<!-- docs:((?: [a-z]+=\S+)*) -->\n`)
 
 // readFeatures finds every README.md under src that starts with a docs
