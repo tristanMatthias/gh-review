@@ -47,13 +47,13 @@ func TestAppSwitchPages(t *testing.T) {
 func TestAppHelpOverlay(t *testing.T) {
 	d, m := start(t)
 	d.Press("?")
-	if !m.help {
+	if !m.help.Open {
 		t.Fatal("? should open help")
 	}
 	d.Contains("Keyboard shortcuts", "Everywhere", "Mouse")
 	d.Press("j") // swallowed while help is open
 	d.Press("esc")
-	if m.help {
+	if m.help.Open {
 		t.Fatal("esc should close help")
 	}
 	d.Lacks("Keyboard shortcuts")

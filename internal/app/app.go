@@ -50,7 +50,7 @@ type Model struct {
 	restart  bool           // quit to run the version just installed
 	// shimmering: a frame is on its way for the skeletons on screen
 	shimmering bool
-	help       bool // the ? overlay is open
+	help       ui.Help // the ? overlay
 	update     updatePrompt
 	viewer     string
 	toast      ui.ToastMsg
@@ -65,7 +65,7 @@ type Model struct {
 }
 
 func New(c *gh.Client, pages ...Page) *Model {
-	m := &Model{gh: c, pages: pages, stack: []ui.Screen{pages[0].Screen}}
+	m := &Model{gh: c, pages: pages, stack: []ui.Screen{pages[0].Screen}, help: ui.NewHelp()}
 	if p := update.ResumePage(); p > 0 && p < len(pages) { // back where you were before an update
 		m.page, m.stack = p, []ui.Screen{pages[p].Screen}
 	}
@@ -228,15 +228,14 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.update.open {
 			return m, m.updateKey(msg)
 		}
-		if m.help { // the overlay is modal: any of its close keys shut it, the rest are swallowed
-			m.help = !ui.K.Help.Close.Matches(msg)
-			return m, nil
+		if m.help.Open { // the overlay is modal: it takes every key
+			return m, m.help.Update(msg)
 		}
 		if m.top().Typing() {
 			return m, m.top().Update(msg)
 		}
 		if ui.K.App.Help.Matches(msg) {
-			m.help = true
+			m.help.Show()
 			return m, nil
 		}
 		if i, ok := m.pageKey(msg); ok {
@@ -252,13 +251,13 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.composer.Open || m.update.open || m.confirm != nil || msg.Button != tea.MouseLeft {
 			return m, nil
 		}
-		if m.help { // click anywhere closes it
-			m.help = false
+		if m.help.Open { // click anywhere closes it
+			m.help.Open = false
 			return m, nil
 		}
 		return m, m.routeMouse(msg.X, msg.Y, 0)
 	case tea.MouseWheelMsg:
-		if m.composer.Open || m.help || m.update.open {
+		if m.composer.Open || m.help.Open || m.update.open {
 			return m, nil
 		}
 		delta := map[tea.MouseButton]int{tea.MouseWheelUp: -3, tea.MouseWheelDown: 3}[msg.Button]
@@ -329,8 +328,8 @@ func (m *Model) View() tea.View {
 	if len(m.stack) > 1 {
 		layers = append(layers, lipgloss.NewLayer(ui.L(ui.S(" ‹ back ", ui.FgS(ui.Blue))).Render(8, ui.BgRaised)).X(m.w-8).Z(1).ID("crumb"))
 	}
-	if m.help {
-		layers = append(layers, ui.Center(ui.HelpView(m.top().Crumb(), m.helpSections(), m.w, m.h), m.w, m.h, 20, "help"))
+	if m.help.Open {
+		layers = append(layers, ui.Center(m.help.View(m.top().Crumb(), m.helpSections(), m.w, m.h), m.w, m.h, 20, "help"))
 	}
 	if m.confirm != nil {
 		layers = append(layers, ui.Center(ui.ConfirmView(*m.confirm, m.w), m.w, m.h, 15, "confirm"))

@@ -32,7 +32,7 @@ func (r Root) Overlay() string {
 		return "composer"
 	case r.update.open:
 		return "update"
-	case r.help:
+	case r.help.Open:
 		return "help"
 	}
 	return ""
@@ -46,6 +46,8 @@ func (r Root) Shots() []ui.Shot {
 	out := []ui.Shot{
 		{Name: "help", Title: "Keyboard shortcuts", Icon: "⌨️", KeyLabel: ui.K.App.Help.Label(), Pkg: "app", Keys: ui.K.App.Help.Press(),
 			Doc: "Every key the current screen understands, plus the ones that work everywhere. Keys that don't apply right now (say, *resolve* when no thread is selected) are dimmed. The footer always shows the most useful few."},
+		{Name: "help-filter", Title: "Filter shortcuts", Icon: "🔎", KeyLabel: ui.K.List.Search.Label(), Pkg: "app", Keys: append(ui.K.App.Help.Press(), ui.K.List.Search.Press()...), Type: "fold",
+			Doc: "In the shortcuts overlay, `/` filters it as you type, by key, description or section. `esc` clears the filter; `esc` again closes the overlay."},
 		{Name: "copy-link", Title: "Copy link", Icon: "🔗", KeyLabel: ui.K.App.CopyLink.Label(), Pkg: "app", Keys: ui.K.App.CopyLink.Press(),
 			Doc: "Copies the link to whatever is selected, on any screen: the pull request in the inbox, the comment in the activity feed, the comment or thread in a conversation, the thread or line in a diff. Paste it into chat or an issue. It works over ssh too, through the terminal."},
 		{Name: "update-available", Title: "Updates", Icon: "⬆️", Pkg: "app", Msg: updateFoundMsg{demoRelease},
