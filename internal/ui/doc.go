@@ -40,6 +40,7 @@
 //	Confirm      a yes/no question                               confirm.go
 //	Progress     a bar split between parts; Legend names them    progress.go
 //	ProgressRule  a Rule that fills, and glints at a milestone   progress.go
+//	Pips         a level as circles; the highest is a rainbow     pips.go
 //	Metric       a number in a coloured block                    progress.go
 //	User         @name                                           people.go
 //	Diffstat     +12 -3                                          people.go

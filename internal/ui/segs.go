@@ -171,6 +171,16 @@ func Spread(left, right Line, width int, bg color.Color) string {
 	return left.Render(width-rw, bg) + right.RenderAligned(rw, bg, lipgloss.Right)
 }
 
+// Spread3 is Spread with mid centred on the whole width, left out if it
+// would touch either side.
+func Spread3(left, mid, right Line, width int, bg color.Color) string {
+	at := (width - mid.Width()) / 2
+	if at <= left.Width() || at+mid.Width() >= width-right.Width() {
+		return Spread(left, right, width, bg)
+	}
+	return Spread(append(append(left[:len(left):len(left)], Gap(at-left.Width())), mid...), right, width, bg)
+}
+
 // Byline is the "@author · 3h" header used on every comment.
 func Byline(author string, at time.Time) Line { return BylineIn(author, at, Magenta) }
 

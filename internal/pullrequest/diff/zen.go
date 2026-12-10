@@ -2,6 +2,7 @@ package diff
 
 import (
 	"fmt"
+	"math"
 	"path"
 	"time"
 
@@ -37,6 +38,7 @@ type zen struct {
 	hand   float64   // lines that may be read now without skimming
 	last   time.Time // when hand was last topped up
 	flow   float64   // lines read since it was last lost
+	up     time.Time // when the multiplier last rose
 	best   int       // the highest multiplier reached
 	points int
 	notes  int
@@ -62,9 +64,18 @@ func (z *zen) score(n int) {
 		return
 	}
 	z.lost = false
-	z.flow += float64(n)
+	was := z.times()
+	if z.flow += float64(n); z.times() > was {
+		z.up = now
+	}
 	z.best = max(z.best, z.times())
 	z.points += n * z.times()
+}
+
+// pips is the flow, as circles.
+func (z *zen) pips() ui.Pips {
+	_, next := math.Modf(z.flow / flowStep)
+	return ui.Pips{Level: z.times(), Of: flowMax, Next: next, Up: z.up}
 }
 
 // note scores a comment: finding something is the point of reading.
@@ -265,18 +276,16 @@ func (m *Model) zenFoot(w, done, total int) string {
 	default:
 		l = ui.L(ui.S(fmt.Sprintf(" %d of %s", m.reading(f).count(), ui.Plural(n, "line")), ui.Dim))
 	}
-	var r ui.Line
+	var mid ui.Line
 	if total > 0 {
-		r = append(r, ui.S(fmt.Sprintf("%d%%", done*100/total), ui.Dim))
+		mid = ui.L(ui.S(fmt.Sprintf("%d%% reviewed", done*100/total), ui.Dim))
 	}
-	switch t := z.times(); {
-	case z.lost:
-		r = append(r, ui.S("   skimming, flow back to ×1", ui.Dim))
-	case t > 1:
-		r = append(r, ui.S(fmt.Sprintf("   flow ×%d", t), ui.FgS(ui.Teal)))
+	var r ui.Line
+	if z.lost {
+		r = ui.L(ui.S("skimming  ", ui.Dim))
 	}
-	r = append(r, ui.S("   "+ui.Plural(z.points, "point")+" ", ui.Soft))
-	return ui.Spread(l, r, w, nil)
+	r = append(append(r, z.pips().Line()...), ui.S(fmt.Sprintf(" ×%d", z.times()), ui.Dim), ui.S("   "+ui.Plural(z.points, "point")+" ", ui.Soft))
+	return ui.Spread3(l, mid, r, w, nil)
 }
 
 // zenFinish is the end card, over a calm sea.
