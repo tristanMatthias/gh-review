@@ -1,6 +1,9 @@
 package update
 
-import "testing"
+import (
+	"runtime"
+	"testing"
+)
 
 func TestNewer(t *testing.T) {
 	for _, tc := range []struct {
@@ -60,5 +63,16 @@ func TestCheckDevBuild(t *testing.T) {
 	version = ""
 	if _, ok, err := Check(); ok || err != nil {
 		t.Errorf("dev build should never be offered an update: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestHasBuild(t *testing.T) {
+	r := Release{Tag: "v9.0.0"}
+	if r.HasBuild() {
+		t.Fatal("no assets yet, but HasBuild")
+	}
+	r.Assets = append(r.Assets, Asset{Name: AssetName(runtime.GOOS, runtime.GOARCH)})
+	if !r.HasBuild() {
+		t.Fatal("has this machine's build, but not HasBuild")
 	}
 }

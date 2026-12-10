@@ -24,13 +24,15 @@ jobs:
           args: --latest --strip header
         env:
           OUTPUT: ${{ runner.temp }}/NOTES.md
+      # A draft until every binary is attached: `gh extension upgrade` and
+      # `gh review update` would otherwise find a release without one.
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           pre=""
           [[ "$GITHUB_REF_NAME" == *-* ]] && pre="--prerelease"
-          gh release create "$GITHUB_REF_NAME" $pre --title "gh-review ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/NOTES.md"
+          gh release create "$GITHUB_REF_NAME" $pre --draft --title "gh-review ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/NOTES.md"
       - uses: cli/gh-extension-precompile@76961aa3bd1123d0a6fd42d0a41aca0696937c39 # v2.2.0
         with:
           go_version_file: go.mod
@@ -43,3 +45,7 @@ jobs:
           gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --skip-existing
           sha256sum -- * > checksums.txt
           gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --clobber checksums.txt
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft=false --latest

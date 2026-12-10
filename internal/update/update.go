@@ -78,10 +78,22 @@ func Check() (Release, bool, error) {
 	if err != nil {
 		return Release{}, false, err
 	}
-	if !Newer(r.Tag, Version()) || loadState().Skipped == r.Tag {
+	if !Newer(r.Tag, Version()) || loadState().Skipped == r.Tag || !r.HasBuild() {
 		return r, false, nil
 	}
 	return r, true, nil
+}
+
+// HasBuild is whether r has a binary for this machine yet: a release is
+// visible a little before its builds are attached.
+func (r Release) HasBuild() bool {
+	want := AssetName(runtime.GOOS, runtime.GOARCH)
+	for _, a := range r.Assets {
+		if a.Name == want {
+			return true
+		}
+	}
+	return false
 }
 
 // Newer reports whether version a is strictly newer than b ("v1.2.3" form;
