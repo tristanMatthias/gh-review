@@ -36,6 +36,9 @@ type Ocean struct {
 
 const oceanFade = 600 * time.Millisecond
 
+// OceanStill skips the fade, for screenshots: the sea is there at once.
+var OceanStill bool
+
 // View is the latest sea w×h cells, at once: the next frame is worked
 // out in the background, on every core, and shows on the redraw after
 // it's done. Drawing it keeps the app animating.
@@ -43,26 +46,37 @@ func (o *Ocean) View(w, h int) string {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	now := Now()
-	// ease the fade towards on or off, over oceanFade
-	step := 1.0
+	// ease the fade towards on or off, over oceanFade; the first step of
+	// a fade is from now, not from whenever the last one ended
+	step := 0.0
 	if !o.seen.IsZero() {
-		step = float64(now.Sub(o.seen)) / float64(oceanFade)
+		step = max(0, float64(now.Sub(o.seen))/float64(oceanFade))
 	}
 	o.seen = now
-	if o.On {
-		o.fade = min(1, o.fade+max(0, step))
-	} else {
-		o.fade = max(0, o.fade-max(0, step))
+	on := o.On && (Settled() || OceanStill) // not until the terminal's colours are known
+	if OceanStill {
+		step = 1
 	}
-	if o.fade == 0 || w <= 0 || h <= 0 { // gone: nothing to draw or work out
-		o.frame = ""
+	if on {
+		o.fade = min(1, o.fade+step)
+	} else {
+		o.fade = max(0, o.fade-step)
+	}
+	if o.fade == 0 && !on {
+		o.frame, o.seen = "", time.Time{} // gone: nothing to work out
+		if o.On {
+			animating.Store(true) // waiting on the terminal's colours
+		}
+		return ""
+	}
+	if w <= 0 || h <= 0 {
 		return ""
 	}
 	animating.Store(true)
 	// fading in eases out: quick, then settling; fading out eases in:
 	// lingering, then gone
 	shown := 1 - (1-o.fade)*(1-o.fade)*(1-o.fade)
-	if !o.On {
+	if !on {
 		p := 1 - o.fade
 		shown = 1 - p*p*p
 	}

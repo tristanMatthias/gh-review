@@ -40,7 +40,8 @@ func Start(t uitest.TB, stateDir string) *Session {
 	update.SetVersion(DemoVersion)
 	w := sim.New()
 	ui.Now = func() time.Time { return w.Now } // ages stay put across runs
-	updates.Pick = func(int) int { return 0 }  // the same greeting every run
+	updates.Pick = func(int) int { return 0 }
+	ui.OceanStill = true // the same greeting every run
 	gh.OpenInBrowser = func(string) error { return nil }
 	ui.Clipboard = func(string) error { return nil }
 	c := w.Client()
