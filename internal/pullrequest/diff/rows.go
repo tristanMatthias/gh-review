@@ -303,6 +303,9 @@ func (m *Model) gutterWidth(f *gitdiff.File) int {
 		maxLine = max(maxLine, fr.OldPosition+fr.OldLines, fr.NewPosition+fr.NewLines)
 	}
 	m.numW = len(strconv.FormatInt(maxLine, 10))
+	if m.zen.on {
+		return 1 + m.numW + 3
+	}
 	return 1 + m.numW + 1 + m.numW + 3 // mark, old, sp, new, " ± "
 }
 
@@ -338,6 +341,9 @@ func (m *Model) threadCard(t gh.Thread, width, gw int) []string {
 	}
 	head := ui.L(badge.Long(), ui.S("  "+where, ui.Dim), ui.S("  "+ui.Plural(len(t.Comments), "comment"), ui.Dim))
 	expanded := m.expanded[t.ID] || (!t.IsResolved && !m.collapsed[t.ID])
+	if m.zen.on {
+		expanded = m.zen.opened[t.ID]
+	}
 	if !expanded {
 		first := ""
 		if len(t.Comments) > 0 {

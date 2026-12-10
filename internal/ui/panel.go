@@ -3,6 +3,7 @@ package ui
 import (
 	"image/color"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 )
@@ -114,6 +115,39 @@ func Divider(h int) string {
 // Rule is a horizontal line across w columns, between a header or footer
 // and the page.
 func Rule(w int) string { return FgS(Border).Render(strings.Repeat("─", max(0, w))) }
+
+// ProgressRule is a Rule that fills as work gets done, quietly: it's a
+// border first. Shine, if it's recent, sends a glint along the filled
+// part, for a milestone.
+type ProgressRule struct {
+	Done, Total int
+	Shine       time.Time
+}
+
+const shineFor = 900 * time.Millisecond
+
+// Render draws the bar w wide.
+func (p ProgressRule) Render(w int) string {
+	w = max(0, w)
+	if p.Total <= 0 || p.Done <= 0 {
+		return Rule(w)
+	}
+	// something done always shows, and only everything done fills it
+	n := min(w, max(1, w*p.Done/p.Total))
+	if p.Done < p.Total {
+		n = min(n, max(0, w-1))
+	}
+	fill, rest := FgS(EdgeGreen), FgS(Border).Render(strings.Repeat("─", w-n))
+	gone := Now().Sub(p.Shine)
+	if gone < 0 || gone >= shineFor {
+		return fill.Render(strings.Repeat("─", n)) + rest
+	}
+	animating.Store(true)
+	const glint = 12
+	at := int(float64(n+glint) * float64(gone) / float64(shineFor))
+	a, b := max(0, min(n, at-glint)), min(n, at)
+	return fill.Render(strings.Repeat("─", a)) + FgS(Green).Render(strings.Repeat("─", b-a)) + fill.Render(strings.Repeat("─", n-b)) + rest
+}
 
 // Split lays out two panes side by side, h high, with a Divider between:
 // left is lw wide and right starts after the divider. It returns the left

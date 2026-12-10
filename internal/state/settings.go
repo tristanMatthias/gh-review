@@ -1,6 +1,7 @@
 package state
 
 import (
+	"cmp"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -14,7 +15,12 @@ import (
 //	var treeMode = state.Setting[int]{Key: "diff.treeMode"}
 //
 // Get returns def until it's first Set.
-type Setting[T any] struct{ Key string }
+type Setting[T any] struct {
+	Key  string
+	File string // instead of settings.json, for what isn't a preference
+}
+
+func (s Setting[T]) path() string { return Path(cmp.Or(s.File, "settings.json")) }
 
 var settings sync.Mutex
 
@@ -24,7 +30,7 @@ func (s Setting[T]) Get(def T) T {
 	}
 	settings.Lock()
 	defer settings.Unlock()
-	if raw, ok := readSettings()[s.Key]; ok {
+	if raw, ok := readSettings(s.path())[s.Key]; ok {
 		var v T
 		if json.Unmarshal(raw, &v) == nil {
 			return v
@@ -41,7 +47,7 @@ func (s Setting[T]) Set(v T) {
 	}
 	settings.Lock()
 	defer settings.Unlock()
-	all := readSettings()
+	all := readSettings(s.path())
 	b, err := json.Marshal(v)
 	if err != nil {
 		return
@@ -51,7 +57,7 @@ func (s Setting[T]) Set(v T) {
 	if err != nil {
 		return
 	}
-	p := Path("settings.json")
+	p := s.path()
 	if os.MkdirAll(filepath.Dir(p), 0o755) == nil {
 		_ = os.WriteFile(p, out, 0o644)
 	}
@@ -61,9 +67,9 @@ func (s Setting[T]) Set(v T) {
 // get the defaults, and never write to the real config.
 func enabled() bool { return !testing.Testing() || os.Getenv("GH_REVIEW_STATE_DIR") != "" }
 
-func readSettings() map[string]json.RawMessage {
+func readSettings(path string) map[string]json.RawMessage {
 	all := map[string]json.RawMessage{}
-	if b, err := os.ReadFile(Path("settings.json")); err == nil {
+	if b, err := os.ReadFile(path); err == nil {
 		_ = json.Unmarshal(b, &all)
 	}
 	return all

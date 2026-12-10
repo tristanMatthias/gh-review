@@ -63,6 +63,7 @@ type Model struct {
 		at   time.Time
 	}
 	w, h int
+	body int // the height screens were last sized to
 }
 
 func New(c *gh.Client, pages ...Page) *Model {
@@ -157,6 +158,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	_, cmd := m.handle(msg)
+	if m.w > 0 && m.body != m.bodyH() { // zen mode came or went
+		m.resize()
+	}
 	// one frame after anything, even if nothing animated last frame: the
 	// screen this shows may (coming back to the sea); the tick stops by
 	// itself if not
@@ -174,11 +178,12 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
-		for _, s := range m.screens() {
-			s.SetSize(m.w, m.bodyH())
-		}
+		m.resize()
 		return m, nil
 	case updateFoundMsg:
+		if m.zen() { // not now: it's found again in a few minutes
+			return m, nil
+		}
 		if msg.rel.Tag == m.update.shown || m.update.open {
 			return m, nil
 		}
@@ -330,22 +335,49 @@ func (m *Model) routeMouse(x, y, wheel int) tea.Cmd {
 	return m.top().Update(ui.ClickMsg{Kind: kind, Index: idx, X: lx, Y: ly, Double: double})
 }
 
-// bodyH: everything but the header line, the footer rule and the footer.
-func (m *Model) bodyH() int { return max(1, m.h-3) }
+// zen is whether the screen has the terminal to itself.
+func (m *Model) zen() bool {
+	z, ok := m.top().(interface{ Zen() bool })
+	return ok && z.Zen()
+}
+
+// bodyH: everything but the header line, the footer rule and the footer,
+// which zen mode hides.
+func (m *Model) bodyH() int {
+	if m.zen() {
+		return max(1, m.h)
+	}
+	return max(1, m.h-3)
+}
+
+func (m *Model) resize() {
+	m.body = m.bodyH()
+	for _, s := range m.screens() {
+		s.SetSize(m.w, m.body)
+	}
+}
 
 func (m *Model) View() tea.View {
 	ui.BeginFrame()
 	if m.w == 0 {
 		return tea.NewView("")
 	}
-	layers := []*lipgloss.Layer{
-		lipgloss.NewLayer(m.header()),
-		lipgloss.NewLayer("", m.top().View()).Y(1),
-		lipgloss.NewLayer(ui.Rule(m.w)).Y(m.h - 2),
-		lipgloss.NewLayer(m.footer()).Y(m.h - 1),
+	var layers []*lipgloss.Layer
+	if m.zen() { // only what it has to say
+		layers = append(layers, lipgloss.NewLayer("", m.top().View()))
+		if t := m.toastLine(); len(t) > 0 {
+			w := min(t.Width()+1, m.w)
+			layers = append(layers, lipgloss.NewLayer(append(ui.L(ui.Gap(1)), t...).Render(w, nil)).X(m.w-w).Y(m.h-1).Z(1))
+		}
+	} else {
+		layers = append(layers,
+			lipgloss.NewLayer(m.header()),
+			lipgloss.NewLayer("", m.top().View()).Y(1),
+			lipgloss.NewLayer(ui.Rule(m.w)).Y(m.h-2),
+			lipgloss.NewLayer(m.footer()).Y(m.h-1))
+		layers = append(layers, m.pageTabs()...)
 	}
-	layers = append(layers, m.pageTabs()...)
-	if len(m.stack) > 1 {
+	if len(m.stack) > 1 && !m.zen() {
 		layers = append(layers, lipgloss.NewLayer(ui.L(ui.S(" ‹ back ", ui.FgS(ui.Blue))).Render(8, ui.BgRaised)).X(m.w-8).Z(1).ID("crumb"))
 	}
 	if m.help.Open {
@@ -435,15 +467,19 @@ func (m *Model) pageTabs() []*lipgloss.Layer {
 	return out
 }
 
-func (m *Model) footer() string {
-	var right ui.Line
-	if m.toast.Text != "" {
-		st := ui.FgS(ui.Green)
-		if m.toast.Err {
-			st = ui.FgS(ui.Red)
-		}
-		right = ui.L(ui.S(oneLine(m.toast.Text)+" ", st))
+func (m *Model) toastLine() ui.Line {
+	if m.toast.Text == "" {
+		return nil
 	}
+	st := ui.FgS(ui.Green)
+	if m.toast.Err {
+		st = ui.FgS(ui.Red)
+	}
+	return ui.L(ui.S(oneLine(m.toast.Text)+" ", st))
+}
+
+func (m *Model) footer() string {
+	right := m.toastLine()
 	rw := min(right.Width(), m.w/2)
 	help := ui.HelpLine(append([]ui.HelpItem{{Key: ui.K.App.Help.Label(), Desc: "help"}}, ui.Bar(m.top().Help())...), m.w-rw-2)
 	left := append(ui.L(ui.Gap(1)), help...)
