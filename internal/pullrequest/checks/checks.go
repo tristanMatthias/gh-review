@@ -598,7 +598,7 @@ func (m *Model) Link() (string, string) {
 // ---- view ----
 
 // summaryH is the bar and legend across the top, and a gap.
-const summaryH = 6
+const summaryH = 5
 
 func (m *Model) leftW() int { return min(46, max(30, m.w*2/5)) }
 func (m *Model) bodyH() int { return max(1, m.h-summaryH) }
@@ -669,17 +669,12 @@ func (m *Model) summary(w int) string {
 			shown = append(shown, p)
 		}
 	}
-	metric := ui.Metric{Value: "✓", Label: "all passed", Color: ui.Green}
-	switch {
-	case n[gh.OutcomeFailure] > 0:
-		metric = ui.Metric{Value: fmt.Sprint(n[gh.OutcomeFailure]), Label: "failed", Color: ui.Red}
-	case n[gh.OutcomeRunning]+n[gh.OutcomeQueued] > 0:
-		metric = ui.Metric{Value: fmt.Sprint(n[gh.OutcomeRunning] + n[gh.OutcomeQueued]), Label: "running", Color: ui.Yellow}
-	}
 	panel := ui.Panel{PadX: 1}
 	inner := panel.Inner(w)
-	mw, block := metric.Width(), metric.Lines()
-	rw := inner - mw - 2
+	pct := 0
+	if total > 0 {
+		pct = n[gh.OutcomeSuccess] * 100 / total
+	}
 
 	sha := m.s.PR.HeadSHA
 	for wi := range m.s.Checks.Workflows { // an earlier run picked: its commit
@@ -692,12 +687,12 @@ func (m *Model) summary(w int) string {
 		title = append(append(title, ui.S(" · ran ", ui.Dim)), ui.Age(started)...)
 		title = append(title, ui.S(" ago", ui.Dim))
 	}
-	right := ui.L(ui.S("took ", ui.Dim), ui.S(ui.Duration(took), ui.Bold))
-	legend := append(ui.Legend(shown), ui.S(fmt.Sprintf("   · %s across %s", ui.Plural(total, "check"), ui.Plural(len(m.s.Checks.Workflows), "workflow")), ui.Dim))
+	info := append(append(title, ui.Gap(3)), ui.Legend(shown)...)
+	info = append(info, ui.S("   · took ", ui.Dim), ui.S(ui.Duration(took), ui.Bold))
+	label := ui.L(ui.S(fmt.Sprintf(" %3d%%", pct), ui.Bold), ui.S(" passed", ui.Dim))
 	return panel.Render([]string{
-		block[0] + "  " + ui.Spread(title, right, rw, nil),
-		block[1] + "  " + ui.Spread(legend, nil, rw, nil),
-		strings.Repeat(" ", mw+2) + ui.Progress(parts, rw).Render(rw, nil),
+		info.Render(inner, nil),
+		ui.Spread(ui.Progress(parts, max(4, inner-label.Width())), label, inner, nil),
 	}, w)
 }
 
