@@ -82,7 +82,9 @@ func (m *Model) updateDone(msg updateDoneMsg) tea.Cmd {
 	if msg.err != nil {
 		return ui.Fail(msg.err)
 	}
-	return ui.Toast("Updated to " + msg.tag + " — restart gh review to use it")
+	// swap in the new version: quit, and main starts it in this terminal
+	m.restart = true
+	return tea.Sequence(ui.Toast("Updated to "+msg.tag+" — restarting…"), tea.Quit)
 }
 
 // updateView renders the modal: header, scrollable release notes, key hints.
@@ -101,7 +103,7 @@ func updateView(u *updatePrompt, w, h int) string {
 	head := ui.L(ui.S("⬆  ", ui.FgS(ui.Green)), ui.S("gh-review "+u.rel.Tag+" is available", ui.Title),
 		ui.S("  · you have "+update.Version(), ui.Dim))
 	key := func(k string) ui.Seg { return ui.S(k, ui.FgS(ui.Blue).Bold(true)) }
-	foot := ui.L(key("u"), ui.S(" upgrade  ", ui.Dim), key("s"), ui.S(" skip this version  ", ui.Dim),
+	foot := ui.L(key("u"), ui.S(" upgrade & restart  ", ui.Dim), key("s"), ui.S(" skip this version  ", ui.Dim),
 		key("esc"), ui.S(" later", ui.Dim))
 	if more {
 		foot = append(foot, ui.S("  ·  ", ui.FgS(ui.Border)), key("j/k"), ui.S(" scroll", ui.Dim))

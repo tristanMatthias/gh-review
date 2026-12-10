@@ -64,11 +64,18 @@ func main() {
 }
 
 func run(client *gh.Client) {
-	if _, err := tea.NewProgram(app.New(client,
+	m := app.New(client,
 		app.Page{Title: "Inbox", Emoji: "📥", Key: "I", Screen: inbox.New(client)},
 		app.Page{Title: "Activity", Emoji: "💬", Key: "A", Screen: activity.New(client)},
-	)).Run(); err != nil {
+	)
+	if _, err := tea.NewProgram(m).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
+	}
+	if m.Restart() { // an update was installed: carry on in the new version
+		if err := update.Restart(m.Page()); err != nil {
+			fmt.Fprintln(os.Stderr, "restart failed, run gh review again:", err)
+			os.Exit(1)
+		}
 	}
 }
