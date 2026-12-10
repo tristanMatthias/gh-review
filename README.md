@@ -61,6 +61,7 @@ internal/
     conversation/         timeline tab
     diff/                 files-changed tab (chroma highlighting, go-gitdiff parsing); tree.go has the sidebar layouts
   ui/                     design system: palette, badge tables, segments, keymaps, zones, composer
+    backdrop/             moving backgrounds: a table of scenes (ocean, canopy), one painter each
   app/                    root: pages, screen stack, chrome, overlay, mouse hit-testing
 ```
 

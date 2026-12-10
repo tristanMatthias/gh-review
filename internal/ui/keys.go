@@ -93,7 +93,7 @@ var K = struct {
 	// Left and Right go to one.
 	Panes struct{ Switch, Left, Right Key }
 	// Updates is the home screen's cards.
-	Updates struct{ Left, Right, Undo, Sea Key }
+	Updates struct{ Left, Right, Undo, Backdrop Key }
 	// Dialog answers a question; Update the update prompt.
 	Dialog struct{ Yes, No Key }
 	Update struct{ Upgrade, Skip, Later Key }
@@ -158,7 +158,7 @@ var K = struct {
 	Field:   struct{ Accept, Cancel, Leave, Erase Key }{Accept: key("enter"), Cancel: key("esc"), Leave: key("enter", "down", "up"), Erase: key("backspace")},
 	Checks:  struct{ Rerun, CloseLog, Runs Key }{Rerun: key("ctrl+r"), CloseLog: key("h", "left", "esc", "q"), Runs: key("r")},
 	Panes:   struct{ Switch, Left, Right Key }{Switch: key("ctrl+w"), Left: key("ctrl+h"), Right: key("ctrl+l")},
-	Updates: struct{ Left, Right, Undo, Sea Key }{Left: key("h", "left"), Right: key("l", "right"), Undo: key("u"), Sea: key("w")},
+	Updates: struct{ Left, Right, Undo, Backdrop Key }{Left: key("h", "left"), Right: key("l", "right"), Undo: key("u"), Backdrop: key("w")},
 	Dialog:  struct{ Yes, No Key }{Yes: key("y", "enter"), No: key("n", "esc")},
 	Update:  struct{ Upgrade, Skip, Later Key }{Upgrade: key("u", "enter"), Skip: key("s"), Later: key("esc", "q", "l")},
 	Help:    struct{ Close Key }{Close: key("?", "esc", "q")},

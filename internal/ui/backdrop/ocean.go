@@ -1,116 +1,18 @@
-package ui
+package backdrop
 
 import (
 	"math"
-	"runtime"
-	"strconv"
-	"sync"
-	"time"
-	"unsafe"
 
 	"github.com/lucasb-eyer/go-colorful"
+
+	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
-// Ocean is a sea behind a screen, a watermark: a camera hangs over it,
-// looking down at 45°, and each pixel's ray meets a surface of many waves
-// pushing one another about, lit by a sky and a sun (or moon) that follow
-// the time of day, in the terminal's own colours.
-//
-// A cell is two pixels (▀: its top in the foreground colour, its bottom
-// in the background). A frame is worked out at most every oceanEvery and
-// cached between; far pixels sum fewer waves, and normals come from
+// The ocean: a camera hangs over a sea, looking down at 45°, and each
+// pixel's ray meets a surface of many waves pushing one another about, lit
+// by a sky and a sun (or moon) that follow the time of day, in the
+// terminal's own colours. Far pixels sum fewer waves, and normals come from
 // neighbouring pixels' heights rather than more samples.
-type Ocean struct {
-	Strength float64 // how far from the background towards the sea, 0–1
-	On       bool    // showing: it fades in when set, out when not
-
-	fade float64   // 0–1, how far it's faded in
-	seen time.Time // when the fade last moved
-
-	mu    sync.Mutex
-	w, h  int
-	frame string
-	busy  bool // a frame is being worked out
-	rays  *rays
-}
-
-const oceanFade = 600 * time.Millisecond
-
-// OceanStill skips the fade, for screenshots: the sea is there at once.
-var OceanStill bool
-
-// View is the latest sea w×h cells, at once: the next frame is worked
-// out in the background, on every core, and shows on the redraw after
-// it's done. Drawing it keeps the app animating.
-func (o *Ocean) View(w, h int) string {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	now := Now()
-	// ease the fade towards on or off, over oceanFade; the first step of
-	// a fade is from now, not from whenever the last one ended
-	step := 0.0
-	if !o.seen.IsZero() {
-		step = max(0, float64(now.Sub(o.seen))/float64(oceanFade))
-	}
-	o.seen = now
-	on := o.On && (Settled() || OceanStill) // not until the terminal's colours are known
-	if OceanStill {
-		step = 1
-	}
-	if on {
-		o.fade = min(1, o.fade+step)
-	} else {
-		o.fade = max(0, o.fade-step)
-	}
-	if o.fade == 0 && !on {
-		o.frame, o.seen = "", time.Time{} // gone: nothing to work out
-		if o.On {
-			animating.Store(true) // waiting on the terminal's colours
-		}
-		return ""
-	}
-	if w <= 0 || h <= 0 {
-		return ""
-	}
-	animating.Store(true)
-	// fading in eases out: quick, then settling; fading out eases in:
-	// lingering, then gone
-	shown := 1 - (1-o.fade)*(1-o.fade)*(1-o.fade)
-	if !on {
-		p := 1 - o.fade
-		shown = 1 - p*p*p
-	}
-	resized := o.w != w || o.h != h
-	if resized {
-		o.w, o.h = w, h
-		o.rays = castRays(w, h*2)
-	}
-	if !o.busy {
-		o.busy = true
-		strength := o.Strength
-		if strength == 0 {
-			strength = 0.3
-		}
-		r, strength := o.rays, strength*shown
-		t := float64(now.UnixMilli()%(24*3_600_000)) / 1000
-		hour := now.Hour()
-		if resized || o.frame == "" { // nothing to show yet: wait for it
-			o.frame = r.render(w, h, t, hour, strength)
-			o.busy = false
-		} else {
-			go func() {
-				f := r.render(w, h, t, hour, strength)
-				o.mu.Lock()
-				if o.rays == r {
-					o.frame = f
-				}
-				o.busy = false
-				o.mu.Unlock()
-			}()
-		}
-	}
-	return o.frame
-}
 
 // seaHeight is the surface at x, z at time t, between 0 and 1: waves of
 // exp(sin)-1, sharp at the crest and broad in the trough, each in a
@@ -173,8 +75,7 @@ type sea struct {
 }
 
 func seaAt(hour int) sea {
-	p := palette.Load()
-	bg, fg, a := p.bg, p.fg, p.ansi
+	bg, fg, a := ui.TerminalColors()
 	mix := func(c, to colorful.Color, f float64) colorful.Color { return c.BlendLab(to, f).Clamped() }
 	// the terminal's 1 red, 2 green, 3 yellow, 4 blue, 5 magenta, 6 cyan
 	switch {
@@ -208,7 +109,7 @@ const (
 	waveDepth = 1.8 // how tall the waves stand
 )
 
-func castRays(pw, ph int) *rays {
+func newOcean(pw, ph int) painter {
 	n := pw * ph
 	r := &rays{pw: pw, ph: ph, iters: make([]int, n)}
 	for _, p := range []*[]float64{&r.x, &r.z, &r.dist, &r.vx, &r.vy, &r.vz, &r.haze, &r.soft, &r.ht} {
@@ -235,45 +136,29 @@ func castRays(pw, ph int) *rays {
 	return r
 }
 
-// parallel runs f over rows 0..n-1 on every core.
-func parallel(n int, f func(row int)) {
-	workers := min(n, runtime.GOMAXPROCS(0))
-	var wg sync.WaitGroup
-	for w := range workers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for row := w; row < n; row += workers {
-				f(row)
-			}
-		}()
-	}
-	wg.Wait()
-}
-
-func (r *rays) render(w, h int, t float64, hour int, strength float64) string {
+// paint is the sea at time t, lit for the hour.
+func (r *rays) paint(px []colorful.Color, t float64, hour int) {
 	pw, ph := r.pw, r.ph
 	light := seaAt(hour)
 	sx, sy, sz := norm3(light.sunDir[0], light.sunDir[1], light.sunDir[2])
-	bg := palette.Load().bg
 	parallel(ph, func(j int) {
 		for k := j * pw; k < (j+1)*pw; k++ {
 			r.ht[k] = seaHeight(r.x[k], r.z[k], t, r.iters[k]) * waveDepth
 		}
 	})
-	px, pz, ht := r.x, r.z, r.ht
+	wx, wz, ht := r.x, r.z, r.ht
 
 	shade := func(k, i, j int) colorful.Color {
 		// the normal, from the neighbouring pixels' points on the surface
 		rt, dn := k+1, k+pw
 		if i == pw-1 {
-			rt = k - 1
+			rt = max(0, k-1)
 		}
 		if j == ph-1 {
-			dn = k - pw
+			dn = max(0, k-pw)
 		}
-		ax, ay, az := px[rt]-px[k], ht[rt]-ht[k], pz[rt]-pz[k]
-		bx, by, bz := px[dn]-px[k], ht[dn]-ht[k], pz[dn]-pz[k]
+		ax, ay, az := wx[rt]-wx[k], ht[rt]-ht[k], wz[rt]-wz[k]
+		bx, by, bz := wx[dn]-wx[k], ht[dn]-ht[k], wz[dn]-wz[k]
 		nx, ny, nz := norm3(ay*bz-az*by, az*bx-ax*bz, ax*by-ay*bx)
 		if ny < 0 {
 			nx, ny, nz = -nx, -ny, -nz
@@ -302,76 +187,11 @@ func (r *rays) render(w, h int, t float64, hour int, strength float64) string {
 		}
 		// haze with distance
 		c = c.BlendRgb(light.horizon, r.haze[k])
-		return bg.BlendRgb(c, strength)
+		return c
 	}
-
-	// each row into its own slice of bytes, no strings in between: a
-	// colour change only when a cell's pair differs from the last's
-	lines := make([][]byte, h)
-	parallel(h, func(row int) {
-		b := make([]byte, 0, pw*24)
-		last := uint64(1 << 63)
+	parallel(ph, func(j int) {
 		for i := range pw {
-			top := pack(shade(row*2*pw+i, i, row*2))
-			bot := pack(shade((row*2+1)*pw+i, i, row*2+1))
-			if pair := top<<32 | bot; pair != last {
-				b = append(b, "\x1b[38;2;"...)
-				b = appendRGB(b, top)
-				b = append(b, ";48;2;"...)
-				b = appendRGB(b, bot)
-				b = append(b, 'm')
-				last = pair
-			}
-			b = append(b, "▀"...)
+			px[j*pw+i] = shade(j*pw+i, i, j)
 		}
-		lines[row] = append(b, "\x1b[0m"...)
 	})
-	n := h
-	for _, l := range lines {
-		n += len(l)
-	}
-	out := make([]byte, 0, n)
-	for row, l := range lines {
-		if row > 0 {
-			out = append(out, '\n')
-		}
-		out = append(out, l...)
-	}
-	return unsafe.String(unsafe.SliceData(out), len(out))
 }
-
-// scale is c brightened (f > 1) or darkened.
-func scale(c colorful.Color, f float64) colorful.Color {
-	return colorful.Color{R: c.R * f, G: c.G * f, B: c.B * f}.Clamped()
-}
-
-func norm3(x, y, z float64) (float64, float64, float64) {
-	l := math.Sqrt(x*x + y*y + z*z)
-	if l == 0 {
-		return 0, 1, 0
-	}
-	return x / l, y / l, z / l
-}
-
-// pack is a colour as 0xRRGGBB, each channel in steps of 2 so
-// neighbours more often share one.
-func pack(c colorful.Color) uint64 {
-	ch := func(v float64) uint64 { return uint64(max(0, min(255, v*255+0.5))) &^ 1 }
-	return ch(c.R)<<16 | ch(c.G)<<8 | ch(c.B)
-}
-
-// appendRGB is a packed colour as an SGR's "r;g;b".
-func appendRGB(b []byte, c uint64) []byte {
-	b = append(b, itoa[c>>16&255]...)
-	b = append(b, ';')
-	b = append(b, itoa[c>>8&255]...)
-	b = append(b, ';')
-	return append(b, itoa[c&255]...)
-}
-
-var itoa = func() (t [256]string) {
-	for i := range t {
-		t[i] = strconv.Itoa(i)
-	}
-	return
-}()

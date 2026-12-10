@@ -13,6 +13,7 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/inbox"
 	"github.com/tristanmatthias/gh-review/internal/reviews"
 	"github.com/tristanmatthias/gh-review/internal/ui"
+	"github.com/tristanmatthias/gh-review/internal/ui/backdrop"
 	"github.com/tristanmatthias/gh-review/internal/ui/uitest"
 	"github.com/tristanmatthias/gh-review/internal/update"
 	"github.com/tristanmatthias/gh-review/internal/updates"
@@ -45,7 +46,7 @@ func Start(t uitest.TB, stateDir string) *Session {
 	w := sim.NewAt(clock)
 	ui.Now = func() time.Time { return w.Now } // ages stay put across runs
 	updates.Pick = func(int) int { return 0 }  // the same greeting every run
-	ui.OceanStill = true
+	backdrop.Still = true
 	gh.OpenInBrowser = func(string) error { return nil }
 	ui.Clipboard = func(string) error { return nil }
 	c := w.Client()

@@ -34,7 +34,7 @@ across as the terminal allows. Press `U` from anywhere to come back here.
 | 📂 | [Open](#updates-open) | <kbd>⏎</kbd> |
 | 🔁 | [Re-run](#updates-re-run) | <kbd>^r</kbd> |
 | ✅ | [Dismiss](#updates-dismiss) | <kbd>x</kbd> |
-| 🌊 | [Sea](#updates-sea) | <kbd>w</kbd> |
+| 🏞️ | [Background](#updates-background) | <kbd>w</kbd> |
 | ↩️ | [Undo](#updates-undo) | <kbd>u</kbd> |
 | 🔄 | [Refresh](#updates-refresh) | <kbd>R</kbd> |
 | 🚪 | [Quit](#updates-quit) | <kbd>q</kbd> |
@@ -91,15 +91,15 @@ Dismisses the card: you've seen it and there's nothing to do. It stays gone unti
 
 <sub>From launch: <kbd>U</kbd> <kbd>x</kbd></sub>
 
-<a id="updates-sea"></a>
+<a id="updates-background"></a>
 
-### 🌊 Sea <kbd>w</kbd>
+### 🏞️ Background <kbd>w</kbd>
 
-Turns the sea behind the cards off or on (off saves a little battery), and remembers.
+Picks what moves behind the cards, and remembers: an ocean that follows the time of day, summer sun through a canopy of leaves in a breeze, or nothing, which saves a little battery.
 
-![Sea](screenshots/updates-sea.svg)
+![Background](screenshots/updates-background.svg)
 
-<sub>From launch: <kbd>U</kbd> <kbd>w</kbd></sub>
+<sub>From launch: <kbd>U</kbd> <kbd>w</kbd> <kbd>j</kbd> <kbd>⏎</kbd></sub>
 
 <a id="updates-undo"></a>
 

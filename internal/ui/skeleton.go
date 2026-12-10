@@ -52,6 +52,9 @@ func Advance() { frame.Add(1) }
 func BeginFrame()     { animating.Store(false) }
 func Animating() bool { return animating.Load() }
 
+// KeepAnimating asks for another frame after this one.
+func KeepAnimating() { animating.Store(true) }
+
 // shimmer is the colour of a skeleton cell: the raised tone, brightening
 // toward the border tone as the sweep passes.
 // shimmerOn is shimmer on a background of its own (a tinted card): a

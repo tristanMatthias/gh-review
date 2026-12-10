@@ -200,6 +200,13 @@ var started = time.Now()
 // anything mixed from the background would flash when it changes.
 func Settled() bool { return learned.bg.Load() || time.Since(started) > 400*time.Millisecond }
 
+// TerminalColors are the terminal's background, text and ANSI colours, for
+// what mixes its own.
+func TerminalColors() (bg, fg colorful.Color, ansi [16]colorful.Color) {
+	p := palette.Load()
+	return p.bg, p.fg, p.ansi
+}
+
 // Dark reports whether the terminal's background is dark.
 func Dark() bool { return palette.Load().dark }
 

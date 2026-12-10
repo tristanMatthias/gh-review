@@ -20,6 +20,7 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/pullrequest/checks"
 	statedir "github.com/tristanmatthias/gh-review/internal/state"
 	"github.com/tristanmatthias/gh-review/internal/ui"
+	"github.com/tristanmatthias/gh-review/internal/ui/backdrop"
 )
 
 const (
@@ -79,9 +80,21 @@ type ciInfo struct {
 // key names a card so dismissing it lasts until something new happens.
 func (c card) key() string { return fmt.Sprintf("%d:%s:%d", c.kind, c.pr.ID, c.at.Unix()) }
 
-// seaSetting is whether the sea rolls behind the cards: off saves a
-// little battery.
-var seaSetting = statedir.Setting[bool]{Key: "updates.sea"}
+// backdropSetting is the scene behind the cards, by ID; none saves a little
+// battery. seaSetting is what it was when the sea was the only one: whoever
+// turned that off still has none.
+var (
+	backdropSetting = statedir.Setting[string]{Key: "updates.backdrop"}
+	seaSetting      = statedir.Setting[bool]{Key: "updates.sea"}
+)
+
+func showing() string {
+	def := backdrop.Ocean
+	if !seaSetting.Get(true) {
+		def = backdrop.Off
+	}
+	return backdropSetting.Get(def)
+}
 
 var dismissedSetting = statedir.Setting[map[string]bool]{Key: "updates.dismissed"}
 
@@ -110,7 +123,7 @@ type Model struct {
 	undo      []string
 	sel       int
 	hello     string // the greeting over the cards
-	sea       ui.Ocean
+	backdrop  backdrop.Backdrop
 	loading   bool
 	err       error
 	w, h      int
@@ -135,8 +148,8 @@ var keys = ui.Keymap[*Model]{
 		Doc: "On a failed CI card, re-runs the failed jobs after you confirm. The card goes once they're running."},
 	{Key: ui.K.Mark.Done, Help: "dismiss", Icon: "✅", When: (*Model).hasCard, Do: (*Model).dismiss,
 		Doc: "Dismisses the card: you've seen it and there's nothing to do. It stays gone until something new happens on that pull request. `u` brings it back."},
-	{Key: ui.K.Updates.Sea, Help: "sea", Icon: "🌊", Do: (*Model).toggleSea,
-		Doc: "Turns the sea behind the cards off or on (off saves a little battery), and remembers."},
+	{Key: ui.K.Updates.Backdrop, Help: "background", Icon: "🏞️", Do: (*Model).pickBackdrop, ShotThen: []string{"j", "enter"},
+		Doc: "Picks what moves behind the cards, and remembers: an ocean that follows the time of day, summer sun through a canopy of leaves in a breeze, or nothing, which saves a little battery."},
 	{Key: ui.K.Updates.Undo, Help: "undo", Icon: "↩️", When: func(m *Model) bool { return len(m.undo) > 0 }, Do: (*Model).undoDismiss, ShotSetup: []string{"x"},
 		Doc: "Brings back the last card you dismissed."},
 	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
@@ -446,9 +459,9 @@ const Repo = "https://github.com/tristanMatthias/gh-review"
 
 func (m *Model) View() *lipgloss.Layer {
 	root := m.view()
-	m.sea.On = seaSetting.Get(true) // it fades out, or in
-	if sea := m.sea.View(m.w, m.h); sea != "" {
-		root.AddLayers(lipgloss.NewLayer(sea).Z(-1)) // behind everything
+	m.backdrop.Show = showing() // it fades from one to the next
+	if scene := m.backdrop.View(m.w, m.h); scene != "" {
+		root.AddLayers(lipgloss.NewLayer(scene).Z(-1)) // behind everything
 	}
 	credit := ui.Hyperlink("gh-review", Repo, ui.Soft.Bold(true)) + ui.Hyperlink(" by Tristan Matthias", Repo, ui.Dim)
 	return root.AddLayers(lipgloss.NewLayer(credit).X(max(0, (m.w-lipgloss.Width(credit))/2)).Y(max(0, m.h-1)))
@@ -503,7 +516,7 @@ func (m *Model) greetingLine() string {
 func (m *Model) place(root *lipgloss.Layer, block string) *lipgloss.Layer {
 	x := max(0, (m.w-lipgloss.Width(block))/2)
 	y := max(0, (m.h-lipgloss.Height(block))/2)
-	// a line at a time, without the spaces that pad it: they'd hide the sea
+	// a line at a time, without the spaces that pad it: they'd hide the backdrop
 	for i, line := range strings.Split(block, "\n") {
 		trimmed := strings.TrimLeft(line, " ")
 		lead := len(line) - len(trimmed)
@@ -541,7 +554,7 @@ func (m *Model) header() (left, right string) {
 		legend = append(legend, ui.Gap(2))
 		legend = append(legend, ui.Busy("refreshing")...)
 	}
-	// two pieces, not one padded line, so the sea shows between them
+	// two pieces, not one padded line, so the backdrop shows between them
 	return title.Render(title.Width(), nil), legend.Render(legend.Width(), nil)
 }
 
@@ -652,7 +665,7 @@ func (m *Model) skeleton(root *lipgloss.Layer) *lipgloss.Layer {
 		lines := []string{line(ui.SkelBarOn(16, i, bg)), line(""), line(ui.SkelTextOn(in*3/4, i+1, bg)), line(ui.SkelTextOn(in/2, i+2, bg)), line(ui.SkelTextOn(in*2/3, i+3, bg)), line(""), line("")}
 		return p.Render(lines, cw)
 	}
-	// each card its own layer, so the sea shows in the gaps
+	// each card its own layer, so the backdrop shows in the gaps
 	gw, gh := c*cw+(c-1)*gapX, 2*cardH+gapY
 	left, top := max(0, (m.w-gw)/2), max(0, (m.h-gh)/2)
 	for r := range 2 {
@@ -671,11 +684,16 @@ func greetY(top int) int {
 	return mid + gap/2
 }
 
-func (m *Model) toggleSea() tea.Cmd {
-	on := !seaSetting.Get(true)
-	seaSetting.Set(on)
-	if on {
-		return ui.Toast("🌊 sea on")
+// pickBackdrop lists the scenes to choose from, and none.
+func (m *Model) pickBackdrop() tea.Cmd {
+	scenes := append(slices.Clone(backdrop.Scenes), backdrop.Scene{ID: backdrop.Off, Name: "None", Icon: "🚫", About: "saves a little battery"})
+	items := make([]ui.Line, len(scenes))
+	for i, s := range scenes {
+		items[i] = ui.L(ui.S(s.Icon+" ", ui.Plain), ui.S(fmt.Sprintf("%-9s", s.Name), ui.Bold), ui.S(s.About, ui.Dim))
 	}
-	return ui.Toast("🌊 sea off")
+	at := slices.IndexFunc(scenes, func(s backdrop.Scene) bool { return s.ID == showing() })
+	return ui.Pick("Background", items, max(0, at), func(i int) tea.Cmd {
+		backdropSetting.Set(scenes[i].ID)
+		return nil
+	})
 }
