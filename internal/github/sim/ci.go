@@ -277,3 +277,9 @@ func (w *World) rerunFailed(p *PR, id int64) bool {
 	}
 	return false
 }
+
+// RunAgain gives p's workflow another run on the same commit, one that
+// passed: the earlier one still counts.
+func (w *World) RunAgain(p *PR, workflow string) {
+	w.run(p, workflow, w.job("test (ubuntu-latest)", w.steps(0, "", "", goSteps("Run tests", 90)...), ""))
+}
