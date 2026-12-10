@@ -88,7 +88,7 @@ var K = struct {
 	// Leave goes back to the list keeping it, Erase is backspace.
 	Field struct{ Accept, Cancel, Leave, Erase Key }
 	// Checks is a pull request's CI.
-	Checks struct{ Rerun Key }
+	Checks struct{ Rerun, CloseLog Key }
 	// Dialog answers a question; Update the update prompt.
 	Dialog struct{ Yes, No Key }
 	Update struct{ Upgrade, Skip, Later Key }
@@ -151,7 +151,7 @@ var K = struct {
 		LineDown: key("ctrl+e"), LineUp: key("ctrl+y"), PageDown: key("ctrl+f"), PageUp: key("ctrl+b"),
 	},
 	Field:  struct{ Accept, Cancel, Leave, Erase Key }{Accept: key("enter"), Cancel: key("esc"), Leave: key("enter", "down", "up"), Erase: key("backspace")},
-	Checks: struct{ Rerun Key }{Rerun: key("ctrl+r")},
+	Checks: struct{ Rerun, CloseLog Key }{Rerun: key("ctrl+r"), CloseLog: key("h", "left", "esc", "q")},
 	Dialog: struct{ Yes, No Key }{Yes: key("y", "enter"), No: key("n", "esc")},
 	Update: struct{ Upgrade, Skip, Later Key }{Upgrade: key("u", "enter"), Skip: key("s"), Later: key("esc", "q", "l")},
 	Help:   struct{ Close Key }{Close: key("?", "esc", "q")},

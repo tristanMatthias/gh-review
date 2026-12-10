@@ -112,6 +112,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			case e == nil:
 			case e.header() && (msg.Double || msg.X < 3): // double-click, or click the ▾ glyph
 				return m.toggleFold()
+			case table.At(msg.X, m.w-2) == "CI" && m.hasSelection(): // straight to its checks
+				return ui.Push(pullrequest.New(m.gh, m.selected()).ShowChecks())
 			case msg.Double:
 				return m.open()
 			}

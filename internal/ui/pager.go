@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -22,8 +23,9 @@ type Pager struct {
 	plain   []string // lines without styling, to search
 	off, h  int
 	search  Search
-	matches []int // lines that match the search
-	at      int   // the match last jumped to
+	matches []int               // lines that match the search
+	at      int                 // the match last jumped to
+	marks   map[int]color.Color // lines marked in the gutter: a log's errors
 }
 
 func NewPager() Pager { return Pager{search: NewSearch("find", "search this…")} }
@@ -36,6 +38,15 @@ func (p *Pager) SetLines(lines []string) {
 	}
 	p.find(false)
 	p.ScrollBy(0)
+}
+
+// SetMarks marks lines in the gutter in c (a log's errors), replacing
+// any marks before; search matches are drawn over them.
+func (p *Pager) SetMarks(lines []int, c color.Color) {
+	p.marks = map[int]color.Color{}
+	for _, i := range lines {
+		p.marks[i] = c
+	}
 }
 
 // Resize sets the window's height, the search box included.
@@ -140,6 +151,9 @@ func (p *Pager) Next(d int) {
 	p.show()
 }
 
+// Reveal scrolls line i into view, a third of the way down.
+func (p *Pager) Reveal(i int) { p.ScrollTo(i - p.body()/3) }
+
 // show scrolls the current match into view, a third of the way down.
 func (p *Pager) show() {
 	if len(p.matches) == 0 {
@@ -150,10 +164,13 @@ func (p *Pager) show() {
 	}
 }
 
-// View is the window: a gutter column marking matches, the lines, and the
+// View is the window: a two-column gutter marking matches, the lines, and the
 // search box under them while it's open.
 func (p *Pager) View(w int) string {
 	hit := map[int]Seg{}
+	for i, c := range p.marks {
+		hit[i] = Mark(c)
+	}
 	for i, m := range p.matches {
 		hit[m] = Mark(Muted)
 		if i == p.at {
@@ -167,7 +184,7 @@ func (p *Pager) View(w int) string {
 		if !ok {
 			g = Gap(1)
 		}
-		out = append(out, L(g).Render(1, nil)+p.lines[i])
+		out = append(out, L(g).Render(2, nil)+p.lines[i])
 	}
 	body := FitLines(out, w, p.body())
 	if p.search.Shown() {

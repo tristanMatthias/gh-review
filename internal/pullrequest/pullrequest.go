@@ -6,6 +6,7 @@ package pullrequest
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,14 +31,16 @@ type pane interface {
 
 // tabs declares the PR screen's tabs; the tab bar, number keys and click
 // targets are all derived from it.
-var tabs = []struct {
+type tab = struct {
 	Title string
 	Count func(*session.Session) int
 	Pane  func(*Model) pane
 	Shot  string // screenshot of the tab (see ui.Shot); the first is the screen's own
 	Doc   string // what the tab is for, in the docs
 	Icon  string // its emoji in the docs
-}{
+}
+
+var tabs = []tab{
 	{"Conversation", func(s *session.Session) int {
 		if s.Detail == nil {
 			return 0
@@ -97,6 +100,12 @@ func (m *Model) Shots() []ui.Shot {
 	return out
 }
 
+// ShowChecks opens the screen on the Checks tab.
+func (m *Model) ShowChecks() *Model {
+	m.tab = slices.IndexFunc(tabs, func(t tab) bool { return t.Title == "Checks" })
+	return m
+}
+
 func (m *Model) Init() tea.Cmd { return tea.Batch(m.s.Load(), m.s.LoadChecks()) }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
@@ -119,6 +128,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return tea.Tick(checks.Poll, func(time.Time) tea.Msg { return m.s.LoadChecks()() })
 		}
 		return nil
+	case checks.LogMsg:
+		cmd, _ := m.checks.Update(msg)
+		return cmd
 	case session.UndoMsg:
 		if msg.S != m.s {
 			return nil

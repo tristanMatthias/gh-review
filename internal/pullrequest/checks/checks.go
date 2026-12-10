@@ -42,11 +42,16 @@ type Model struct {
 	folds   ui.Folds
 	rows    []row
 	version int
-	landed  bool // the cursor has been put on the first failure
+	landed  bool          // the cursor has been put on the first failure
+	open    int64         // the job whose log is shown; 0 = none
+	log     ui.Pager      // that log
+	logs    map[int64]log // logs loaded, by job
 	w, h    int
 }
 
-func New(s *session.Session) *Model { return &Model{s: s, folds: ui.Folds{}, version: -1} }
+func New(s *session.Session) *Model {
+	return &Model{s: s, folds: ui.Folds{}, version: -1, logs: map[int64]log{}}
+}
 
 // Count is how many checks there are, for the tab.
 func Count(s *session.Session) int {
@@ -79,6 +84,9 @@ func Running(c *gh.Checks) bool {
 }
 
 var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "checks"), ui.Keymap[*Model]{
+	{Key: ui.K.Nav.Open, Help: "log", Icon: "📜", When: (*Model).canOpenLog, Do: (*Model).openLog, Shot: "pr-checks-log",
+		Featured: "Read why CI failed: the job's log opens at the first error.",
+		Doc:      "Opens the job's log beside the list, scrolled to the first error, with every error marked in red. `]` and `[` jump between errors and `/` searches; `h` or `esc` goes back to the list."},
 	{Key: ui.K.Nav.NextGroup, Label: "]/[", Help: "next failure", Icon: "🎯", Doc: "Jumps to the next job that failed; `[` goes back to the one before.", When: (*Model).hasFailure,
 		Do: func(m *Model) tea.Cmd { m.seekFailure(1); return nil }},
 	{Key: ui.K.Nav.PrevGroup, Hidden: true, When: (*Model).hasFailure, Do: func(m *Model) tea.Cmd { m.seekFailure(-1); return nil }},
@@ -90,17 +98,57 @@ var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "check
 		Do: func(m *Model) tea.Cmd { return ui.Browse(m.url()) }},
 }...)
 
+// logKeys are the keys while a log is open.
+var logKeys = append(ui.PagerKeys(func(m *Model) *ui.Pager { return &m.log }), ui.Keymap[*Model]{
+	{Key: ui.K.Nav.NextGroup, Label: "]/[", Help: "next error", Icon: "🎯", Doc: "Jumps to the next error in the log; `[` goes back to the one before.", When: (*Model).hasErrors,
+		Do: func(m *Model) tea.Cmd { m.nextError(1); return nil }},
+	{Key: ui.K.Nav.PrevGroup, Hidden: true, When: (*Model).hasErrors, Do: func(m *Model) tea.Cmd { m.nextError(-1); return nil }},
+	{Key: ui.K.Checks.CloseLog, Label: "h/esc", Help: "back", Icon: "🔙", Doc: "Closes the log and goes back to the list of jobs.", Do: (*Model).closeLog},
+	{Key: ui.K.Checks.Rerun, Help: "re-run failed", Icon: "🔁", Doc: "Re-runs the failed jobs of this job's workflow, after you confirm.", When: (*Model).canRerun, Do: (*Model).rerun},
+	{Key: ui.K.List.Browser, Help: "open", Icon: "🌐", Doc: "Opens the job on GitHub.", When: (*Model).hasURL, Do: func(m *Model) tea.Cmd { return ui.Browse(m.url()) }},
+}...)
+
+func (m *Model) keys() ui.Keymap[*Model] {
+	if m.reading() {
+		return logKeys
+	}
+	return keys
+}
+
 func (m *Model) SetSize(w, h int) { m.w, m.h = w, h }
 
-func (m *Model) Help() []ui.HelpSection { return []ui.HelpSection{keys.Section(m, "Checks")} }
+func (m *Model) Help() []ui.HelpSection {
+	if m.reading() {
+		return []ui.HelpSection{logKeys.Section(m, "Checks · log")}
+	}
+	return []ui.HelpSection{keys.Section(m, "Checks")}
+}
 
-func (m *Model) Shots() []ui.Shot { return keys.Shots(m) }
+// Shots: the list's keys, then the log's, reached by opening the first
+// failure's log.
+func (m *Model) Shots() []ui.Shot {
+	log := ui.Named(logKeys.Shots(m), "log")
+	for i := range log {
+		log[i].Before = append(ui.K.Nav.Open.Press(), log[i].Before...)
+		log[i].Ready = nil
+	}
+	return append(keys.Shots(m), log...)
+}
+
+// Typing is whether the log's search has the keys.
+func (m *Model) Typing() bool { return m.reading() && m.log.Typing() }
 
 func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 	m.ensure()
 	switch msg := msg.(type) {
+	case LogMsg:
+		m.gotLog(msg)
+		return nil, true
 	case tea.KeyPressMsg:
-		return keys.Handle(m, msg)
+		if m.Typing() {
+			return m.log.Update(msg), true
+		}
+		return m.keys().Handle(m, msg)
 	case ui.ClickMsg:
 		if msg.Kind == "checks" {
 			i := m.list.Click(msg.Y)
@@ -110,7 +158,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 			return nil, true
 		}
 	case ui.WheelMsg:
-		m.list.Wheel(msg.Delta)
+		if m.reading() {
+			m.log.ScrollBy(msg.Delta)
+		} else {
+			m.list.Wheel(msg.Delta)
+		}
 		return nil, true
 	}
 	return nil, false
@@ -349,7 +401,11 @@ func (m *Model) View() *lipgloss.Layer {
 	lw, bodyH := m.leftW(), m.h-summaryH
 	m.list.Resize(bodyH)
 	left := m.list.View(lw, func(i int, sel bool) []string { return []string{m.renderRow(i, sel, lw)} })
-	l, div, r := ui.Split(left, lw, ui.FitLines(m.detail(m.w-lw-3), m.w-lw-3, bodyH), bodyH)
+	right := ui.FitLines(m.detail(m.w-lw-3), m.w-lw-3, bodyH)
+	if m.reading() {
+		right = ui.FitLines(strings.Split(m.logView(m.w-lw-3), "\n"), m.w-lw-3, bodyH)
+	}
+	l, div, r := ui.Split(left, lw, right, bodyH)
 	return root.AddLayers(l.Y(summaryH).ID(ui.Zone("checks", 0)), div.Y(summaryH), r.X(lw+2).Y(summaryH))
 }
 
@@ -481,4 +537,4 @@ func (m *Model) detail(w int) []string {
 
 // Claims is the keys this tab always takes, so the page around it can
 // check none of its own are hidden.
-func Claims() [][]ui.Key { return [][]ui.Key{keys.Claims()} }
+func Claims() [][]ui.Key { return [][]ui.Key{keys.Claims(), logKeys.Claims()} }

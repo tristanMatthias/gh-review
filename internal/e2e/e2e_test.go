@@ -186,3 +186,22 @@ func TestMarksInConversation(t *testing.T) {
 	s.Press("enter", "j", "v")
 	s.Contains("viewed")
 }
+
+// The Checks tab opens on the failure, its log on the error, and a re-run
+// sets the workflow going again.
+func TestChecks(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Press("enter", "3") // the rate limiting PR: its tests fail
+	s.Contains("2 failed", "test (ubuntu-latest)", "failed at Run tests")
+	s.Press("enter")
+	s.Contains("· log", "6 errors", "--- FAIL: TestLimiterEvictsIdleBuckets")
+	s.Press("esc")
+	s.Lacks("· log")
+	s.Press("ctrl+r")
+	s.Contains("Re-run failed jobs?")
+	s.Press("y")
+	s.Contains("re-running ci")
+	if p := s.World.PRs[0]; p.Checks != "PENDING" {
+		t.Errorf("checks after a re-run: %s", p.Checks)
+	}
+}
