@@ -517,13 +517,44 @@ func (m *Model) applyFocus() {
 	m.open()
 }
 
+// Goto opens the comment, review or thread a link goes to.
+func (m *Model) Goto(p gh.Place) (tea.Cmd, bool) {
+	if m.s.Detail == nil {
+		return nil, false
+	}
+	m.ensure()
+	is := func(url string) bool { return strings.HasSuffix(url, "#"+p.Anchor) }
+	for _, it := range m.items {
+		if it.thread != nil {
+			for _, c := range it.thread.Comments {
+				if is(c.URL) {
+					m.Focus(it.key, c.ID)
+				}
+			}
+		} else if is(it.url) {
+			m.Focus(it.key, "")
+		}
+	}
+	if m.focus == nil {
+		return ui.Toast("that comment isn't here: it may have been deleted"), true
+	}
+	m.reading = "" // from what's open, if anything is
+	m.search.Clear()
+	m.applyFocus()
+	return nil, true
+}
+
 // Link is the selected item's, for y.
 func (m *Model) Link() (string, string) {
 	it := m.cur()
 	if it == nil {
 		return "", ""
 	}
-	if r := m.curReply(); it.thread != nil && r > 0 && r < len(it.thread.Comments) {
+	r := 0
+	if k := m.curRow(); k.key == it.key { // reading, it's the one opened
+		r = k.reply
+	}
+	if it.thread != nil && r > 0 && r < len(it.thread.Comments) {
 		return it.thread.Comments[r].URL, "reply"
 	}
 	return it.url, map[kind]string{kindDescription: "pull request", kindComment: "comment", kindReview: "review", kindThread: "thread"}[it.kind]

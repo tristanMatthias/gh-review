@@ -11,7 +11,7 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
-// Opening a pull request from a link: pasted on any screen, typed after O,
+// Opening what a link goes to, a pull request or a place on one: pasted on any screen, typed after O,
 // or given on the command line.
 
 // foundMsg is the pull request a link names.
@@ -26,11 +26,11 @@ func (m *Model) Open(r gh.Ref) { m.start = &r }
 
 func (m *Model) askRef() tea.Cmd {
 	return ui.Ask(ui.AskMsg{
-		Title: "Open a pull request", Label: "link", Placeholder: "paste its link, or owner/repo#12", Verb: "open", OnPaste: true,
+		Title: "Open a link", Label: "link", Placeholder: "a pull request, comment, line, job or log; or owner/repo#12", Verb: "open", OnPaste: true,
 		Do: func(text string) (tea.Cmd, error) {
 			r, ok := gh.ParseRef(text)
 			if !ok {
-				return nil, errors.New("that isn't a link to a pull request")
+				return nil, errors.New("that isn't a link to a pull request, or to anything on one")
 			}
 			return m.openRef(r), nil
 		},
@@ -51,8 +51,12 @@ func (m *Model) found(msg foundMsg) tea.Cmd {
 	m.toast = ui.ToastMsg{}
 	if p, ok := m.top().(*pullrequest.Model); ok {
 		if pr, _ := p.PR(); pr.ID == msg.pr.ID { // it's the one you're on
-			return ui.Toast("that's this one")
+			if msg.ref.Place == (gh.Place{}) {
+				return ui.Toast("that's this one")
+			}
+			return p.Goto(msg.ref.Place)
 		}
 	}
-	return ui.Push(pullrequest.New(m.gh, msg.pr))
+	p := pullrequest.New(m.gh, msg.pr)
+	return tea.Batch(ui.Push(p), p.Goto(msg.ref.Place))
 }

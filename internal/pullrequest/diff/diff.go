@@ -323,15 +323,46 @@ func (m *Model) Focus(path string, line int, side gh.Side) {
 			break
 		}
 	}
+	m.land(side, line)
+}
+
+// land puts the cursor on a line of the file on screen, if it's there.
+func (m *Model) land(side gh.Side, line int) bool {
 	m.inTree = false
 	m.ensure()
 	for i, r := range m.rows {
 		if r.kind == rowCode && r.at(side, line) {
 			m.code().Set(i)
 			m.code().ScrollTo(max(0, i-m.paneH()/3))
-			return
+			return true
 		}
 	}
+	return false
+}
+
+// Goto shows the line a link goes to. One outside the diff needs the whole
+// file, so that's shown.
+func (m *Model) Goto(p gh.Place) (tea.Cmd, bool) {
+	if len(m.s.Files) == 0 {
+		return nil, false
+	}
+	if p.File == "" && p.Sum == "" {
+		return nil, true // the tab will do
+	}
+	i := slices.IndexFunc(m.s.Files, func(f *gitdiff.File) bool { return pathOf(f) == p.File || pathSum(pathOf(f)) == p.Sum })
+	if i < 0 {
+		return ui.Toast("that file isn't in this pull request any more"), true
+	}
+	m.selectFile(i)
+	if p.Line == 0 || m.land(p.Side, p.Line) {
+		return nil, true
+	}
+	f := m.s.Files[i]
+	if c := m.whole.text[m.wholeKey(f)]; partial(f) && (!m.whole.on || c == nil || c.loading) {
+		m.whole.on = true // for now: what you chose with f is kept
+		return m.Fetch(), false
+	}
+	return ui.Toast("that line isn't in the file any more"), true
 }
 
 // ---- state ----
@@ -771,6 +802,9 @@ func (m *Model) longest() int {
 	return n
 }
 
+// pathSum is how GitHub names a file in a link to its diff.
+func pathSum(path string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(path))) }
+
 // Link is the selected thread's, or the selected line's on github.com's
 // Files changed page, for y.
 func (m *Model) Link() (string, string) {
@@ -785,8 +819,7 @@ func (m *Model) Link() (string, string) {
 		if !m.commentable(m.scroll.Cursor) { // not on that page: the file's own
 			return fmt.Sprintf("%s/blob/%s/%s#L%d", m.s.PR.RepoURL(), m.s.PR.HeadSHA, pathOf(m.s.Files[m.file]), line), "line"
 		}
-		sum := sha256.Sum256([]byte(pathOf(m.s.Files[m.file])))
-		return fmt.Sprintf("%s/files#diff-%x%s%d", m.s.PR.URL, sum, map[gh.Side]string{gh.SideLeft: "L", gh.SideRight: "R"}[side], line), "line"
+		return fmt.Sprintf("%s/files#diff-%s%s%d", m.s.PR.URL, pathSum(pathOf(m.s.Files[m.file])), map[gh.Side]string{gh.SideLeft: "L", gh.SideRight: "R"}[side], line), "line"
 	}
 	return "", ""
 }
