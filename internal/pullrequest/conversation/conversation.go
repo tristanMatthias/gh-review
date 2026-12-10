@@ -30,10 +30,11 @@ type Model struct {
 	rows []row
 	list ui.List
 
-	reading string   // key of the item open in the reader; "" = list
-	reader  ui.Pager // the open item, when reading
-	rstarts []int    // first reader line of each comment
-	rbuilt  [3]any   // (key, version, width) the reader lines were built for
+	reading string    // key of the item open in the reader; "" = list
+	reader  ui.Pager  // the open item, when reading
+	search  ui.Search // narrows the list
+	rstarts []int     // first reader line of each comment
+	rbuilt  [3]any    // (key, version, width) the reader lines were built for
 
 	focus *[2]string // pending Focus, applied once the PR has loaded
 
@@ -45,7 +46,7 @@ type Model struct {
 var filterSetting = state.Setting[int]{Key: "conversation.filter"}
 
 func New(s *session.Session) *Model {
-	return &Model{s: s, version: -1, reader: ui.NewPager(), toggled: ui.Folds{}, filter: filterSetting.Get(0) % len(filters)}
+	return &Model{s: s, version: -1, reader: ui.NewPager(), search: ui.NewSearch("search", "author, text, file…"), toggled: ui.Folds{}, filter: filterSetting.Get(0) % len(filters)}
 }
 
 // ---- keymaps: navigation differs per mode, actions are shared ----
@@ -81,6 +82,10 @@ var listKeys = append(append(ui.ListKeys(func(m *Model) *ui.List { return &m.lis
 		Doc: "Folds every item to its first line, for a quick overview of a long discussion. `space` folds or unfolds just one; `h`/`l` walk in and out of threads."},
 	{Key: ui.K.Filter.Next, Label: "f/F", Help: "filter", Icon: "🎚️", Doc: "Cycles the filters: All, Unresolved, Threads, Comments and Reviews. `F` goes backwards.", Do: func(m *Model) tea.Cmd { m.setFilter(m.filter + 1); return nil }},
 	{Key: ui.K.Filter.Prev, Hidden: true, Do: func(m *Model) tea.Cmd { m.setFilter(m.filter - 1); return nil }},
+	{Key: ui.K.List.Search, Help: "search", Icon: "🔍", ShotType: "limit", Do: func(m *Model) tea.Cmd { return m.search.Open() },
+		Doc: "Narrows the list as you type, matching authors, comment text, replies and file paths, inside the current filter. `enter` keeps the search; `esc` clears it."},
+	{Key: ui.K.Nav.Cancel, Help: "clear search", Icon: "🧹", ShotSetup: []string{"/", "l", "i", "m", "i", "t", "enter"}, Doc: "Clears the search and shows the whole list again.",
+		When: func(m *Model) bool { return m.search.Query() != "" }, Do: func(m *Model) tea.Cmd { m.search.Clear(); m.refilter(m.curRow()); return nil }},
 }...), actions...)
 
 var readerKeys = append(slices.Concat(ui.PagerKeys(func(m *Model) *ui.Pager { return &m.reader }), ui.Keymap[*Model]{
@@ -129,6 +134,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 	case tea.KeyPressMsg:
 		if m.reading != "" && m.reader.Typing() {
 			return m.reader.Update(msg), true
+		}
+		if m.reading == "" && m.search.Typing() {
+			cmd, changed := m.search.Update(msg)
+			if changed {
+				m.refilter(m.curRow())
+			}
+			return cmd, true
 		}
 		return m.keys().Handle(m, msg)
 	case ui.ClickMsg:
@@ -190,7 +202,7 @@ func (m *Model) ensure() {
 func (m *Model) refilter(keep rowKey) {
 	m.filtered = m.filtered[:0]
 	for i, it := range m.items {
-		if filters[m.filter].Match(it) {
+		if filters[m.filter].Match(it) && m.matches(it) {
 			m.filtered = append(m.filtered, i)
 		}
 	}
@@ -475,7 +487,28 @@ func skeleton(w, h int) []string {
 }
 
 // Typing is whether the reader's search has the keys.
-func (m *Model) Typing() bool { return m.reading != "" && m.reader.Typing() }
+func (m *Model) Typing() bool {
+	if m.reading != "" {
+		return m.reader.Typing()
+	}
+	return m.search.Typing()
+}
+
+// matches is whether it fits the search: its author, its text, its file,
+// or anyone's reply in its thread.
+func (m *Model) matches(it item) bool {
+	if m.search.Query() == "" {
+		return true
+	}
+	fields := []string{"@" + it.author, it.text()}
+	if t := it.thread; t != nil {
+		fields = append(fields, t.Path)
+		for _, c := range t.Comments {
+			fields = append(fields, "@"+c.Author, c.Body)
+		}
+	}
+	return m.search.Match(fields...)
+}
 
 // Claims is the keys this tab always takes, in each of its modes (list,
 // reader), so the page around it can check none of its own are hidden.

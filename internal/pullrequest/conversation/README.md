@@ -31,6 +31,8 @@ below.
 | 🌳 | [Fold · unfold](#conversation-fold-unfold) | <kbd>h/l</kbd> |
 | 🗜️ | [Fold all](#pr-folded) | <kbd>z</kbd> |
 | 🎚️ | [Filter](#conversation-filter) | <kbd>f/F</kbd> |
+| 🔍 | [Search](#conversation-search) | <kbd>/</kbd> |
+| 🧹 | [Clear search](#conversation-clear-search) | <kbd>esc</kbd> |
 | ↩️ | [Reply](#pr-reply) | <kbd>r</kbd> |
 | ✅ | [Resolve](#conversation-resolve) | <kbd>x</kbd> |
 | 👍 | [Done](#conversation-done) | <kbd>x</kbd> |
@@ -169,6 +171,26 @@ Cycles the filters: All, Unresolved, Threads, Comments and Reviews. `F` goes bac
 ![Filter](screenshots/conversation-filter.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>f</kbd></sub>
+
+<a id="conversation-search"></a>
+
+### 🔍 Search <kbd>/</kbd>
+
+Narrows the list as you type, matching authors, comment text, replies and file paths, inside the current filter. `enter` keeps the search; `esc` clears it.
+
+![Search](screenshots/conversation-search.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>/</kbd></sub>
+
+<a id="conversation-clear-search"></a>
+
+### 🧹 Clear search <kbd>esc</kbd>
+
+Clears the search and shows the whole list again.
+
+![Clear search](screenshots/conversation-clear-search.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>/</kbd> <kbd>l</kbd> <kbd>i</kbd> <kbd>m</kbd> <kbd>i</kbd> <kbd>t</kbd> <kbd>⏎</kbd> <kbd>esc</kbd></sub>
 
 <a id="pr-reply"></a>
 

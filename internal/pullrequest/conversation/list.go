@@ -201,7 +201,12 @@ type rowKey struct {
 }
 
 func (m *Model) listTop() int { return 2 } // chips, blank
-func (m *Model) listH() int   { return max(1, m.h-m.listTop()) }
+func (m *Model) listH() int {
+	if m.search.Shown() {
+		return max(1, m.h-m.listTop()-m.search.Height())
+	}
+	return max(1, m.h-m.listTop())
+}
 
 // ---- view ----
 
@@ -211,6 +216,10 @@ func (m *Model) viewList() *lipgloss.Layer {
 
 	w := m.w - 2
 	body := ui.Empty("nothing matches this filter ✨", w)
+	if m.search.Shown() {
+		m.search.SetWidth(w)
+		root.AddLayers(lipgloss.NewLayer(m.search.View(w)).X(1).Y(m.h - m.search.Height()))
+	}
 	if len(m.rows) > 0 {
 		m.list.Resize(m.listH())
 		body = m.list.View(w, func(i int, _ bool) []string { return m.renderRow(i, w) })

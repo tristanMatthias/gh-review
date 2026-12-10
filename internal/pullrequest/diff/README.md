@@ -42,7 +42,7 @@ In vim mode (`:set vim`), digits are counts: `10j`, `3]c`, `42G`.
 | 🧩 | [Hunk](#diff-hunk) | <kbd>]]/[[</kbd> |
 | 🎚️ | [Scroll to cursor](#diff-scroll-to-cursor) | <kbd>zz/zt/zb</kbd> |
 | ↔️ | [Scroll sideways](#diff-scroll-sideways) | <kbd>h/l</kbd> |
-| 🔎 | [Search](#diff-search) | <kbd>/ ?</kbd> |
+| 🔎 | [Search](#diff-search) | <kbd>/</kbd> |
 | 💬 | [Comment](#pr-line-comment) | <kbd>c</kbd> |
 | 📏 | [Select range](#pr-select-range) | <kbd>v</kbd> |
 | ↩️ | [Reply](#pr-diff-reply) | <kbd>r</kbd> |
@@ -147,9 +147,9 @@ Scrolls long lines left and right; `0` and `$` go to the start and the end. At t
 
 <a id="diff-search"></a>
 
-### 🔎 Search <kbd>/ ?</kbd>
+### 🔎 Search <kbd>/</kbd>
 
-Searches the file as you type; `enter` keeps the search. `n` goes to the next match and `N` to the one before. `?` searches upwards.
+Searches the file as you type; `enter` keeps the search. `n` goes to the next match and `N` to the one before.
 
 ![Search](screenshots/diff-search.svg)
 
