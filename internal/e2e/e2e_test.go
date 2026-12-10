@@ -196,7 +196,7 @@ func TestChecks(t *testing.T) {
 	s.Press("enter", "j", "y") // into the log, a line down: its link
 	s.Contains("copied link to log line")
 	s.Press("ctrl+w", "r") // back to the tree; ci's runs
-	s.Contains("ci runs on rate-limit", "earlier push")
+	s.Contains("Commits on rate-limit", "1 push back")
 	s.Press("j", "enter") // the run before
 	s.Contains("#113", "golangci-lint")
 	s.Press("r", "enter", "ctrl+r") // the latest again

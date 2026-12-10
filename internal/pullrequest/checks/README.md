@@ -41,7 +41,7 @@ In the inbox, clicking a pull request's CI status opens it on this tab.
 | 📁 | [Fold](#checks-fold) | <kbd>space</kbd> |
 | 🗜️ | [Fold all](#checks-fold-all) | <kbd>z</kbd> |
 | 🪟 | [Switch panel](#checks-switch-panel) | <kbd>^w</kbd> |
-| 🕰️ | [Runs](#checks-runs) | <kbd>r</kbd> |
+| 🕰️ | [Commits](#checks-commits) | <kbd>r</kbd> |
 | 🔍 | [Search](#checks-search) | <kbd>/</kbd> |
 | 🧹 | [Clear search](#checks-clear-search) | <kbd>esc</kbd> |
 | 🔁 | [Re-run failed](#checks-re-run-failed) | <kbd>^r</kbd> |
@@ -137,13 +137,13 @@ Moves between the tree and the log, as in the diff. `ctrl+l` goes to the log and
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>^w</kbd></sub>
 
-<a id="checks-runs"></a>
+<a id="checks-commits"></a>
 
-### 🕰️ Runs <kbd>r</kbd>
+### 🕰️ Commits <kbd>r</kbd>
 
-Lists the workflow's runs on this branch, newest first, with their commit and when they ran; pick one to see its jobs and logs. The workflow's row says which run you're looking at.
+Lists the commits on the branch that CI ran on, newest first, with how they did and when; pick one to see its runs, jobs and logs. The header says which commit you're looking at.
 
-![Runs](screenshots/checks-runs.svg)
+![Commits](screenshots/checks-commits.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>r</kbd></sub>
 

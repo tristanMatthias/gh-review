@@ -5,6 +5,7 @@ package checks
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -58,13 +59,13 @@ type Model struct {
 	log   ui.Pager
 	logs  map[int64]*log
 
-	run  map[string]int     // workflow → which of its Runs is shown; 0 = this commit's
+	sha  string             // the commit shown; "" = the latest
 	runs map[int64][]gh.Job // earlier runs' jobs, loaded; nil while loading
 	w, h int
 }
 
 func New(s *session.Session) *Model {
-	m := &Model{s: s, folds: ui.Folds{}, version: -1, logs: map[int64]*log{}, run: map[string]int{}, runs: map[int64][]gh.Job{},
+	m := &Model{s: s, folds: ui.Folds{}, version: -1, logs: map[int64]*log{}, runs: map[int64][]gh.Job{},
 		log: ui.NewPager(), search: ui.NewSearch("search", "workflow, job or step…")}
 	m.log.WithCursor()
 	return m
@@ -113,8 +114,8 @@ var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "workf
 	{Key: ui.K.Panes.Switch, Label: "^w", Help: "switch panel", Icon: "🪟", When: (*Model).hasLog, Do: (*Model).enterLog,
 		Doc: "Moves between the tree and the log, as in the diff. `ctrl+l` goes to the log and `ctrl+h` back to the tree."},
 	{Key: ui.K.Panes.Right, Hidden: true, When: (*Model).hasLog, Do: (*Model).enterLog},
-	{Key: ui.K.Checks.Runs, Help: "runs", Icon: "🕰️", When: (*Model).onWorkflow, Do: (*Model).pickRun, ShotType: "j",
-		Doc: "Lists the workflow's runs on this branch, newest first, with their commit and when they ran; pick one to see its jobs and logs. The workflow's row says which run you're looking at."},
+	{Key: ui.K.Checks.Runs, Help: "commits", Icon: "🕰️", When: (*Model).hasCommits, Do: (*Model).pickRun, ShotType: "j",
+		Doc: "Lists the commits on the branch that CI ran on, newest first, with how they did and when; pick one to see its runs, jobs and logs. The header says which commit you're looking at."},
 	{Key: ui.K.List.Search, Help: "search", Icon: "🔍", ShotType: "lint", Do: func(m *Model) tea.Cmd { return m.search.Open() },
 		Doc: "Narrows the tree as you type to workflows, jobs and steps whose names match, unfolding what it finds. `enter` keeps the search; `esc` clears it."},
 	{Key: ui.K.Nav.Cancel, Help: "clear search", Icon: "🧹", ShotSetup: []string{"/", "l", "i", "n", "t", "enter"}, Doc: "Clears the search and shows the whole tree again.",
@@ -242,11 +243,28 @@ func (m *Model) cur() (row, bool) {
 	return row{}, false
 }
 
-// workflow is workflow wi as shown: its latest run, or the earlier one
-// picked with < and >, with that run's jobs.
+// runIndex is which of w's runs is on the commit shown: 0 for the
+// latest, -1 if it didn't run on it.
+func (m *Model) runIndex(w gh.Workflow) int {
+	if m.sha == "" {
+		return 0
+	}
+	for i, r := range w.Runs {
+		if r.SHA == m.sha {
+			return i
+		}
+	}
+	return -1
+}
+
+// ran is whether workflow wi ran on the commit shown.
+func (m *Model) ran(wi int) bool { return m.runIndex(m.s.Checks.Workflows[wi]) >= 0 }
+
+// workflow is workflow wi as shown: its run on the commit picked with r,
+// with that run's jobs.
 func (m *Model) workflow(wi int) gh.Workflow {
 	w := m.s.Checks.Workflows[wi]
-	if i := m.run[w.Name]; i > 0 && i < len(w.Runs) {
+	if i := m.runIndex(w); i > 0 {
 		old := w.Runs[i]
 		old.Runs, old.Jobs = w.Runs, m.runs[old.ID]
 		return old
@@ -327,6 +345,9 @@ func (m *Model) relayout() {
 	c := m.s.Checks
 	m.rows = m.rows[:0]
 	for wi := range c.Workflows {
+		if !m.ran(wi) {
+			continue
+		}
 		w := m.workflow(wi)
 		wr := row{kind: rowWorkflow, wf: wi}
 		var kids []row
@@ -352,7 +373,7 @@ func (m *Model) relayout() {
 			m.rows = append(append(m.rows, wr), kids...)
 		}
 	}
-	if len(c.External) > 0 {
+	if len(c.External) > 0 && m.sha == "" { // other apps report on the latest commit only
 		var ext []row
 		for ei, e := range c.External {
 			if q == "" || match(e.Name) {
@@ -446,9 +467,8 @@ func (m *Model) onFoldable() bool {
 	return ok && m.foldable(r)
 }
 
-func (m *Model) onWorkflow() bool {
-	r, ok := m.cur()
-	return ok && (r.kind == rowWorkflow || r.kind == rowJob || r.kind == rowStep) && len(m.workflow(r.wf).Runs) > 1
+func (m *Model) hasCommits() bool {
+	return len(m.commits()) > 1
 }
 
 // parent is the row r folds into: a step's job, a job's workflow.
@@ -501,47 +521,127 @@ func (m *Model) foldAll() tea.Cmd {
 	return nil
 }
 
-// pickRun lists the workflow's runs to pick one to show.
-func (m *Model) pickRun() tea.Cmd {
-	r, _ := m.cur()
-	w := m.s.Checks.Workflows[r.wf]
-	items := make([]ui.Line, len(w.Runs))
-	for i, run := range w.Runs {
-		items[i] = append(ui.L(ui.OutcomeSeg(run.Outcome), ui.S(fmt.Sprintf(" #%d", run.Number), ui.Title), ui.S("  "+short(run.SHA), ui.FgS(ui.Teal)),
-			ui.S("  "+m.commitsAgo(run.SHA), ui.Dim), ui.Gap(2)), ui.Age(run.Started)...)
-	}
-	return ui.Pick(w.Name+" runs on "+m.s.PR.HeadRef, items, m.run[w.Name], func(i int) tea.Cmd { return m.showRun(r.wf, i) })
+// commit is a pushed commit CI ran on, newest first in commits.
+type commit struct {
+	SHA     string
+	Started time.Time
+	Outcome gh.Outcome
+	Runs    int
 }
 
-// commitsAgo says how far back a run's commit is: "latest commit", or
-// "a push before".
+// commits is every commit on the branch that a workflow ran on, newest
+// first.
+func (m *Model) commits() []commit {
+	if m.s.Checks == nil {
+		return nil
+	}
+	at := map[string]int{}
+	var out []commit
+	for _, w := range m.s.Checks.Workflows {
+		for _, r := range w.Runs {
+			i, ok := at[r.SHA]
+			if !ok {
+				i, at[r.SHA] = len(out), len(out)
+				out = append(out, commit{SHA: r.SHA, Started: r.Started, Outcome: gh.OutcomeSuccess})
+			}
+			c := &out[i]
+			c.Runs++
+			if r.Started.After(c.Started) {
+				c.Started = r.Started
+			}
+			if worse(r.Outcome, c.Outcome) {
+				c.Outcome = r.Outcome
+			}
+		}
+	}
+	slices.SortStableFunc(out, func(a, b commit) int { return b.Started.Compare(a.Started) })
+	return out
+}
+
+// worse is whether a commit's outcome should be a rather than b: a
+// failure beats running beats anything else.
+func worse(a, b gh.Outcome) bool {
+	rank := func(o gh.Outcome) int {
+		switch o {
+		case gh.OutcomeFailure:
+			return 3
+		case gh.OutcomeRunning, gh.OutcomeQueued:
+			return 2
+		case gh.OutcomeSuccess:
+			return 0
+		}
+		return 1
+	}
+	return rank(a) > rank(b)
+}
+
+// pickRun lists the commits CI ran on, to show one's runs.
+func (m *Model) pickRun() tea.Cmd {
+	cs := m.commits()
+	items := make([]ui.Line, len(cs))
+	at := 0
+	for i, c := range cs {
+		if c.SHA == m.shownSHA() {
+			at = i
+		}
+		items[i] = append(ui.L(ui.OutcomeSeg(c.Outcome), ui.S("  "+short(c.SHA), ui.FgS(ui.Teal).Bold(true)),
+			ui.S("  "+m.commitsAgo(c.SHA), ui.Soft), ui.S("  "+ui.Plural(c.Runs, "workflow")+" · ", ui.Dim)), ui.Age(c.Started)...)
+		items[i] = append(items[i], ui.S(" ago", ui.Dim))
+	}
+	return ui.Pick("Commits on "+m.s.PR.HeadRef, items, at, func(i int) tea.Cmd { return m.showCommit(cs[i].SHA) })
+}
+
+// shownSHA is the commit shown.
+func (m *Model) shownSHA() string {
+	if m.sha == "" {
+		return m.s.PR.HeadSHA
+	}
+	return m.sha
+}
+
+// commitsAgo says how far back a commit is, in pushes CI ran on.
 func (m *Model) commitsAgo(sha string) string {
 	if sha == m.s.PR.HeadSHA {
 		return "latest commit"
 	}
+	for i, c := range m.commits() {
+		if c.SHA == sha {
+			if i == 1 {
+				return "1 push back"
+			}
+			return fmt.Sprintf("%d pushes back", i)
+		}
+	}
 	return "earlier push"
 }
 
-// showRun shows the workflow's i-th run (0 = latest), loading its jobs
-// the first time.
-func (m *Model) showRun(wf, i int) tea.Cmd {
-	w := m.s.Checks.Workflows[wf]
-	m.run[w.Name] = i
-	k := m.key(row{kind: rowWorkflow, wf: wf})
-	var cmd tea.Cmd
-	if run := w.Runs[i]; i > 0 {
-		if _, ok := m.runs[run.ID]; !ok {
-			m.runs[run.ID] = nil
-			repo := m.s.PR.Repo
-			cmd = func() tea.Msg {
-				jobs, err := m.s.GH.Jobs(repo, run.ID)
-				return JobsMsg{Run: run.ID, Jobs: jobs, Err: err}
-			}
-		}
+// showCommit shows every workflow's run on sha, loading the jobs of runs
+// not seen yet.
+func (m *Model) showCommit(sha string) tea.Cmd {
+	m.sha = sha
+	if sha == m.s.PR.HeadSHA {
+		m.sha = ""
 	}
+	var cmds []tea.Cmd
+	repo := m.s.PR.Repo
+	for _, w := range m.s.Checks.Workflows {
+		i := m.runIndex(w)
+		if i <= 0 {
+			continue
+		}
+		run := w.Runs[i]
+		if _, ok := m.runs[run.ID]; ok {
+			continue
+		}
+		m.runs[run.ID] = nil
+		cmds = append(cmds, func() tea.Msg {
+			jobs, err := m.s.GH.Jobs(repo, run.ID)
+			return JobsMsg{Run: run.ID, Jobs: jobs, Err: err}
+		})
+	}
+	m.landed = false // land on its first failure
 	m.relayout()
-	m.list.Land(func(i int) bool { return m.key(m.rows[i]) == k })
-	return cmd
+	return tea.Batch(cmds...)
 }
 
 // rerunnable is the shown run of the workflow the cursor is in, if it
@@ -641,6 +741,9 @@ func (m *Model) summary(w int) string {
 	var took time.Duration
 	var started time.Time
 	for wi := range m.s.Checks.Workflows {
+		if !m.ran(wi) {
+			continue
+		}
 		wf := m.workflow(wi)
 		for _, j := range wf.Jobs {
 			n[j.Outcome]++
@@ -651,7 +754,9 @@ func (m *Model) summary(w int) string {
 		}
 	}
 	for _, e := range m.s.Checks.External {
-		n[e.Outcome]++
+		if m.sha == "" {
+			n[e.Outcome]++
+		}
 	}
 	total := 0
 	for _, v := range n {
@@ -676,12 +781,7 @@ func (m *Model) summary(w int) string {
 		pct = n[gh.OutcomeSuccess] * 100 / total
 	}
 
-	sha := m.s.PR.HeadSHA
-	for wi := range m.s.Checks.Workflows { // an earlier run picked: its commit
-		if wf := m.workflow(wi); m.run[wf.Name] > 0 {
-			sha = wf.SHA
-		}
-	}
+	sha := m.shownSHA()
 	title := ui.L(ui.S("commit ", ui.Dim), ui.S(short(sha), ui.FgS(ui.Teal).Bold(true)), ui.S("  "+m.commitsAgo(sha), ui.Soft))
 	if !started.IsZero() {
 		title = append(append(title, ui.S(" · ran ", ui.Dim)), ui.Age(started)...)
@@ -713,7 +813,7 @@ func (m *Model) renderRow(i int, sel bool, w int) string {
 		l = append(l, fold(r), ui.OutcomeSeg(wf.Outcome), ui.S(" "+wf.Name, ui.Title))
 		if wf.Number > 0 {
 			st := ui.Dim
-			if m.run[wf.Name] > 0 { // an earlier run: say so
+			if m.sha != "" { // an earlier commit: say so
 				st = ui.FgS(ui.Yellow)
 			}
 			l = append(l, ui.S(fmt.Sprintf(" #%d", wf.Number), st))
@@ -766,13 +866,12 @@ func (m *Model) detail(w int) []string {
 	case rowWorkflow:
 		wf := m.workflow(r.wf)
 		out := head(wf.Outcome, wf.Name, ui.L(ui.S(ui.Duration(wf.Took()), ui.Dim)))
-		if len(wf.Runs) > 1 {
-			out = append(out, ui.L(ui.S("runs on this branch", ui.Dim), ui.S("  ", ui.Dim), ui.S("<", ui.FgS(ui.Blue).Bold(true)), ui.S(" older  ", ui.Dim),
-				ui.S(">", ui.FgS(ui.Blue).Bold(true)), ui.S(" newer", ui.Dim)).Render(w, nil))
+		if len(m.commits()) > 1 {
+			out = append(out, ui.L(ui.S(ui.K.Checks.Runs.Label(), ui.FgS(ui.Blue).Bold(true)), ui.S(" picks another commit", ui.Dim)).Render(w, nil))
 		}
-		for i, run := range wf.Runs {
+		for _, run := range wf.Runs {
 			bar := ui.Gap(1)
-			if i == m.run[wf.Name] {
+			if run.SHA == m.shownSHA() {
 				bar = ui.Mark(ui.Blue)
 			}
 			this := ""
