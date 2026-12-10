@@ -27,6 +27,7 @@ type aurora struct {
 	trees []float32
 	soft  []rgb // the curtains, at half size: they've no sharp edges
 	hw    int
+	frame int
 
 	folds, streaks *tile
 }
@@ -149,8 +150,16 @@ var airglows = func() (out []airglow) {
 func (c *aurora) paint(px []colorful.Color, m moment) {
 	t := float32(math.Mod(m.t, 20000))
 	wild := float32(1 + 1.1*swell(m.nudge, 0.4, 3)) // a card went: it flares
+	// they drift slowly, so each frame works out every other pixel, like a
+	// chessboard, and the rest are from the last; all of them the first time
+	by, turn := 2, c.frame&1
+	if c.frame == 0 {
+		by = 1
+	}
+	first := func(j int) int { return (j + turn) & (by - 1) }
+	c.frame++
 	parallel((c.shore+1)/2, func(j int) {
-		for i := range c.hw {
+		for i := first(j); i < c.hw; i += by {
 			az := (float32(i*2) + 1 - float32(c.pw)/2) / float32(c.ph)
 			c.soft[j*c.hw+i] = c.curtains(az, c.el[min(c.shore-1, j*2)], t, bayer[j&3][i&3])
 		}
