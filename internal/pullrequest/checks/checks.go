@@ -298,15 +298,24 @@ func (m *Model) valid(r row) bool {
 func (m *Model) job(r row) gh.Job   { return m.workflow(r.wf).Jobs[r.job] }
 func (m *Model) step(r row) gh.Step { return m.job(r).Steps[r.step] }
 
+// name tells workflow wi from the others, and from its own earlier runs.
+func (m *Model) name(wi int) string {
+	w := m.workflow(wi)
+	if w.Earlier {
+		return fmt.Sprintf("%s#%d", w.Name, w.Number)
+	}
+	return w.Name
+}
+
 // key names a row so the cursor and folds survive a reload.
 func (m *Model) key(r row) string {
 	switch r.kind {
 	case rowWorkflow:
-		return "w:" + m.workflow(r.wf).Name
+		return "w:" + m.name(r.wf)
 	case rowJob:
-		return fmt.Sprintf("j:%s/%s", m.workflow(r.wf).Name, m.job(r).Name)
+		return fmt.Sprintf("j:%s/%s", m.name(r.wf), m.job(r).Name)
 	case rowStep:
-		return fmt.Sprintf("s:%s/%s/%d", m.workflow(r.wf).Name, m.job(r).Name, r.step)
+		return fmt.Sprintf("s:%s/%s/%d", m.name(r.wf), m.job(r).Name, r.step)
 	case rowOthers:
 		return "others"
 	}
@@ -819,6 +828,9 @@ func (m *Model) renderRow(i int, sel bool, w int) string {
 				st = ui.FgS(ui.Yellow)
 			}
 			l = append(l, ui.S(fmt.Sprintf(" #%d", wf.Number), st))
+		}
+		if wf.Earlier {
+			l = append(l, ui.S(" earlier run"+map[bool]string{true: ", cancelled"}[wf.Outcome == gh.OutcomeCancelled], ui.Dim))
 		}
 		right = ui.L(ui.S(ui.Duration(wf.Took()), ui.Dim))
 		if m.folded(r) {

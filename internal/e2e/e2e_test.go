@@ -86,13 +86,13 @@ func TestActivityTodo(t *testing.T) {
 	s := Start(t, t.TempDir())
 	s.Press("P") // Reviews
 	s.Press("I")
-	s.Contains("13 to do", "@sam replied to you")
+	s.Contains("12 to do", "@sam replied to you")
 	s.Press("j", "j", "v") // @sam's reply: 👀
-	s.Contains("12 to do", "1 viewed")
+	s.Contains("11 to do", "1 viewed")
 	s.Press("x") // done: its thread is resolved
 	s.Lacks("@sam replied to you")
 	s.Press("R")
-	s.Contains("12 to do", "0 viewed")
+	s.Contains("11 to do", "0 viewed")
 	s.Lacks("@sam replied to you")
 	s.Press("H", "G") // done PRs sort last
 	s.Contains("@sam  Good point", "H hide done")
@@ -186,7 +186,7 @@ func TestAllDone(t *testing.T) {
 	s := Start(t, t.TempDir())
 	s.Press("P") // Reviews
 	s.Press("I", "X")
-	s.Contains("Mark all 13 done?")
+	s.Contains("Mark all 12 done?")
 	s.Press("y")
 	s.Contains("all done", "nothing on your list")
 	s.Press("R")
@@ -405,4 +405,15 @@ func TestCopyBranch(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The run that failed shows beside the one that passed since, opening on
+// the failure.
+func TestChecksEarlierFailure(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.World.RunAgain(s.World.PRs[0], "ci")
+	s.Press("P", "enter", "3")
+	s.Contains("earlier run", "FAIL: TestLimiterEvictsIdleBuckets")
+	s.Press("g", "space") // its own fold, not the other's
+	s.Contains("✓ test (ubuntu-latest)")
 }

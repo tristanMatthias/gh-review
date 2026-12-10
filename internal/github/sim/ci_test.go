@@ -52,3 +52,24 @@ func TestPendingChecks(t *testing.T) {
 		t.Fatalf("%+v", checks.Workflows[0])
 	}
 }
+
+// A workflow that failed, then passed on the same commit: GitHub has the
+// commit as failing, so the failure has to be there to see.
+func TestEarlierFailure(t *testing.T) {
+	w := New()
+	w.RunAgain(w.PRs[0], "ci")
+	checks, err := w.Client().Checks("acme/api", SHA("acme/api", 412), "rate-limit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(checks.Workflows) != 3 {
+		t.Fatalf("workflows: %+v", checks.Workflows)
+	}
+	old, now := checks.Workflows[0], checks.Workflows[1]
+	if !old.Earlier || old.Outcome != gh.OutcomeFailure || old.Jobs[0].FailedStep() < 0 {
+		t.Errorf("the earlier run: %+v", old)
+	}
+	if now.Name != "ci" || now.Earlier || now.Outcome != gh.OutcomeSuccess || now.Number <= old.Number || len(now.Runs) != 4 {
+		t.Errorf("the latest: %+v", now)
+	}
+}

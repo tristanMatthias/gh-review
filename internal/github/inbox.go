@@ -61,7 +61,7 @@ var inboxSearches = func() []struct {
 	out := slices.Clone(Reviews)
 	for i := range out {
 		if out[i].Role == RoleReviewer {
-			out[i].Query = strings.Replace(out[i].Query, "review-requested:@me", "user-review-requested:@me", 1)
+			return slices.Delete(out, i, i+1)
 		}
 	}
 	return out

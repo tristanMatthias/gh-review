@@ -40,6 +40,7 @@ const (
 	reviewAsked
 	mentioned
 	comments
+	teamAsked // last, so cards dismissed before it was added stay dismissed
 )
 
 // look is how a kind is drawn.
@@ -54,6 +55,7 @@ var looks = map[kind]look{
 	changes:     {"✎", "CHANGES REQUESTED", "changes requested", ui.Yellow, ui.TintYellow, ui.EdgeYellow, ui.GlowYellow},
 	approved:    {"✓", "APPROVED", "approved", ui.Green, ui.TintGreen, ui.EdgeGreen, ui.GlowGreen},
 	reviewAsked: {"👀", "REVIEW REQUESTED", "to review", ui.Blue, ui.TintBlue, ui.EdgeBlue, ui.GlowBlue},
+	teamAsked:   {"👥", "TEAM REVIEW REQUESTED", "for your team", ui.Teal, ui.BgRaised, ui.Border, ui.BgSelect},
 	mentioned:   {"@", "MENTIONED", "mentions", ui.Magenta, ui.TintMagenta, ui.EdgeMagenta, ui.GlowMagenta},
 	comments:    {"💬", "NEW COMMENTS", "new comments", ui.Magenta, ui.TintMagenta, ui.EdgeMagenta, ui.GlowMagenta},
 }
@@ -208,7 +210,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 }
 
 // build makes the cards from your pull requests and the comments on them,
-// newest first.
+// newest first. What a team of yours was asked to review comes after
+// everything that's for you: anyone on it could do it.
 func build(me string, prs []gh.PullRequest, feed []gh.Inbox) []card {
 	var out []card
 	latest := map[string]gh.Inbox{} // PR → its newest review with a verdict
@@ -246,7 +249,11 @@ func build(me string, prs []gh.PullRequest, feed []gh.Inbox) []card {
 			}
 		}
 		if p.Roles.Has(gh.RoleReviewer) && !mine {
-			out = append(out, card{kind: reviewAsked, pr: p, at: p.UpdatedAt, who: p.Author})
+			k := reviewAsked
+			if !p.Roles.Has(gh.RoleDirect) {
+				k = teamAsked
+			}
+			out = append(out, card{kind: k, pr: p, at: p.UpdatedAt, who: p.Author})
 		}
 		var rest []gh.Inbox
 		for _, it := range unread[p.ID] {
@@ -265,7 +272,15 @@ func build(me string, prs []gh.PullRequest, feed []gh.Inbox) []card {
 	out = slices.DeleteFunc(out, func(c card) bool { // comments are noise on a card already there
 		return c.kind == comments && slices.ContainsFunc(out, func(o card) bool { return o.pr.ID == c.pr.ID && o.kind != comments })
 	})
-	slices.SortStableFunc(out, func(a, b card) int { return cmp.Or(b.at.Compare(a.at), cmp.Compare(a.kind, b.kind)) })
+	team := func(c card) int {
+		if c.kind == teamAsked {
+			return 1
+		}
+		return 0
+	}
+	slices.SortStableFunc(out, func(a, b card) int {
+		return cmp.Or(team(a)-team(b), b.at.Compare(a.at), cmp.Compare(a.kind, b.kind))
+	})
 	return out
 }
 
@@ -335,7 +350,7 @@ func (m *Model) open() tea.Cmd {
 	switch c.kind {
 	case ciFailed:
 		pr.ShowChecks()
-	case reviewAsked:
+	case reviewAsked, teamAsked:
 		pr.ShowFiles()
 	case mentioned, comments:
 		e := c.focus
@@ -431,7 +446,7 @@ func (m *Model) Help() []ui.HelpSection { return []ui.HelpSection{keys.Section(m
 func (m *Model) Shots() []ui.Shot {
 	return append([]ui.Shot{{Name: "updates", Title: "Updates", Icon: "✨", Pkg: ui.PkgOf(m),
 		Featured: "Opens on what needs you: a failed job, an approval, a review request, as big cards.",
-		Doc:      "Everything on your pull requests that you haven't dealt with yet, as up to nine cards, newest first: CI that failed on your PR with the job and error that broke it, approvals and requests for changes with what the reviewer said, review requests with their size, mentions, and new comments. Each card's keys do its job, and a card goes once you've acted on it."}},
+		Doc:      "Everything on your pull requests that you haven't dealt with yet, as up to nine cards, newest first: CI that failed on your PR with the job and error that broke it, approvals and requests for changes with what the reviewer said, review requests with their size, mentions, and new comments. Reviews asked of a team you're in come last, after the ones that name you: to get someone's eyes on your own pull request, ask them by name. Each card's keys do its job, and a card goes once you've acted on it."}},
 		keys.Shots(m)...)
 }
 func (m *Model) Claims() []ui.Key { return keys.Claims() }
@@ -535,7 +550,7 @@ func (m *Model) header() (left, right string) {
 	}
 	title := ui.L(ui.S(fmt.Sprint(len(m.cards)), ui.FgS(ui.Blue).Bold(true)), ui.S(map[bool]string{true: " thing needs you", false: " things need you"}[len(m.cards) == 1], ui.Title))
 	var legend ui.Line
-	for _, k := range []kind{ciFailed, changes, approved, reviewAsked, mentioned, comments} {
+	for _, k := range []kind{ciFailed, changes, approved, reviewAsked, mentioned, comments, teamAsked} {
 		if n[k] > 0 {
 			l := looks[k]
 			legend = append(legend, ui.S("● ", ui.FgS(l.fg)), ui.S(fmt.Sprint(n[k]), ui.Bold), ui.S(" "+l.legend+"   ", ui.Soft))
@@ -625,8 +640,9 @@ func (m *Model) what(c card, w int, bg color.Color) []string {
 		return []string{ui.L(who, ui.S(" approved  ·  ", ui.Dim), ready).Render(w, bg), quote(c.quote)}
 	case changes:
 		return []string{ui.L(who, ui.S(" requested changes", ui.Dim)).Render(w, bg), quote(c.quote)}
-	case reviewAsked:
-		line := append(ui.L(who, ui.S(" asked you  ·  ", ui.Dim)), ui.Diffstat(c.pr.Additions, c.pr.Deletions)...)
+	case reviewAsked, teamAsked:
+		asked := map[bool]string{true: " asked your team  ·  ", false: " asked you  ·  "}[c.kind == teamAsked]
+		line := append(ui.L(who, ui.S(asked, ui.Dim)), ui.Diffstat(c.pr.Additions, c.pr.Deletions)...)
 		return []string{append(line, ui.S("  ·  "+ui.Plural(c.pr.Files, "file"), ui.Dim)).Render(w, bg)}
 	case mentioned:
 		return []string{ui.L(who, ui.S(" mentioned you", ui.Dim)).Render(w, bg), quote(c.quote)}
@@ -636,7 +652,7 @@ func (m *Model) what(c card, w int, bg color.Color) []string {
 
 // hints are the selected card's keys.
 func (m *Model) hints(c card) ui.Line {
-	open := map[kind]string{ciFailed: "open log", reviewAsked: "review", mentioned: "reply", comments: "read", approved: "open", changes: "open"}[c.kind]
+	open := map[kind]string{ciFailed: "open log", reviewAsked: "review", teamAsked: "review", mentioned: "reply", comments: "read", approved: "open", changes: "open"}[c.kind]
 	hs := []ui.Hint{{Key: "⏎", Label: open}}
 	if m.canRerun() {
 		hs = append(hs, ui.Hint{Key: "^r", Label: "re-run"})

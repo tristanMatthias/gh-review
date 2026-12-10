@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/url"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -69,6 +70,7 @@ type Workflow struct {
 	Number  int // the run's number, "#142"
 	Attempt int // 2 after one re-run
 	SHA     string
+	Earlier bool // there's a newer run on the same commit, but this one failed or was cancelled
 	Outcome Outcome
 	URL     string
 	Started time.Time
@@ -151,7 +153,9 @@ func (j Job) FailedStep() int {
 
 type restRun struct {
 	ID         int64     `json:"id"`
+	WorkflowID int64     `json:"workflow_id"`
 	Name       string    `json:"name"`
+	Event      string    `json:"event"`
 	Number     int       `json:"run_number"`
 	Attempt    int       `json:"run_attempt"`
 	SHA        string    `json:"head_sha"`
@@ -204,43 +208,105 @@ type restStatus struct {
 }
 
 func (r restRun) workflow() Workflow {
-	return Workflow{ID: r.ID, Name: r.Name, Number: r.Number, Attempt: r.Attempt, SHA: r.SHA, Outcome: outcome(r.Status, r.Conclusion),
+	name := r.Name
+	if r.Event != "" && !strings.HasPrefix(r.Event, "pull_request") {
+		name += " (" + r.Event + ")" // as GitHub has it
+	}
+	return Workflow{ID: r.ID, Name: name, Number: r.Number, Attempt: r.Attempt, SHA: r.SHA, Outcome: outcome(r.Status, r.Conclusion),
 		URL: r.URL, Started: r.Started, Updated: r.Updated}
 }
 
+// group is what's the same from one run of a workflow to the next.
+func (r restRun) group() string { return fmt.Sprintf("%d %s %s", r.WorkflowID, r.Name, r.Event) }
+
+const (
+	perPage = 100 // the most GitHub gives at once
+	pages   = 10  // the most asked for
+)
+
+// all gets every page of a list: get fetches one, and says how many it had.
+func all(get func(page string) (int, error)) error {
+	for p := 1; p <= pages; p++ {
+		n, err := get(fmt.Sprintf("per_page=%d&page=%d", perPage, p))
+		if err != nil || n < perPage {
+			return err
+		}
+	}
+	return nil
+}
+
+// runs finds the runs on commit sha, whatever set them off, and the ones
+// before them on the pull request's branch.
+func (c *Client) runs(repo, sha, branch string) ([]restRun, error) {
+	var out []restRun
+	seen := map[int64]bool{}
+	get := func(query string) (int, error) {
+		var resp struct {
+			Runs []restRun `json:"workflow_runs"`
+		}
+		err := c.rest.Get(fmt.Sprintf("repos/%s/actions/runs?%s", repo, query), &resp)
+		for _, r := range resp.Runs {
+			if !seen[r.ID] {
+				seen[r.ID] = true
+				out = append(out, r)
+			}
+		}
+		return len(resp.Runs), err
+	}
+	if err := all(func(page string) (int, error) { return get("head_sha=" + sha + "&" + page) }); err != nil {
+		return nil, err
+	}
+	_, err := get(fmt.Sprintf("branch=%s&event=pull_request&per_page=%d", url.QueryEscape(branch), perPage))
+	return out, err
+}
+
 // Checks fetches everything that ran on commit sha of repo, with each
-// workflow's earlier runs on branch.
+// workflow's earlier runs on branch. A workflow can run more than once on
+// the same commit, and one that failed or was cancelled still counts against
+// it (GitHub calls the commit failing) when a later one passes, so those are here as well as each workflow's latest.
 func (c *Client) Checks(repo, sha, branch string) (Checks, error) {
 	var out Checks
-	var runs struct {
-		Runs []restRun `json:"workflow_runs"`
-	}
-	if err := c.rest.Get(fmt.Sprintf("repos/%s/actions/runs?branch=%s&event=pull_request&per_page=100", repo, url.QueryEscape(branch)), &runs); err != nil {
+	runs, err := c.runs(repo, sha, branch)
+	if err != nil {
 		return out, err
 	}
 	// each workflow's runs, newest first; the one shown is its latest on sha
 	history := map[string][]Workflow{}
 	latest := map[string]restRun{}
-	for _, r := range runs.Runs {
-		history[r.Name] = append(history[r.Name], r.workflow())
-		if l, ok := latest[r.Name]; r.SHA == sha && (!ok || r.ID > l.ID) {
-			latest[r.Name] = r
+	for _, r := range runs {
+		g := r.group()
+		history[g] = append(history[g], r.workflow())
+		if l, ok := latest[g]; r.SHA == sha && (!ok || r.ID > l.ID) {
+			latest[g] = r
 		}
+	}
+	var shown []Workflow
+	for _, r := range runs {
+		w := r.workflow()
+		switch {
+		case r.SHA != sha:
+			continue
+		case latest[r.group()].ID == r.ID:
+			w.Runs = history[r.group()]
+		case w.Outcome == OutcomeFailure || w.Outcome == OutcomeCancelled:
+			w.Earlier, w.Runs = true, []Workflow{w}
+		default:
+			continue
+		}
+		shown = append(shown, w)
 	}
 	for _, h := range history {
 		slices.SortFunc(h, func(a, b Workflow) int { return cmp.Compare(b.ID, a.ID) })
 	}
-	out.Workflows = make([]Workflow, 0, len(latest))
+	out.Workflows = make([]Workflow, 0, len(shown))
 	var (
 		wg   sync.WaitGroup
 		mu   sync.Mutex
 		errs []error
 	)
-	for _, r := range latest {
-		w := r.workflow()
-		w.Runs = history[r.Name]
+	for _, w := range shown {
 		wg.Go(func() {
-			jobs, err := c.Jobs(repo, r.ID)
+			jobs, err := c.Jobs(repo, w.ID)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -251,14 +317,24 @@ func (c *Client) Checks(repo, sha, branch string) (Checks, error) {
 			out.Workflows = append(out.Workflows, w)
 		})
 	}
-	var checks struct {
-		Runs []restCheckRun `json:"check_runs"`
-	}
+	var checks []restCheckRun
 	var statuses []restStatus
 	wg.Go(func() {
-		err := c.rest.Get(fmt.Sprintf("repos/%s/commits/%s/check-runs?per_page=100", repo, sha), &checks)
+		err := all(func(page string) (int, error) {
+			var resp struct {
+				Runs []restCheckRun `json:"check_runs"`
+			}
+			err := c.rest.Get(fmt.Sprintf("repos/%s/commits/%s/check-runs?%s", repo, sha, page), &resp)
+			checks = append(checks, resp.Runs...)
+			return len(resp.Runs), err
+		})
 		if err == nil {
-			err = c.rest.Get(fmt.Sprintf("repos/%s/commits/%s/statuses?per_page=100", repo, sha), &statuses)
+			err = all(func(page string) (int, error) {
+				var resp []restStatus
+				err := c.rest.Get(fmt.Sprintf("repos/%s/commits/%s/statuses?%s", repo, sha, page), &resp)
+				statuses = append(statuses, resp...)
+				return len(resp), err
+			})
 		}
 		if err != nil {
 			mu.Lock()
@@ -270,8 +346,9 @@ func (c *Client) Checks(repo, sha, branch string) (Checks, error) {
 	if len(errs) > 0 {
 		return out, errs[0]
 	}
-	for _, r := range checks.Runs {
-		if r.App.Slug == "github-actions" { // those are the jobs above
+	for _, r := range checks {
+		// the jobs above; a workflow can also report checks of its own
+		if r.App.Slug == "github-actions" && (r.URL == "" || strings.Contains(r.URL, "/actions/runs/")) {
 			continue
 		}
 		out.External = append(out.External, External{Name: r.Name, Outcome: outcome(r.Status, r.Conclusion), Description: r.Output.Title, URL: r.URL})
@@ -286,7 +363,7 @@ func (c *Client) Checks(repo, sha, branch string) (Checks, error) {
 		out.External = append(out.External, External{Name: s.Context, Outcome: cmp.Or(o, OutcomeFailure), Description: s.Description, URL: s.URL})
 	}
 	slices.SortStableFunc(out.Workflows, func(a, b Workflow) int {
-		return cmp.Or(cmp.Compare(a.Outcome.Rank(), b.Outcome.Rank()), cmp.Compare(a.Name, b.Name))
+		return cmp.Or(cmp.Compare(a.Outcome.Rank(), b.Outcome.Rank()), cmp.Compare(a.Name, b.Name), cmp.Compare(b.ID, a.ID))
 	})
 	slices.SortStableFunc(out.External, func(a, b External) int {
 		return cmp.Or(cmp.Compare(a.Outcome.Rank(), b.Outcome.Rank()), cmp.Compare(a.Name, b.Name))
@@ -296,14 +373,20 @@ func (c *Client) Checks(repo, sha, branch string) (Checks, error) {
 
 // Jobs fetches a workflow run's jobs and their steps.
 func (c *Client) Jobs(repo string, run int64) ([]Job, error) {
-	var resp struct {
-		Jobs []restJob `json:"jobs"`
-	}
-	if err := c.rest.Get(fmt.Sprintf("repos/%s/actions/runs/%d/jobs?per_page=100", repo, run), &resp); err != nil {
+	var jobs []restJob
+	err := all(func(page string) (int, error) {
+		var resp struct {
+			Jobs []restJob `json:"jobs"`
+		}
+		err := c.rest.Get(fmt.Sprintf("repos/%s/actions/runs/%d/jobs?%s", repo, run, page), &resp)
+		jobs = append(jobs, resp.Jobs...)
+		return len(resp.Jobs), err
+	})
+	if err != nil {
 		return nil, err
 	}
-	out := make([]Job, len(resp.Jobs))
-	for i, j := range resp.Jobs {
+	out := make([]Job, len(jobs))
+	for i, j := range jobs {
 		out[i] = Job{ID: j.ID, RunID: run, Name: j.Name, Outcome: outcome(j.Status, j.Conclusion), URL: j.URL, Started: j.StartedAt, Completed: j.CompletedAt}
 		for _, s := range j.Steps {
 			out[i].Steps = append(out[i].Steps, Step{Number: s.Number, Name: s.Name, Outcome: outcome(s.Status, s.Conclusion), Started: s.StartedAt, Completed: s.CompletedAt})

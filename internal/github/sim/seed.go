@@ -93,6 +93,7 @@ type prSpec struct {
 	decision, checks    string
 	mergeable           string
 	requested, involved bool
+	team                bool          // requested through a team
 	created, updated    time.Duration // ago
 	files               []File
 }
@@ -102,7 +103,7 @@ func (w *World) add(s prSpec) *PR {
 		ID: w.id("PR"), Repo: s.repo, Title: s.title, Body: s.body, Number: s.number, Author: s.author,
 		Head: s.head, Base: s.base, State: "OPEN", Draft: s.draft, Decision: s.decision,
 		Mergeable: cmpOr(s.mergeable, "MERGEABLE"), Checks: s.checks,
-		ReviewRequested: s.requested, Involved: s.involved,
+		ReviewRequested: s.requested, ByTeam: s.team, Involved: s.involved,
 		Created: w.ago(s.created), Updated: w.ago(s.updated), Files: s.files,
 	}
 	w.PRs = append(w.PRs, p)
@@ -429,7 +430,7 @@ func (w *World) seed() {
 	)
 
 	vite := w.add(prSpec{repo: "acme/web", number: 241, author: renovate, title: "chore(deps): update dependency vite to v7",
-		head: "renovate/vite-7.x", base: "main", decision: "REVIEW_REQUIRED", checks: "SUCCESS", requested: true, created: 9 * h, updated: 9 * h,
+		head: "renovate/vite-7.x", base: "main", decision: "REVIEW_REQUIRED", checks: "SUCCESS", requested: true, team: true, created: 9 * h, updated: 9 * h,
 		body: "This PR contains the following updates:\n\n| Package | Change |\n|---|---|\n| vite | `6.3.5` → `7.0.2` |",
 		files: []File{{Path: "package.json", Patch: hunk(20, 20, "",
 			`     "typescript": "5.8.3",`,
