@@ -247,8 +247,54 @@ func TestUpdates(t *testing.T) {
 func TestDescriptionRendered(t *testing.T) {
 	s := Start(t, t.TempDir())
 	s.Press("P", "enter")
-	s.Contains("[✓] 100 req/min per API key", "r.Use(s.rateLimit)", "ℹ Note")
-	s.Lacks("```", "[!NOTE]", "What does this change")
+	s.Contains("☑ 100 req/min per API key", "2 of 4 done", "r.Use(s.rateLimit)", "ℹ Note")
+	s.Lacks("```", "[!NOTE]", "What does this change", "logging only")
+	s.Press("enter")
+	s.Contains("▸ Rollout", "in #401")
+	s.Lacks("logging only")
+}
+
+// Tasks tick and sections open where you read them. Only the box changes:
+// what others have written since is kept.
+func TestTickTask(t *testing.T) {
+	s := Start(t, t.TempDir())
+	p := s.World.PRs[0]
+	p.Body = "Edited since.\r\n" + p.Body
+	want := strings.Replace(p.Body, "[ ] limits", "[x] limits", 1)
+	s.Press("P", "enter") // the list is loaded from here on
+	p.Body = "And again.\r\n" + p.Body
+	s.Press("enter", "]", "]", "]", "enter")
+	s.Contains("☑ limits per plan", "3 of 4 done")
+	if p.Body != "And again.\r\n"+want {
+		t.Errorf("body = %q", p.Body)
+	}
+	s.Press("]", "enter") // the section
+	s.Contains("▾ Rollout", "logging only", "☐ dashboards")
+	s.Press("]", "enter")
+	s.Contains("4 of 4 done")
+	s.Press("enter", "esc")
+	s.Contains("3 of 4 done", "1 of 6") // esc lets go of the task, not the page
+	s.Press("esc")
+	s.Contains("All 6")
+}
+
+// If the task's gone there's nothing to tick: it says so, and puts it back.
+func TestTickTaskThatWent(t *testing.T) {
+	s := Start(t, t.TempDir())
+	p := s.World.PRs[0]
+	s.Press("P", "enter", "enter", "]")
+	p.Body = "Rewritten."
+	s.Press("enter")
+	s.Contains("changed on GitHub", "☑ 100 req/min")
+	if p.Body != "Rewritten." {
+		t.Errorf("body = %q", p.Body)
+	}
+}
+
+func TestSuggestedChange(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Press("P", "enter", "j", "j", "j", "enter")
+	s.Contains("Suggested change", "-         l.buckets[key] = b", "+         l.evictFull()")
 }
 
 // e edits the description where you read it: nothing but what you typed
@@ -267,7 +313,9 @@ func TestEditDescription(t *testing.T) {
 	s.Press("e")
 	s.Type(" Also #400.")
 	s.Press("ctrl+s")
-	s.Contains("description saved", "Also #400.")
+	s.Contains("description saved")
+	s.Press("enter")
+	s.Contains("Also #400.")
 	if p.Body != was+" Also #400." {
 		t.Errorf("body = %q", p.Body)
 	}

@@ -1,14 +1,14 @@
 package app
 
 import (
-	"time"
-
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/update"
+	"github.com/tristanmatthias/gh-review/internal/updates"
 )
 
 // The update prompt: on launch a background check looks for a newer release;
@@ -95,7 +95,7 @@ func updateView(u *updatePrompt, w, h int) string {
 	if notes == "" {
 		notes = "_No release notes._"
 	}
-	lines := strings.Split(ui.Markdown(notes, m.Inner(w)), "\n")
+	lines := ui.Markdown{Repo: updates.Repo}.Lines(notes, m.Inner(w))
 	room := max(3, h-14)
 	u.scroll = min(u.scroll, max(0, len(lines)-room))
 	if len(lines) > room {

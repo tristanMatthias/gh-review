@@ -446,7 +446,7 @@ func (m *Model) reply() tea.Cmd {
 		c := t.Comments[n-1]
 		cw := ui.ComposerInner(m.w)
 		ctx = append(ctx, ui.Byline(c.Author, c.CreatedAt).Render(cw, nil))
-		for _, l := range strings.Split(ui.Markdown(c.Body, cw-2), "\n") {
+		for _, l := range m.markdown(t).Lines(c.Body, cw-2) {
 			ctx = append(ctx, ui.Dim.Render("│ ")+l)
 		}
 	}

@@ -105,6 +105,15 @@ func (w *World) query(op string, vars map[string]any) (any, error) {
 		return w.search(vars, func(p *PR) obj { return w.summary(p) }), nil
 	case "Inbox":
 		return w.search(vars, func(p *PR) obj { return w.feed(p) }), nil
+	case "Body":
+		id, _ := vars["id"].(string)
+		if p := w.pr(id); p != nil {
+			return obj{"node": obj{"body": p.Body}}, nil
+		}
+		if _, body := w.written(id); body != nil {
+			return obj{"node": obj{"body": *body}}, nil
+		}
+		return nil, fmt.Errorf("could not resolve to a node with the global id of '%s'", id)
 	case "Detail":
 		id, _ := vars["id"].(string)
 		p := w.pr(id)

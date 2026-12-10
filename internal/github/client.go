@@ -180,6 +180,15 @@ func (c *Client) EditReview(id, body string) error {
 	return c.mutate(UpdatePullRequestReviewInput{ReviewID: id, Body: body})
 }
 
+// Body is the text of a pull request, comment or review as it is now.
+func (c *Client) Body(id string) (string, error) {
+	var q bodyQuery
+	if err := c.gql.Query("Body", &q, map[string]any{"id": graphql.ID(id)}); err != nil {
+		return "", err
+	}
+	return q.Node.Comment.Body, nil
+}
+
 // EditTitle and EditDescription change the pull request itself.
 func (c *Client) EditTitle(prID, title string) error {
 	return c.mutate(UpdatePullRequestInput{PullRequestID: prID, Title: &title})

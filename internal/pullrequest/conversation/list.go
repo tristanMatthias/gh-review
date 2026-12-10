@@ -137,7 +137,7 @@ func (m *Model) descW() int { return max(20, m.w-2-1-iconW-1) }
 // description is the pull request's, its markdown rendered: all of it, or
 // as much as leaves half the list for the conversation. None if it's empty.
 func (m *Model) description(it item) []string {
-	lines := ui.MarkdownLines(it.body, m.descW())
+	lines := ui.Markdown{Repo: m.s.PR.RepoURL(), Folds: ui.Folds{}}.Lines(it.body, m.descW())
 	if most := max(8, (m.h-m.listTop())/2); len(lines) > most {
 		more := len(lines) - (most - 1)
 		lines = append(slices.Clone(lines[:most-1]), ui.Dim.Render(fmt.Sprintf("… %s · %s to read it all", ui.Plural(more, "more line"), ui.K.Conversation.Read.Label())))

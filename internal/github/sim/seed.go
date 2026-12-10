@@ -139,8 +139,20 @@ func (w *World) threadOn(p *PR, review, path, text string, comments ...Comment) 
 		comments[i].ID = w.id("RC")
 	}
 	p.Threads = append(p.Threads, Thread{ID: w.id("PRRT"), ReviewID: review, Path: path, Line: line(f.Patch, text),
-		Side: "RIGHT", Hunk: f.Patch, Comments: comments})
+		Side: "RIGHT", Hunk: upTo(f.Patch, text), Comments: comments})
 	return &p.Threads[len(p.Threads)-1]
+}
+
+// upTo is the patch as GitHub quotes it on a thread: ending at its line.
+func upTo(patch, text string) string {
+	var out strings.Builder
+	for l := range strings.Lines(patch) {
+		out.WriteString(l)
+		if !strings.HasPrefix(l, "-") && !strings.HasPrefix(l, "@@") && strings.Contains(l, text) {
+			break
+		}
+	}
+	return strings.TrimRight(out.String(), "\n")
 }
 
 func (w *World) say(by User, ago time.Duration, body string) Comment {
@@ -158,7 +170,8 @@ func (w *World) seed() {
 			"- [x] 100 req/min per API key, burst of 20\n- [x] `429` responses carry `Retry-After`\n- [ ] limits per plan in the dashboard\n\n"+
 			"```go\nr.Use(s.rateLimit) // before routing, so a flood never reaches a handler\n```\n\n"+
 			"> [!NOTE]\n> Limits live in `config/plans.yaml`; **pro** gets ten times the free plan.\n\n"+
-			"Closes #398.", "\n", "\r\n"),
+			"<details>\n<summary>Rollout</summary>\n\n1. Behind `rate_limit` for a day, logging only\n2. On for the free plan, then [everyone](https://example.com/rollout)\n\n- [ ] dashboards for `429`s\n\n</details>\n\n"+
+			"Closes #398. Thanks @priya for the numbers in https://github.com/acme/api/pull/401.", "\n", "\r\n"),
 		files: []File{
 			{Path: "internal/ratelimit/limiter.go", New: true, Patch: newFile(
 				"package ratelimit",
@@ -249,7 +262,7 @@ func (w *World) seed() {
 		w.say(mira, 25*m, "👍 that works. Please add a test for the missing-header path too."),
 	)
 	w.threadOn(rate, rv, "internal/ratelimit/limiter.go", "l.buckets[key] = b",
-		w.say(mira, 2*h, "This map grows forever. With a few million keys it'll eat the pod's memory. Evict buckets that have been full for a while?"),
+		w.say(mira, 2*h, "This map grows forever. With a few million keys it'll eat the pod's memory. Evict buckets that have been full for a while?\n\n```suggestion\n\t\tl.evictFull()\n\t\tl.buckets[key] = b\n```"),
 	)
 	w.threadOn(rate, rv, "config/plans.yaml", "requests_per_minute: 1000",
 		w.say(priya, 5*h, "Should `enterprise` get its own limit here as well, or does it inherit `team`?"),
