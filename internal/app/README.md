@@ -23,6 +23,7 @@ comment or fold; scroll the pane under the pointer.
 | 🔎 | [Filter shortcuts](#help-filter) | <kbd>/</kbd> |
 | 🌐 | [Open in browser](#open-in-browser) | <kbd>o</kbd> |
 | 🔗 | [Copy link](#copy-link) | <kbd>y</kbd> |
+| 🌿 | [Copy branch name](#copy-branch) | <kbd>B</kbd> |
 | ⬆️ | [Updates](#update-available) |  |
 
 <a id="help"></a>
@@ -64,6 +65,16 @@ Copies the link to whatever is selected, on any screen: the pull request in the 
 ![Copy link](screenshots/copy-link.svg)
 
 <sub>From launch: <kbd>P</kbd> <kbd>y</kbd></sub>
+
+<a id="copy-branch"></a>
+
+### 🌿 Copy branch name <kbd>B</kbd>
+
+Copies the branch name of the pull request you're on, ready for `git switch`: the one that's open, on any of its tabs, or the one selected in Updates, Reviews or the inbox, a comment's included.
+
+![Copy branch name](screenshots/copy-branch.svg)
+
+<sub>From launch: <kbd>P</kbd> <kbd>B</kbd></sub>
 
 <a id="update-available"></a>
 

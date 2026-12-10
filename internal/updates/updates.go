@@ -431,6 +431,14 @@ func (m *Model) Link() (string, string) {
 	return m.cur().pr.URL, "pull request"
 }
 
+// Branch is the selected pull request's, for B.
+func (m *Model) Branch() string {
+	if !m.hasCard() {
+		return ""
+	}
+	return m.cur().pr.HeadRef
+}
+
 // ---- view ----
 
 // Repo is the project, linked from the credit under the cards.

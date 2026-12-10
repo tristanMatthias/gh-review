@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/tristanmatthias/gh-review/internal/github/sim"
+	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
 // TestEveryShot performs every state the app declares (see ui.Shot): each
@@ -325,4 +326,35 @@ func TestEditInInbox(t *testing.T) {
 	s.Type(" Thanks!")
 	s.Press("ctrl+s")
 	s.Contains("comment saved", "Thanks!")
+}
+
+// B copies the branch of the pull request in focus, wherever that is.
+func TestCopyBranch(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		keys []string
+		want string
+	}{
+		{"updates card", nil, "rhf-checkout"},
+		{"reviews", []string{"P"}, "rate-limit"},
+		{"conversation", []string{"P", "enter"}, "rate-limit"},
+		{"files", []string{"P", "enter", "2"}, "rate-limit"},
+		{"checks", []string{"P", "enter", "3"}, "rate-limit"},
+		{"inbox pull request", []string{"I"}, "rhf-checkout"},
+		{"inbox comment", []string{"I", "j"}, "rhf-checkout"},
+		{"typed, not pressed", []string{"P", "/"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := Start(t, t.TempDir())
+			var got string
+			ui.Clipboard = func(text string) error { got = text; return nil }
+			s.Press(append(tc.keys, "B")...)
+			if got != tc.want {
+				t.Errorf("copied %q, want %q", got, tc.want)
+			}
+			if tc.want != "" {
+				s.Contains("copied branch " + tc.want)
+			}
+		})
+	}
 }

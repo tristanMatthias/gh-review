@@ -295,3 +295,11 @@ func (m *Model) Link() (string, string) {
 	}
 	return m.selected().URL, "pull request"
 }
+
+// Branch is the selected pull request's, for B.
+func (m *Model) Branch() string {
+	if !m.hasSelection() {
+		return ""
+	}
+	return m.selected().HeadRef
+}

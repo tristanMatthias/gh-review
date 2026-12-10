@@ -263,6 +263,9 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, ui.OpenLink(l.Link())
 			}
 		}
+		if b, ok := m.top().(ui.Brancher); ok && ui.K.App.CopyBranch.Matches(msg) {
+			return m, ui.CopyBranch(b.Branch())
+		}
 		return m, m.top().Update(msg)
 	case tea.MouseClickMsg:
 		if m.composer.Open || m.update.open || m.confirm != nil || m.pick != nil || msg.Button != tea.MouseLeft {
@@ -456,6 +459,7 @@ func (m *Model) helpSections() []ui.HelpSection {
 	}
 	global.Items = append(global.Items,
 		ui.HelpItem{Key: ui.K.App.CopyLink.Label(), Desc: "copy link"},
+		ui.HelpItem{Key: ui.K.App.CopyBranch.Label(), Desc: "copy branch name"},
 		ui.HelpItem{Key: ui.K.App.Open.Label(), Desc: "open in browser"},
 		ui.HelpItem{Key: ui.K.App.Help.Label(), Desc: "this help"},
 		ui.HelpItem{Key: ui.K.App.ForceQuit.Label(), Desc: "quit"},
