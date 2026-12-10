@@ -240,11 +240,12 @@ func (p *Pager) View(w int) string {
 		if !ok {
 			g = Gap(1)
 		}
+		line := p.search.Paint(p.lines[i])
 		if p.cursor && p.focused && i == p.cur {
-			out = append(out, L(Mark(Blue)).Render(2, BgSelect)+Highlight(p.lines[i], BgSelect))
+			out = append(out, L(Mark(Blue)).Render(2, BgSelect)+Highlight(line, BgSelect))
 			continue
 		}
-		out = append(out, L(g).Render(2, nil)+p.lines[i])
+		out = append(out, L(g).Render(2, nil)+line)
 	}
 	body := FitLines(out, w, p.body())
 	if p.search.Shown() {

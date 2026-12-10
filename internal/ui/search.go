@@ -1,6 +1,9 @@
 package ui
 
 import (
+	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi"
 	"strings"
 
 	"charm.land/bubbles/v2/textinput"
@@ -55,4 +58,72 @@ func (s *Search) Update(msg tea.Msg) (cmd tea.Cmd, changed bool) {
 func (s *Search) Match(fields ...string) bool {
 	q := strings.ToLower(s.Query())
 	return q == "" || strings.Contains(strings.ToLower(strings.Join(fields, "\x00")), q)
+}
+
+// Paint marks the query in an already-styled line, in reverse video as
+// the diff does, ignoring case. Every screen with a search paints its
+// rows with it, so a match looks the same everywhere.
+func (s *Search) Paint(line string) string { return PaintMatches(line, s.Query()) }
+
+// PaintMatches marks every case-insensitive q in a styled line.
+func PaintMatches(line, q string) string {
+	q = strings.ToLower(q)
+	if q == "" {
+		return line
+	}
+	plain := []rune(strings.ToLower(ansi.Strip(line)))
+	qr := []rune(q)
+	in := make([]bool, len(plain))
+	any := false
+	for i := 0; i+len(qr) <= len(plain); i++ {
+		if string(plain[i:i+len(qr)]) == q {
+			for k := i; k < i+len(qr); k++ {
+				in[k] = true
+			}
+			any = true
+		}
+	}
+	if !any {
+		return line
+	}
+	var b strings.Builder
+	at, on := 0, false
+	for i := 0; i < len(line); {
+		if line[i] == 0x1b { // a style: copy it, then turn reverse back on
+			j := i + 1
+			if j < len(line) && line[j] == '[' {
+				for j++; j < len(line) && (line[j] < 0x40 || line[j] > 0x7e); j++ {
+				}
+				j++
+			} else if j < len(line) && line[j] == ']' { // a link: up to its terminator
+				for j < len(line) && line[j] != 0x07 && !(line[j] == 0x1b && j+1 < len(line) && line[j+1] == '\\') {
+					j++
+				}
+				if j < len(line) && line[j] == 0x1b {
+					j++
+				}
+				j++
+			}
+			j = min(j, len(line))
+			b.WriteString(line[i:j])
+			if on {
+				b.WriteString("\x1b[7m")
+			}
+			i = j
+			continue
+		}
+		r, n := utf8.DecodeRuneInString(line[i:])
+		want := at < len(in) && in[at]
+		if want != on {
+			b.WriteString(map[bool]string{true: "\x1b[7m", false: "\x1b[27m"}[want])
+			on = want
+		}
+		b.WriteRune(r)
+		i += n
+		at++
+	}
+	if on {
+		b.WriteString("\x1b[27m")
+	}
+	return b.String()
 }

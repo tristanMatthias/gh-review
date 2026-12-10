@@ -259,7 +259,7 @@ func (m *Model) View() *lipgloss.Layer {
 			case m.rows[i].header():
 				bg = ui.BgRaised
 			}
-			return []string{table.Row(ws, m.rows[i], bg)}
+			return []string{m.filter.Paint(table.Row(ws, m.rows[i], bg))}
 		})
 	}
 	root.AddLayers(lipgloss.NewLayer(body).X(1).Y(3).ID(ui.Zone("rows", 0)))
