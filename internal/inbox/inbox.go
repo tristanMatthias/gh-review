@@ -35,6 +35,7 @@ type (
 	tickMsg    struct{}
 	allDoneMsg []string // item IDs, once you've said yes
 	changedMsg struct{ text string }
+	editedMsg  struct{ id, body string }
 	// failedMsg undoes a mark GitHub refused.
 	failedMsg struct {
 		err  error
@@ -163,6 +164,10 @@ var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "list,
 		Doc: "Opens the pull request, with the [conversation](@pullrequest/conversation) scrolled to the comment."},
 	{Key: ui.K.Write.Reply, Help: "reply", Icon: "↩️", When: (*Model).onItem, Do: (*Model).reply, Shot: "inbox-reply", ShotSetup: []string{"j"}, Featured: "Answer a comment straight from your list, without opening anything.", ShotType: "Thanks, that looks right to me.",
 		Doc: "Replies without leaving the list: in the thread for review comments, on the pull request otherwise. `ctrl+s` posts."},
+	{Key: ui.K.Write.Edit, Help: "edit", Icon: "✏️", When: func(m *Model) bool {
+		return m.onItem() && m.curItem().CanEdit && strings.TrimSpace(m.curItem().Body) != ""
+	}, Do: (*Model).edit,
+		Doc: "Edits the selected comment, if GitHub lets you: your own, or anyone's where you maintain the repository. `ctrl+s` saves, `esc` cancels."},
 	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the list now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
 	{Key: ui.K.App.Quit, Help: "quit", Icon: "🚪", Doc: "Quits gh-review.", Do: func(*Model) tea.Cmd { return tea.Quit }},
 }...)
@@ -191,6 +196,14 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		return tea.Tick(refreshEvery, func(time.Time) tea.Msg { return tickMsg{} })
 	case tickMsg:
 		return m.load()
+	case editedMsg:
+		for i := range m.acts {
+			if m.acts[i].ID == msg.id {
+				m.acts[i].Body = msg.body
+			}
+		}
+		m.build()
+		return ui.Toast("✓ comment saved")
 	case changedMsg:
 		return ui.Toast("✓ " + msg.text)
 	case allDoneMsg:
@@ -699,6 +712,17 @@ func (m *Model) reply() tea.Cmd {
 		Actions: []ui.ComposeAction{{Key: ui.K.Write.Send, Label: "comment", Do: func(b string) tea.Cmd {
 			return m.write("comment posted", func() error { return m.gh.Comment(e.PR.ID, b) })
 		}}},
+	})
+}
+
+func (m *Model) edit() tea.Cmd {
+	e := *m.curItem()
+	save := map[gh.InboxKind]func(id, body string) error{gh.ActComment: m.gh.EditComment, gh.ActReview: m.gh.EditReview, gh.ActThread: m.gh.EditThreadComment}[e.Kind]
+	return ui.Edit(ui.EditRequest{
+		Title: fmt.Sprintf("Edit %s on %s#%d", ui.Whose(e.Yours, e.Author, "comment"), e.PR.Repo, e.PR.Number),
+		Text:  e.Body,
+		Save:  func(b string) error { return save(e.ID, b) },
+		Saved: func(b string) tea.Msg { return editedMsg{e.ID, b} },
 	})
 }
 

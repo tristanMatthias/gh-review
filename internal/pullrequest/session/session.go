@@ -143,6 +143,61 @@ func (s *Session) Reply(threadID, body string) tea.Cmd {
 	return s.do("reply posted", func() error { return s.GH.Reply(threadID, body) })
 }
 
+// ---- editing ----
+
+func (s *Session) edit(r ui.EditRequest) tea.Cmd {
+	what := r.Label
+	if what == "" {
+		what = "comment"
+	}
+	r.Saved = func(string) tea.Msg { return MutatedMsg{S: s, Text: what + " saved"} }
+	return ui.Edit(r)
+}
+
+// EditComment edits a top-level comment.
+func (s *Session) EditComment(c gh.Comment) tea.Cmd {
+	return s.edit(ui.EditRequest{Title: "Edit " + ui.Whose(c.Yours, c.Author, "comment"), Text: c.Body,
+		Save: func(b string) error { return s.GH.EditComment(c.ID, b) }})
+}
+
+// EditThreadComment edits a comment in a review thread.
+func (s *Session) EditThreadComment(t gh.Thread, c gh.Comment) tea.Cmd {
+	return s.edit(ui.EditRequest{Title: fmt.Sprintf("Edit %s on %s:%d", ui.Whose(c.Yours, c.Author, "comment"), t.Path, t.Line), Text: c.Body,
+		Save: func(b string) error { return s.GH.EditThreadComment(c.ID, b) }})
+}
+
+// EditReview edits a review's summary.
+func (s *Session) EditReview(r gh.Review) tea.Cmd {
+	return s.edit(ui.EditRequest{Title: "Edit " + ui.Whose(r.Yours, r.Author, "review"), Label: "review", Text: r.Body,
+		Save: func(b string) error { return s.GH.EditReview(r.ID, b) }})
+}
+
+// EditDescription edits the pull request's description.
+func (s *Session) EditDescription() tea.Cmd {
+	return s.edit(ui.EditRequest{Title: fmt.Sprintf("Edit the description of #%d", s.PR.Number), Label: "description", Text: s.Detail.Body, AllowEmpty: true,
+		Save: func(b string) error { return s.GH.EditDescription(s.PR.ID, b) }})
+}
+
+// EditTitle edits the pull request's title.
+func (s *Session) EditTitle() tea.Cmd {
+	return s.edit(ui.EditRequest{Title: fmt.Sprintf("Edit the title of #%d", s.PR.Number), Label: "title", Text: s.PR.Title, OneLine: true,
+		Save: func(b string) error { return s.GH.EditTitle(s.PR.ID, b) }})
+}
+
+// EditDraft changes a pending comment, which is only here so far.
+func (s *Session) EditDraft(i int) tea.Cmd {
+	d := s.Drafts[i]
+	return ui.Compose(ui.ComposeRequest{
+		Title:   fmt.Sprintf("Edit your pending comment on %s:%d", d.Path, d.Line),
+		Initial: d.Body,
+		Actions: []ui.ComposeAction{{Key: ui.K.Write.Send, Label: "save", Do: func(b string) tea.Cmd {
+			s.Drafts[i].Body = b
+			s.Version++
+			return tea.Batch(ui.Emit(ChangedMsg{}), ui.Toast("pending comment saved"))
+		}}},
+	})
+}
+
 func (s *Session) ToggleResolved(t gh.Thread) tea.Cmd {
 	verb := map[bool]string{true: "thread resolved", false: "thread reopened"}[!t.IsResolved]
 	return s.do(verb, func() error { return s.GH.SetResolved(t.ID, !t.IsResolved) })

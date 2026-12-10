@@ -185,7 +185,8 @@ func (w *World) summary(p *PR) obj {
 }
 
 func (w *World) commentNode(p *PR, c Comment) obj {
-	return obj{"id": c.ID, "body": c.Body, "url": p.url() + "#" + c.ID, "createdAt": c.At, "author": actor(c.Author), "reactionGroups": w.reactions(c.Reactions)}
+	return obj{"id": c.ID, "body": c.Body, "url": p.url() + "#" + c.ID, "createdAt": c.At, "author": actor(c.Author), "reactionGroups": w.reactions(c.Reactions),
+		"viewerDidAuthor": c.Author.Login == w.Viewer.Login, "viewerCanUpdate": c.Author.Login == w.Viewer.Login}
 }
 
 func (w *World) reviewNode(p *PR, r Review) obj {
@@ -193,7 +194,8 @@ func (w *World) reviewNode(p *PR, r Review) obj {
 	if r.State != "PENDING" {
 		submitted = r.At
 	}
-	return obj{"id": r.ID, "state": r.State, "body": r.Body, "submittedAt": submitted, "createdAt": r.At, "author": actor(r.Author), "url": p.url() + "#pullrequestreview-" + r.ID, "reactionGroups": w.reactions(r.Reactions)}
+	return obj{"id": r.ID, "state": r.State, "body": r.Body, "submittedAt": submitted, "createdAt": r.At, "author": actor(r.Author), "url": p.url() + "#pullrequestreview-" + r.ID, "reactionGroups": w.reactions(r.Reactions),
+		"viewerDidAuthor": r.Author.Login == w.Viewer.Login, "viewerCanUpdate": r.Author.Login == w.Viewer.Login}
 }
 
 func (w *World) threadNode(p *PR, t Thread, last int) obj {
@@ -311,6 +313,30 @@ func (w *World) reactable(id string) *map[string][]string {
 	return nil
 }
 
+// written finds a comment or review by ID: who wrote it, and its text.
+func (w *World) written(id string) (User, *string) {
+	for _, p := range w.PRs {
+		for i := range p.Comments {
+			if c := &p.Comments[i]; c.ID == id {
+				return c.Author, &c.Body
+			}
+		}
+		for i := range p.Reviews {
+			if r := &p.Reviews[i]; r.ID == id {
+				return r.Author, &r.Body
+			}
+		}
+		for i := range p.Threads {
+			for j := range p.Threads[i].Comments {
+				if c := &p.Threads[i].Comments[j]; c.ID == id {
+					return c.Author, &c.Body
+				}
+			}
+		}
+	}
+	return User{}, nil
+}
+
 // ---- mutations ----
 
 func (w *World) mutate(op string, input any) error {
@@ -334,6 +360,28 @@ func (w *World) mutate(op string, input any) error {
 		}
 		t.Comments = append(t.Comments, Comment{ID: w.id("RC"), Author: me, Body: str("body"), At: now})
 		p.Updated, p.Involved = now, true
+	case "UpdateIssueComment", "UpdatePullRequestReviewComment", "UpdatePullRequestReview":
+		id := str("id") + str("pullRequestReviewCommentId") + str("pullRequestReviewId") // whichever it has
+		author, body := w.written(id)
+		if body == nil {
+			return fmt.Errorf("could not resolve to a node with the global id of '%s'", id)
+		}
+		if author.Login != me.Login {
+			return fmt.Errorf("%s cannot edit that comment", me.Login)
+		}
+		*body = str("body")
+	case "UpdatePullRequest":
+		p := w.pr(str("pullRequestId"))
+		if p == nil {
+			return fmt.Errorf("no pull request %s", str("pullRequestId"))
+		}
+		if v, ok := in["title"].(string); ok {
+			p.Title = v
+		}
+		if v, ok := in["body"].(string); ok {
+			p.Body = v
+		}
+		p.Updated = now
 	case "ResolveReviewThread", "UnresolveReviewThread":
 		_, t := w.thread(str("threadId"))
 		if t == nil {

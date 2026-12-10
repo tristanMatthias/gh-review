@@ -79,6 +79,8 @@ var keys = append(ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, fun
 		Doc:      "Merges the pull request. Choose how as you confirm: `ctrl+s` squash and merge, `ctrl+g` a merge commit, `ctrl+r` rebase (only the ones the repository allows are offered). Type a commit message, first line the title, or leave it empty for GitHub's. Anything in the way, like failing checks, conflicts or missing approvals, is shown first."},
 	{Key: ui.K.PR.Draft, Help: "draft / ready", Icon: "📝", When: (*Model).canEdit, Do: func(m *Model) tea.Cmd { return m.s.SetDraft(!m.s.PR.IsDraft) },
 		Doc: "Marks a draft pull request ready for review, or turns an open one back into a draft."},
+	{Key: ui.K.PR.Title, Help: "edit title", Icon: "🏷️", When: func(m *Model) bool { return m.s.Detail != nil && m.s.Detail.CanUpdate }, Do: func(m *Model) tea.Cmd { return m.s.EditTitle() },
+		Doc: "Edits the pull request's title. `ctrl+s` saves, `esc` cancels. To edit the description, press `e` on it in the [conversation](@pullrequest/conversation)."},
 	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the pull request.", Do: func(m *Model) tea.Cmd { return m.s.Load() }},
 	{Key: ui.K.App.Back, Help: "back", Icon: "🔙", Doc: "Goes back to where you opened it from.", Do: func(*Model) tea.Cmd { return ui.Pop() }},
 }...)

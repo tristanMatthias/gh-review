@@ -25,6 +25,7 @@ then submit them together as one review with your verdict.
 | 🚀 | [Submit review](#pr-submit-review) | <kbd>S</kbd> |
 | 🔀 | [Merge](#pr-merge) | <kbd>M</kbd> |
 | 📝 | [Draft / ready](#pullrequest-draft-ready) | <kbd>D</kbd> |
+| 🏷️ | [Edit title](#pullrequest-edit-title) | <kbd>E</kbd> |
 | 🔄 | [Refresh](#pullrequest-refresh) | <kbd>R</kbd> |
 | 🔙 | [Back](#pullrequest-back) | <kbd>esc</kbd> |
 | 📄 | [Files changed](#pr-files) | <kbd>2</kbd> |
@@ -83,6 +84,16 @@ Marks a draft pull request ready for review, or turns an open one back into a dr
 ![Draft / ready](screenshots/pullrequest-draft-ready.svg)
 
 <sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>D</kbd></sub>
+
+<a id="pullrequest-edit-title"></a>
+
+### 🏷️ Edit title <kbd>E</kbd>
+
+Edits the pull request's title. `ctrl+s` saves, `esc` cancels. To edit the description, press `e` on it in the [conversation](conversation/README.md).
+
+![Edit title](screenshots/pullrequest-edit-title.svg)
+
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>E</kbd></sub>
 
 <a id="pullrequest-refresh"></a>
 

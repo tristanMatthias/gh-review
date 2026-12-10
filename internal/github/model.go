@@ -97,7 +97,12 @@ func (r Reactions) Has(x Reaction) bool {
 	return false
 }
 
+// Ownership is whether you wrote something, and whether you may edit it:
+// your own, or anyone's where you maintain the repository.
+type Ownership struct{ Yours, CanEdit bool }
+
 type Comment struct {
+	Ownership
 	ID, Author, Body, URL string
 	Mine                  Reactions // your reactions on it
 	IsBot                 bool
@@ -105,6 +110,7 @@ type Comment struct {
 }
 
 type Review struct {
+	Ownership
 	ID, URL      string
 	Author, Body string
 	State        ReviewState
@@ -121,6 +127,17 @@ type Thread struct {
 	IsResolved, IsOutdated bool
 	DiffHunk               string
 	Comments               []Comment
+}
+
+// Latest is your latest comment in the thread, if you may edit it, for
+// editing from a thread as a whole.
+func (t Thread) Latest() (Comment, bool) {
+	for i := len(t.Comments) - 1; i >= 0; i-- {
+		if c := t.Comments[i]; c.Yours {
+			return c, c.CanEdit
+		}
+	}
+	return Comment{}, false
 }
 
 func (t Thread) At() time.Time {
@@ -161,6 +178,7 @@ const (
 
 // Inbox is one comment-ish event on a pull request, for the feed.
 type Inbox struct {
+	Ownership
 	PR                    PullRequest
 	Kind                  InboxKind
 	ID, Author, Body, URL string

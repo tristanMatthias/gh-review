@@ -54,6 +54,8 @@ func New(s *session.Session) *Model {
 var actions = ui.Keymap[*Model]{
 	{Key: ui.K.Write.Reply, Help: "reply", Icon: "↩️", When: (*Model).hasItem, Do: (*Model).reply, Shot: "pr-reply", ShotType: "Done, pushed a fix with a test for the missing header.",
 		Doc: "Replies to the selected thread, or comments on the pull request when a top-level comment or review is selected. The thread's code is shown above the text box. `ctrl+s` posts."},
+	{Key: ui.K.Write.Edit, Help: "edit", Icon: "✏️", When: func(m *Model) bool { return m.editor() != nil }, Do: func(m *Model) tea.Cmd { return m.editor()() }, Shot: "pr-edit", ShotType: "\n\nRolls out behind the `rate_limit` flag.", Featured: "Fix a typo or tick a task: edit the description, comments and reviews in place.",
+		Doc: "Edits what's selected: the description, a comment, a reply or a review's summary, if GitHub lets you (your own, or anyone's where you maintain the repository). While reading a thread, it's your latest comment in it. `ctrl+s` saves, `esc` cancels; if saving fails, what you wrote comes back. `E` edits the pull request's title."},
 	{Key: ui.K.Mark.Done, Help: "resolve", Icon: "✅", Doc: "Resolves the selected thread, or reopens it if it's resolved.", When: (*Model).onThread, Do: func(m *Model) tea.Cmd { return m.s.ToggleResolved(*m.cur().thread) }},
 	{Key: ui.K.Mark.Done, Help: "done", Icon: "👍", Doc: "On a comment or review, which can't be resolved: marks it done with a 👍, as in [Inbox](@inbox). Press again to undo.", When: func(m *Model) bool { return m.hasItem() && m.cur().thread == nil && m.cur().subject != "" }, Do: func(m *Model) tea.Cmd {
 		it := m.cur()
@@ -410,6 +412,42 @@ func (m *Model) reply() tea.Cmd {
 		Initial: initial.String(),
 		Actions: []ui.ComposeAction{{Key: ui.K.Write.Send, Label: "comment", Do: m.s.Comment}},
 	})
+}
+
+// editor edits the selected text, or is nil if you can't.
+func (m *Model) editor() func() tea.Cmd {
+	it, d := m.cur(), m.s.Detail
+	if it == nil || d == nil {
+		return nil
+	}
+	switch it.kind {
+	case kindDescription:
+		if d.CanUpdate {
+			return m.s.EditDescription
+		}
+	case kindComment:
+		for _, c := range d.IssueComments {
+			if c.ID == it.subject && c.CanEdit {
+				return func() tea.Cmd { return m.s.EditComment(c) }
+			}
+		}
+	case kindReview:
+		for _, r := range d.Reviews {
+			if r.ID == it.subject && r.CanEdit && strings.TrimSpace(r.Body) != "" {
+				return func() tea.Cmd { return m.s.EditReview(r) }
+			}
+		}
+	case kindThread:
+		c := it.thread.Comments[m.curReply()]
+		can := c.CanEdit
+		if m.reading != "" { // the whole thread is open, none of it selected
+			c, can = it.thread.Latest()
+		}
+		if can {
+			return func() tea.Cmd { return m.s.EditThreadComment(*it.thread, c) }
+		}
+	}
+	return nil
 }
 
 func quote(author string, at time.Time, body string, w int) []string {
