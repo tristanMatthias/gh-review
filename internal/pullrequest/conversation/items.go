@@ -56,7 +56,7 @@ func (it item) text() string {
 	return it.body
 }
 
-// active is when the entry last saw activity: a thread's latest reply, or the
+// active is when the entry last saw inbox: a thread's latest reply, or the
 // latest reply in any thread of a review.
 func (it item) active() time.Time {
 	last := it.at
@@ -203,7 +203,7 @@ func collect(d *gh.Detail) []item {
 		}
 		items = append(items, it)
 	}
-	// newest activity first; the description stays pinned on top
+	// newest inbox first; the description stays pinned on top
 	slices.SortStableFunc(items[1:], func(a, b item) int { return b.active().Compare(a.active()) })
 	return items
 }

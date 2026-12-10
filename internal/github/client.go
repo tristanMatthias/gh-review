@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"os/exec"
 	"reflect"
 	"slices"
 	"strings"
@@ -20,6 +21,7 @@ type Client struct {
 	diff   *api.RESTClient
 	rest   *api.RESTClient // JSON, and job logs
 	viewer func() (string, error)
+	name   func() (string, error)
 }
 
 func New() (*Client, error) {
@@ -47,20 +49,44 @@ func NewWithOptions(opts api.ClientOptions) (*Client, error) {
 		return nil, err
 	}
 	c := &Client{gql: gql, diff: diff, rest: rest}
-	c.viewer = sync.OnceValues(func() (string, error) {
+	who := sync.OnceValues(func() (viewerQuery, error) {
 		var q viewerQuery
 		err := c.gql.Query("Viewer", &q, nil)
-		return q.Viewer.Login, err
+		return q, err
 	})
+	c.viewer = func() (string, error) { q, err := who(); return q.Viewer.Login, err }
+	c.name = func() (string, error) { q, err := who(); return q.Viewer.Name, err }
 	return c, nil
 }
 
 // Viewer is the logged-in user's login (fetched once).
 func (c *Client) Viewer() (string, error) { return c.viewer() }
 
-// Inbox lists the searches that make up the dashboard. Add a row to add a
+// FirstName is what to call the logged-in user: the first word of their
+// GitHub name, else of git's user.name, else their login.
+func (c *Client) FirstName() string {
+	if n, err := c.name(); err == nil && strings.TrimSpace(n) != "" {
+		return strings.Fields(n)[0]
+	}
+	if n := GitName(); strings.TrimSpace(n) != "" {
+		return strings.Fields(n)[0]
+	}
+	login, _ := c.viewer()
+	return login
+}
+
+// GitName is git's user.name, or "" without one. Tests replace it.
+var GitName = func() string {
+	out, err := exec.Command("git", "config", "--get", "user.name").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// Reviews lists the searches that make up the dashboard. Add a row to add a
 // source of pull requests.
-var Inbox = []struct {
+var Reviews = []struct {
 	Role  Role
 	Query string
 }{
@@ -69,7 +95,7 @@ var Inbox = []struct {
 	{RoleInvolved, "is:pr is:open involves:@me -author:@me archived:false"},
 }
 
-// PullRequests runs every Inbox search concurrently and merges the results,
+// PullRequests runs every Reviews search concurrently and merges the results,
 // combining roles for PRs that show up in more than one search.
 func (c *Client) PullRequests() ([]PullRequest, error) {
 	var (
@@ -78,10 +104,10 @@ func (c *Client) PullRequests() ([]PullRequest, error) {
 		errs []error
 		byID = map[string]*PullRequest{}
 	)
-	for _, src := range Inbox {
+	for _, src := range Reviews {
 		wg.Go(func() {
 			var q searchQuery
-			err := c.gql.Query("Inbox", &q, map[string]any{"query": graphql.String(src.Query)})
+			err := c.gql.Query("Reviews", &q, map[string]any{"query": graphql.String(src.Query)})
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {

@@ -277,3 +277,25 @@ func (m *Model) logView(r row, w int) []string {
 	m.log.Resize(m.logH())
 	return append(out, strings.Split(m.log.View(w), "\n")...)
 }
+
+// FirstErrors is up to n of the lines in a raw job log that say why it
+// failed, without timestamps or markers: for a summary elsewhere.
+func FirstErrors(raw string, n int) []string {
+	var out []string
+	for _, s := range strings.Split(raw, "\n") {
+		s = strings.TrimRight(s, "\r")
+		if m := stamp.FindStringSubmatch(s); m != nil {
+			s = s[len(m[0]):]
+		}
+		switch {
+		case strings.HasPrefix(s, "##[error]"):
+			s = strings.TrimPrefix(s, "##[error]")
+		case strings.HasPrefix(s, "##["), !failing.MatchString(s):
+			continue
+		}
+		if s = strings.TrimSpace(strings.ReplaceAll(s, "\t", " ")); s != "" && len(out) < n {
+			out = append(out, s)
+		}
+	}
+	return out
+}

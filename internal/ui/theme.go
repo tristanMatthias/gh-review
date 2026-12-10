@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"math"
 	"sync/atomic"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/lucasb-eyer/go-colorful"
@@ -46,6 +47,16 @@ var (
 	DelBg     = tone(0.13, 1) // towards its red
 	DelGutter = tone(0.24, 1)
 	HunkBg    = tone(0.12, 4)
+
+	// Tints are card backgrounds, a wash of a colour; Edges their borders.
+	TintRed, EdgeRed         = tone(0.09, 1), tone(0.45, 1)
+	TintGreen, EdgeGreen     = tone(0.09, 2), tone(0.45, 2)
+	TintYellow, EdgeYellow   = tone(0.09, 3), tone(0.45, 3)
+	TintBlue, EdgeBlue       = tone(0.09, 4), tone(0.45, 4)
+	TintMagenta, EdgeMagenta = tone(0.09, 5), tone(0.45, 5)
+	// Glows are a selected card's: a stronger wash.
+	GlowRed, GlowGreen, GlowYellow = tone(0.16, 1), tone(0.16, 2), tone(0.16, 3)
+	GlowBlue, GlowMagenta          = tone(0.16, 4), tone(0.16, 5)
 )
 
 // A Tone is a colour mixed from the terminal's background: towards one of
@@ -144,14 +155,14 @@ func init() { palette.Store(&fallback); ThemeVersion.Add(1) }
 
 // learned is set as the terminal answers, so a light background with no
 // foreground reported yet still gets dark text to mix greys from.
-var learned struct{ fg bool }
+var learned struct{ fg, bg atomic.Bool }
 
 func update(f func(p *pal)) {
 	p := *palette.Load()
 	f(&p)
 	_, _, l := p.bg.Hsl()
 	p.dark = l < 0.5
-	if !learned.fg && p.dark != fallback.dark { // the stand-in text colour would vanish: use its opposite
+	if !learned.fg.Load() && p.dark != fallback.dark { // the stand-in text colour would vanish: use its opposite
 		p.fg = colorful.Color{R: 1 - fallback.fg.R, G: 1 - fallback.fg.G, B: 1 - fallback.fg.B}
 	}
 	palette.Store(&p)
@@ -161,6 +172,7 @@ func update(f func(p *pal)) {
 // SetBackground is the terminal's background colour.
 func SetBackground(c color.Color) {
 	if bg, ok := colorful.MakeColor(c); ok {
+		learned.bg.Store(true)
 		update(func(p *pal) { p.bg = bg })
 	}
 }
@@ -168,7 +180,7 @@ func SetBackground(c color.Color) {
 // SetForeground is the terminal's default text colour.
 func SetForeground(c color.Color) {
 	if fg, ok := colorful.MakeColor(c); ok {
-		learned.fg = true
+		learned.fg.Store(true)
 		update(func(p *pal) { p.fg = fg })
 	}
 }
@@ -179,6 +191,14 @@ func SetANSI(i int, c color.Color) {
 		update(func(p *pal) { p.ansi[i] = col })
 	}
 }
+
+// started is when the app began, for Settled.
+var started = time.Now()
+
+// Settled reports whether the terminal has said what its background is,
+// or has had long enough to: until then colours are the stand-in's, and
+// anything mixed from the background would flash when it changes.
+func Settled() bool { return learned.bg.Load() || time.Since(started) > 400*time.Millisecond }
 
 // Dark reports whether the terminal's background is dark.
 func Dark() bool { return palette.Load().dark }

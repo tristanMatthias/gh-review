@@ -1,0 +1,104 @@
+{
+ "data": {
+  "search": {
+   "nodes": [
+    {
+     "id": "PR1",
+     "number": 1,
+     "title": "PR 1",
+     "url": "https://github.com/o/r/pull/1",
+     "state": "OPEN",
+     "isDraft": false,
+     "reviewDecision": "REVIEW_REQUIRED",
+     "mergeable": "MERGEABLE",
+     "additions": 10,
+     "deletions": 2,
+     "changedFiles": 3,
+     "createdAt": "2026-12-01T00:00:00Z",
+     "updatedAt": "2026-12-05T00:00:00Z",
+     "headRefName": "feat-1",
+     "baseRefName": "main",
+     "headRefOid": "abc",
+     "author": {
+      "login": "alice",
+      "__typename": "User"
+     },
+     "repository": {
+      "nameWithOwner": "o/r"
+     },
+     "commits": {
+      "nodes": [
+       {
+        "commit": {
+         "statusCheckRollup": {
+          "state": "SUCCESS"
+         }
+        }
+       }
+      ]
+     },
+     "comments": {
+      "totalCount": 4
+     },
+     "reviewThreads": {
+      "nodes": [
+       {
+        "isResolved": true
+       },
+       {
+        "isResolved": false
+       }
+      ]
+     }
+    },
+    {
+     "id": "PR2",
+     "number": 2,
+     "title": "PR 2",
+     "url": "https://github.com/o/r/pull/2",
+     "state": "OPEN",
+     "isDraft": false,
+     "reviewDecision": "REVIEW_REQUIRED",
+     "mergeable": "MERGEABLE",
+     "additions": 10,
+     "deletions": 2,
+     "changedFiles": 3,
+     "createdAt": "2026-12-01T00:00:00Z",
+     "updatedAt": "2026-12-03T00:00:00Z",
+     "headRefName": "feat-2",
+     "baseRefName": "main",
+     "headRefOid": "abc",
+     "author": {
+      "login": "alice",
+      "__typename": "User"
+     },
+     "repository": {
+      "nameWithOwner": "o/r"
+     },
+     "commits": {
+      "nodes": [
+       {
+        "commit": {
+         "statusCheckRollup": null
+        }
+       }
+      ]
+     },
+     "comments": {
+      "totalCount": 4
+     },
+     "reviewThreads": {
+      "nodes": [
+       {
+        "isResolved": true
+       },
+       {
+        "isResolved": false
+       }
+      ]
+     }
+    }
+   ]
+  }
+ }
+}

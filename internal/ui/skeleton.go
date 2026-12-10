@@ -7,6 +7,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/lucasb-eyer/go-colorful"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
@@ -52,12 +54,19 @@ func Animating() bool { return animating.Load() }
 
 // shimmer is the colour of a skeleton cell: the raised tone, brightening
 // toward the border tone as the sweep passes.
-func shimmer(x, y int) color.Color {
+// shimmerOn is shimmer on a background of its own (a tinted card): a
+// little lighter than it, brightening as the sweep passes.
+func shimmerOn(x, y int, bg color.Color) color.Color {
 	const band, speed, period = 10.0, 2, 160
 	centre := float64(int(frame.Load())*speed%period) - band
 	d := math.Abs(float64(x+y*2)-centre) / band
 	t := math.Max(0, 1-d)
 	t = math.Round(t*4) / 4 // a few steps: runs of cells share a style
+	if bg != nil {
+		base, _ := colorful.MakeColor(bg)
+		fg := palette.Load().fg
+		return base.BlendLab(fg, 0.10+t*0.14).Clamped()
+	}
 	if t == 0 {
 		return BgRaised
 	}
@@ -69,7 +78,10 @@ func shimmer(x, y int) color.Color {
 const block = "▆"
 
 // cells renders a skeleton from a mask: true cells are filled.
-func cells(mask []bool, y int) string {
+func cells(mask []bool, y int) string { return cellsOn(mask, y, nil) }
+
+// cellsOn is cells on bg: gaps and all, so nothing shows through.
+func cellsOn(mask []bool, y int, bg color.Color) string {
 	animating.Store(true)
 	var b strings.Builder
 	var run strings.Builder
@@ -79,8 +91,14 @@ func cells(mask []bool, y int) string {
 		if run.Len() == 0 {
 			return
 		}
+		st := lipgloss.NewStyle()
+		if bg != nil {
+			st = st.Background(bg)
+		}
 		if on {
-			b.WriteString(lipgloss.NewStyle().Foreground(cur).Render(run.String()))
+			b.WriteString(st.Foreground(cur).Render(run.String()))
+		} else if bg != nil {
+			b.WriteString(st.Render(run.String()))
 		} else {
 			b.WriteString(run.String())
 		}
@@ -89,7 +107,7 @@ func cells(mask []bool, y int) string {
 	for x, fill := range mask {
 		var c color.Color
 		if fill {
-			c = shimmer(x, y)
+			c = shimmerOn(x, y, bg)
 		}
 		if fill != on || (fill && c != cur) {
 			flush()
@@ -127,7 +145,23 @@ func SkelBar(w, y int) string {
 // SkelText is a line of words filling most of w.
 func SkelText(w, y int) string { return skelWords(w, y, 55+noise(y)%40) }
 
-func skelWords(w, y, pct int) string {
+// SkelTextOn and SkelBarOn are SkelText and SkelBar on a background of
+// their own, such as a tinted card's, shimmering in its colour.
+func SkelTextOn(w, y int, bg color.Color) string {
+	return cellsOn(wordMask(w, y, 55+noise(y)%40), y, bg)
+}
+
+func SkelBarOn(w, y int, bg color.Color) string {
+	mask := make([]bool, max(0, w))
+	for i := range mask {
+		mask[i] = true
+	}
+	return cellsOn(mask, y, bg)
+}
+
+func skelWords(w, y, pct int) string { return cells(wordMask(w, y, pct), y) }
+
+func wordMask(w, y, pct int) []bool {
 	mask := make([]bool, max(0, w))
 	end := w * pct / 100
 	for x, i := 0, 0; x < end; i++ {
@@ -138,7 +172,7 @@ func skelWords(w, y, pct int) string {
 		}
 		x++ // the gap between words
 	}
-	return cells(mask, y)
+	return mask
 }
 
 // SkelLines is a paragraph: n lines of text, the last one shorter.

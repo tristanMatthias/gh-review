@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tristanmatthias/gh-review/internal/activity"
 	"github.com/tristanmatthias/gh-review/internal/github/githubtest"
 	"github.com/tristanmatthias/gh-review/internal/inbox"
+	"github.com/tristanmatthias/gh-review/internal/reviews"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/ui/uitest"
 	"github.com/tristanmatthias/gh-review/internal/update"
@@ -21,26 +21,26 @@ func start(t *testing.T) (*uitest.Driver, *Model) {
 	t.Setenv("GH_REVIEW_NO_UPDATE_CHECK", "1")
 	c, _ := githubtest.New(t)
 	m := New(c,
+		Page{Title: "Reviews", Emoji: "👀", Key: ui.K.App.Reviews, Screen: reviews.New(c)},
 		Page{Title: "Inbox", Emoji: "📥", Key: ui.K.App.Inbox, Screen: inbox.New(c)},
-		Page{Title: "Activity", Emoji: "💬", Key: ui.K.App.Activity, Screen: activity.New(c)},
 	)
 	return uitest.NewRoot(t, Root{m}, 160, 40), m
 }
 
 func TestAppStartsOnInbox(t *testing.T) {
 	d, _ := start(t)
-	d.Contains("gh-review", "Inbox", "Activity", "@tristan", "PR 1", "? help")
+	d.Contains("gh-review", "Reviews", "Inbox", "@tristan", "PR 1", "? help")
 }
 
 func TestAppSwitchPages(t *testing.T) {
 	d, m := start(t)
-	d.Press("A")
-	if m.page != 1 || d.Screen.Crumb() != "activity" {
-		t.Fatalf("A should switch to Activity, on %q", d.Screen.Crumb())
-	}
 	d.Press("I")
+	if m.page != 1 || d.Screen.Crumb() != "inbox" {
+		t.Fatalf("A should switch to Inbox, on %q", d.Screen.Crumb())
+	}
+	d.Press("P")
 	if m.page != 0 {
-		t.Fatal("I should switch back to Inbox")
+		t.Fatal("I should switch back to Reviews")
 	}
 }
 
@@ -68,7 +68,7 @@ func TestAppOpenAndBack(t *testing.T) {
 	d.Contains("‹ back", "Conversation", "Files changed")
 	d.Press("esc")
 	if len(m.stack) != 1 {
-		t.Fatal("esc should pop back to the inbox")
+		t.Fatal("esc should pop back to the reviews")
 	}
 	if d.Quit() {
 		t.Fatal("popping a pushed screen must not quit")
@@ -77,7 +77,7 @@ func TestAppOpenAndBack(t *testing.T) {
 
 func TestAppSwitchingPageDropsPushedScreens(t *testing.T) {
 	d, m := start(t)
-	d.Press("enter", "A")
+	d.Press("enter", "I")
 	if len(m.stack) != 1 || m.page != 1 {
 		t.Fatalf("stack %d page %d", len(m.stack), m.page)
 	}
@@ -87,7 +87,7 @@ func TestAppQuit(t *testing.T) {
 	d, _ := start(t)
 	d.Press("q")
 	if !d.Quit() {
-		t.Fatal("q on the inbox should quit")
+		t.Fatal("q on the reviews should quit")
 	}
 }
 

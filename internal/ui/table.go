@@ -7,7 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Table lays rows of T out in columns: the inbox, the checks. Declare the
+// Table lays rows of T out in columns: the reviews, the checks. Declare the
 // columns once; widths, the header, every row and the loading skeleton
 // follow from them.
 //

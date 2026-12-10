@@ -7,14 +7,15 @@ import (
 	"os"
 	"time"
 
-	"github.com/tristanmatthias/gh-review/internal/activity"
 	"github.com/tristanmatthias/gh-review/internal/app"
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/github/sim"
 	"github.com/tristanmatthias/gh-review/internal/inbox"
+	"github.com/tristanmatthias/gh-review/internal/reviews"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/ui/uitest"
 	"github.com/tristanmatthias/gh-review/internal/update"
+	"github.com/tristanmatthias/gh-review/internal/updates"
 )
 
 // DemoVersion is the version the app reports in demos and screenshots.
@@ -22,6 +23,10 @@ const DemoVersion = "v1.3.2"
 
 // Size is the terminal the app is driven at: wide enough for every column.
 const Width, Height = 150, 40
+
+// clock is when every session happens: the greeting and the sea behind the
+// cards follow the time of day, and screenshots mustn't.
+var clock = time.Date(2026, 12, 10, 2, 0, 0, 0, time.UTC)
 
 // Session is the running program and the world behind it.
 type Session struct {
@@ -37,14 +42,17 @@ func Start(t uitest.TB, stateDir string) *Session {
 	_ = os.Setenv("GH_REVIEW_STATE_DIR", stateDir)
 	_ = os.Setenv("GH_REVIEW_NO_UPDATE_CHECK", "1")
 	update.SetVersion(DemoVersion)
-	w := sim.New()
+	w := sim.NewAt(clock)
 	ui.Now = func() time.Time { return w.Now } // ages stay put across runs
+	updates.Pick = func(int) int { return 0 }  // the same greeting every run
+	ui.OceanStill = true
 	gh.OpenInBrowser = func(string) error { return nil }
 	ui.Clipboard = func(string) error { return nil }
 	c := w.Client()
 	root := app.Root{Model: app.New(c,
+		app.Page{Title: "Updates", Emoji: "✨", Key: ui.K.App.Updates, Screen: updates.New(c)},
+		app.Page{Title: "Reviews", Emoji: "👀", Key: ui.K.App.Reviews, Screen: reviews.New(c)},
 		app.Page{Title: "Inbox", Emoji: "📥", Key: ui.K.App.Inbox, Screen: inbox.New(c)},
-		app.Page{Title: "Activity", Emoji: "💬", Key: ui.K.App.Activity, Screen: activity.New(c)},
 	)}
 	return &Session{Driver: uitest.NewRoot(t, root, Width, Height), World: w, App: root}
 }

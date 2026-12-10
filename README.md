@@ -45,7 +45,7 @@ pull requests: `gh review --demo` runs against a simulated GitHub project.
 
 Press `?` on any screen to see its keys.
 
-![The inbox](internal/inbox/screenshots/inbox.svg)
+![Updates](internal/updates/screenshots/updates.svg)
 
 The docs are generated from the code: see [CONTRIBUTING](CONTRIBUTING.md#documentation).
 
@@ -54,8 +54,8 @@ The docs are generated from the code: see [CONTRIBUTING](CONTRIBUTING.md#documen
 ```
 internal/
   github/                 gateway: gh auth, GraphQL documents derived from structs, domain types
-  activity/               the todo list across PRs: rules.go is the reason table
-  inbox/                  the PR dashboard: columns (PR cell + stack summary) and tabs are tables; stacks.go groups chains
+  inbox/               the todo list across PRs: rules.go is the reason table
+  reviews/                  the PR dashboard: columns (PR cell + stack summary) and tabs are tables; stacks.go groups chains
   pullrequest/            the PR screen shell: header, tab table, review submission
     session/              shared per-PR state + every action as a tea.Cmd
     conversation/         timeline tab
@@ -72,11 +72,11 @@ Most behaviour is derived from data:
   `addComment(input: $input)`.
 - **Keymaps are tables** (`ui.Keymap[T]`). The same table handles dispatch,
   enablement (`When`), the footer bar and the `?` overlay. Each screen
-  registers its keys as `ui.HelpSection`s (`keys.Section(m, "Inbox")`); the PR
+  registers its keys as `ui.HelpSection`s (`keys.Section(m, "Reviews")`); the PR
   screen adds its tab's sections to its own, and the app adds "Everywhere" and
   "Mouse". A binding with no `Do` only documents keys handled elsewhere.
 - **Status enums map to `ui.Badge` tables** (glyph, label, colour). Diff ops,
-  file kinds, timeline kinds, inbox columns and tabs are tables too.
+  file kinds, timeline kinds, reviews columns and tabs are tables too.
 - **Mouse uses lipgloss's compositor.** Screens return layer trees with zone
   IDs, and the root hit-tests clicks and wheel events and sends them to the
   active screen in zone-local coordinates.

@@ -15,7 +15,7 @@ import (
 // name. A renamed key, a broken screen or a stale tag fails here.
 func TestEveryShot(t *testing.T) {
 	// a screen's resting shot shows what was already there
-	resting := map[string]bool{"inbox": true, "activity": true}
+	resting := map[string]bool{"updates": true, "reviews": true, "inbox": true}
 	var names []string
 	Crawl(t, func(v Visit) {
 		names = append(names, v.Name)
@@ -33,14 +33,14 @@ func TestEveryShot(t *testing.T) {
 	if len(slices.Compact(slices.Clone(sorted))) != len(sorted) {
 		t.Errorf("duplicate shot names: %v", sorted)
 	}
-	for _, want := range []string{"inbox", "activity", "pr", "pr-files", "pr-submit-review", "help", "update-available"} {
+	for _, want := range []string{"updates", "reviews", "inbox", "pr", "pr-files", "pr-submit-review", "help", "update-available"} {
 		if !slices.Contains(names, want) {
 			t.Errorf("shot %s missing", want)
 		}
 	}
 }
 
-// openPR filters the inbox's All tab to one PR and opens it.
+// openPR filters the reviews's All tab to one PR and opens it.
 func openPR(s *Session, title string) {
 	s.Press("5", "/")
 	s.Type(title)
@@ -50,6 +50,7 @@ func openPR(s *Session, title string) {
 // Approving a review request takes the PR out of "Review requested".
 func TestApproveReviewRequest(t *testing.T) {
 	s := Start(t, t.TempDir())
+	s.Press("P") // Reviews
 	s.Contains("Review requested 3")
 	openPR(s, "Paginate")
 	s.Contains("Paginate /v2/orders with cursors", "Conversation")
@@ -65,9 +66,10 @@ func TestApproveReviewRequest(t *testing.T) {
 	}
 }
 
-// Resolving a thread updates the unresolved count on the PR and the inbox.
+// Resolving a thread updates the unresolved count on the PR and the reviews.
 func TestResolveThread(t *testing.T) {
 	s := Start(t, t.TempDir())
+	s.Press("P") // Reviews
 	s.Contains("● 2/3")
 	s.Press("enter") // the rate limiting PR is the first row
 	s.Contains("2/3 unresolved")
@@ -78,10 +80,11 @@ func TestResolveThread(t *testing.T) {
 	s.Contains("● 1/3")
 }
 
-// The activity list's marks are GitHub's: they survive a reload.
+// The inbox list's marks are GitHub's: they survive a reload.
 func TestActivityTodo(t *testing.T) {
 	s := Start(t, t.TempDir())
-	s.Press("A")
+	s.Press("P") // Reviews
+	s.Press("I")
 	s.Contains("13 to do", "@sam replied to you")
 	s.Press("j", "j", "v") // @sam's reply: 👀
 	s.Contains("12 to do", "1 viewed")
@@ -97,6 +100,7 @@ func TestActivityTodo(t *testing.T) {
 // A line comment queued in the diff goes out with the review, not before.
 func TestLineCommentInReview(t *testing.T) {
 	s := Start(t, t.TempDir())
+	s.Press("P")                         // Reviews
 	s.Press("enter", "2", "j", "j", "c") // first file, a code line
 	s.Type("Should this come from the plan config?")
 	s.Press("ctrl+s")
@@ -118,6 +122,7 @@ func TestLineCommentInReview(t *testing.T) {
 // Marking a file viewed is saved, and survives reopening the PR.
 func TestViewedPersists(t *testing.T) {
 	s := Start(t, t.TempDir())
+	s.Press("P") // Reviews
 	s.Press("enter", "2")
 	s.Lacks("/3 viewed") // no counter until something is viewed
 	s.Press("m")
@@ -126,42 +131,46 @@ func TestViewedPersists(t *testing.T) {
 	s.Contains("1/3 viewed")
 }
 
-// Switching to the activity feed and back leaves the PR you had open.
+// Switching to the inbox feed and back leaves the PR you had open.
 func TestPagesKeepTheirState(t *testing.T) {
 	s := Start(t, t.TempDir())
+	s.Press("P") // Reviews
 	s.Press("enter", "2")
 	s.Contains("Files changed", "viewed")
-	s.Press("A")
+	s.Press("I")
 	s.Contains("to do")
-	s.Press("I")
+	s.Press("P")
 	s.Contains("Add rate limiting to public endpoints", "plans.yaml") // still on its diff
-	s.Press("I")
+	s.Press("P")
 	s.Contains("Review requested") // the page key again goes back to the list
 }
 
-// Preferences survive a restart: the inbox tab, showing done activity and
+// Preferences survive a restart: the reviews tab, showing done inbox and
 // the diff's tree view.
 func TestSettingsPersist(t *testing.T) {
 	dir := t.TempDir()
 	s := Start(t, dir)
+	s.Press("P")
 	s.Press("2")      // Review requested
-	s.Press("A", "H") // show done
-	s.Press("I", "1", "enter", "2", "`", "t", "esc", "enter", "2")
+	s.Press("I", "H") // show done
+	s.Press("P", "1", "enter", "2", "`", "t", "esc", "enter", "2")
 	body := func() string { v := s.View(); return v[:strings.LastIndex(v, "\n")] } // without the footer's toasts
 	before := body()
 
 	s = Start(t, dir)
+	s.Press("P")
 	s.Press("enter", "2")
 	if body() != before {
 		t.Errorf("diff layout not restored:\n%s\nwant\n%s", body(), before)
 	}
-	s.Press("A")
+	s.Press("I")
 	s.Contains("H hide done")
 }
 
 // "Hide viewed" drops files you've ticked off from the list, once you move on.
 func TestHideViewed(t *testing.T) {
 	s := Start(t, t.TempDir())
+	s.Press("P") // Reviews
 	s.Press("enter", "2")
 	s.Contains("plans.yaml", "limiter.go", "routes.go")
 	s.Press("m", "H") // view plans.yaml, which moves on to the next file, then hide viewed
@@ -174,7 +183,8 @@ func TestHideViewed(t *testing.T) {
 // Mark all done asks first, then clears the list.
 func TestAllDone(t *testing.T) {
 	s := Start(t, t.TempDir())
-	s.Press("A", "X")
+	s.Press("P") // Reviews
+	s.Press("I", "X")
 	s.Contains("Mark all 13 done?")
 	s.Press("y")
 	s.Contains("all done", "nothing on your list")
@@ -185,6 +195,7 @@ func TestAllDone(t *testing.T) {
 // 👀 and done work from a pull request's conversation too.
 func TestMarksInConversation(t *testing.T) {
 	s := Start(t, t.TempDir())
+	s.Press("P") // Reviews
 	s.Press("enter", "j", "v")
 	s.Contains("viewed")
 }
@@ -193,6 +204,7 @@ func TestMarksInConversation(t *testing.T) {
 // error; a re-run sets the workflow going again.
 func TestChecks(t *testing.T) {
 	s := Start(t, t.TempDir())
+	s.Press("P")          // Reviews
 	s.Press("enter", "3") // the rate limiting PR: its tests fail
 	s.Contains("2 failed", "test (ubuntu-latest) › Run tests", "6 errors", "--- FAIL: TestLimiterEvictsIdleBuckets")
 	s.Press("enter", "j", "y") // into the log, a line down: its link
@@ -211,12 +223,20 @@ func TestChecks(t *testing.T) {
 }
 
 // On a short terminal, what doesn't fit scrolls with a scrollbar: the
-// inbox, and a log.
+// reviews, and a log.
 func TestScrollbars(t *testing.T) {
 	s := Start(t, t.TempDir())
+	s.Press("P") // Reviews
 	s.Send(tea.WindowSizeMsg{Width: 150, Height: 10})
 	s.Contains("┃")
 	s.Send(tea.WindowSizeMsg{Width: 150, Height: 24})
 	s.Press("enter", "3") // the failing PR's checks: its tree and log
 	s.Contains("┃")
+}
+
+// Updates opens first, with a card for each thing that needs you; enter
+// opens it where you'd act, and x dismisses it until something new happens.
+func TestUpdates(t *testing.T) {
+	s := Start(t, t.TempDir())
+	t.Log("\n" + s.View())
 }

@@ -7,7 +7,7 @@ import (
 )
 
 var (
-	alex      = User{Login: "alex"}
+	alex      = User{Login: "alex", Name: "Alex Rivera"}
 	mira      = User{Login: "mira"}
 	devon     = User{Login: "devon"}
 	sam       = User{Login: "sam"}
@@ -25,8 +25,11 @@ const (
 
 // New builds the demo world: the viewer "alex" works on acme's API, web app
 // and infrastructure, with PRs in every state the UI distinguishes.
-func New() *World {
-	w := &World{Viewer: alex, Now: time.Now().Truncate(time.Minute)}
+func New() *World { return NewAt(time.Now().Truncate(time.Minute)) }
+
+// NewAt is New with the world's clock standing at now.
+func NewAt(now time.Time) *World {
+	w := &World{Viewer: alex, Now: now}
 	w.seed()
 	return w
 }

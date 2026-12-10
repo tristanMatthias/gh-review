@@ -9,7 +9,7 @@ import (
 
 // TextBox frames a text field in a rounded border: blue while it has focus,
 // dim otherwise, with its label set into the top edge. Everywhere you type
-// (the inbox filter, every comment and reply) uses it, so they all look
+// (the reviews filter, every comment and reply) uses it, so they all look
 // and behave alike. w is the box's full width; content is the field's view.
 func TextBox(content string, w int, focused bool, label string) string {
 	edge := FgS(Border)

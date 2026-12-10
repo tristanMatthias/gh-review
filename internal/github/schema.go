@@ -112,7 +112,7 @@ type threadNode struct {
 	} `graphql:"comments(first: 100)"`
 }
 
-// feedThreadNode is a lighter thread for the activity feed: only the most
+// feedThreadNode is a lighter thread for the inbox feed: only the most
 // recent comments.
 type feedThreadNode struct {
 	ID         string
@@ -127,7 +127,7 @@ type feedThreadNode struct {
 	} `graphql:"comments(last: 15)"`
 }
 
-// feedPR is a pull request with its recent discussion, for the activity feed.
+// feedPR is a pull request with its recent discussion, for the inbox feed.
 type feedPR struct {
 	prCore
 	Comments struct {
@@ -189,7 +189,7 @@ type detailQuery struct {
 }
 
 type viewerQuery struct {
-	Viewer struct{ Login string }
+	Viewer struct{ Login, Name string }
 }
 
 // ---- mutation inputs: the Go type name *is* the GraphQL input type name ----

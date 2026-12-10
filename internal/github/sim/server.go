@@ -100,10 +100,10 @@ func reply(r *http.Request, code int, body string) *http.Response {
 func (w *World) query(op string, vars map[string]any) (any, error) {
 	switch op {
 	case "Viewer":
-		return obj{"viewer": obj{"login": w.Viewer.Login}}, nil
-	case "Inbox":
+		return obj{"viewer": obj{"login": w.Viewer.Login, "name": w.Viewer.Name}}, nil
+	case "Reviews":
 		return w.search(vars, func(p *PR) obj { return w.summary(p) }), nil
-	case "Activity":
+	case "Inbox":
 		return w.search(vars, func(p *PR) obj { return w.feed(p) }), nil
 	case "Detail":
 		id, _ := vars["id"].(string)
@@ -118,7 +118,7 @@ func (w *World) query(op string, vars map[string]any) (any, error) {
 
 type obj = map[string]any
 
-// search answers the inbox searches by the role they ask about, newest first.
+// search answers the reviews searches by the role they ask about, newest first.
 func (w *World) search(vars map[string]any, shape func(*PR) obj) obj {
 	q, _ := vars["query"].(string)
 	me := w.Viewer.Login

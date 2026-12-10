@@ -75,7 +75,7 @@ func TestPaletteFollowsTerminal(t *testing.T) {
 		{"github light", "#ffffff", "#1f2328", "#0969da"},
 		{"gruvbox dark", "#282828", "#ebdbb2", "#458588"},
 	} {
-		learned.fg = false
+		learned.fg.Store(false)
 		palette.Store(&fallback)
 		Answer(uv.UnknownOscEvent("\x1b]4;4;rgb:" + osc(th.blue) + "\x1b\\"))
 		SetBackground(rgb(th.bg))

@@ -18,6 +18,7 @@ import (
 // User is a GitHub account. Bots render with a 🤖 and never "need you".
 type User struct {
 	Login string
+	Name  string // the viewer's display name, if any
 	Bot   bool
 }
 

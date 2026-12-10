@@ -51,7 +51,7 @@ func Legend(parts []Part) Line {
 }
 
 // Metric is a number in a coloured block, over what it counts: the
-// activity's "13 to do", the checks' "2 failing".
+// inbox's "13 to do", the checks' "2 failing".
 type Metric struct {
 	Value, Label string
 	Color        color.Color

@@ -139,7 +139,7 @@ var diffKeys = ui.Keymap[*Model]{
 		return nil
 	}, Shot: "pr-select-range", Featured: "Select a few lines and comment on all of them, like on github.com.", ShotType: "These three lines could be one strings.Cut call.", Doc: "Starts a line range at the cursor: move with `j`/`k` to extend it, then `c` to comment on the whole range. `esc` cancels."},
 	{Key: ui.K.Write.Reply, Help: "reply", Icon: "↩️", When: (*Model).onThread, Do: (*Model).reply, Shot: "pr-diff-reply", Doc: "Replies to the thread under the cursor, right in the diff."},
-	{Key: ui.K.Mark.Viewed, Help: "viewed", Icon: "👀", Doc: "On a thread: marks its latest reply viewed with a 👀, as in [Activity](@activity). Press again to undo.", When: func(m *Model) bool { return !m.onCode() && m.onThread() }, Do: func(m *Model) tea.Cmd {
+	{Key: ui.K.Mark.Viewed, Help: "viewed", Icon: "👀", Doc: "On a thread: marks its latest reply viewed with a 👀, as in [Inbox](@inbox). Press again to undo.", When: func(m *Model) bool { return !m.onCode() && m.onThread() }, Do: func(m *Model) tea.Cmd {
 		t := m.cur().thread
 		last := t.Comments[len(t.Comments)-1]
 		return m.s.React(last.ID, gh.ReactEyes, !last.Mine.Has(gh.ReactEyes))

@@ -149,7 +149,7 @@ func (s *Session) ToggleResolved(t gh.Thread) tea.Cmd {
 }
 
 // React adds your reaction to a comment or review, or takes it away: 👀
-// for viewed, 👍 for done (see the activity list).
+// for viewed, 👍 for done (see the inbox list).
 func (s *Session) React(id string, r gh.Reaction, on bool) tea.Cmd {
 	verb := map[gh.Reaction][2]string{gh.ReactEyes: {"no longer viewed", "👀 viewed"}, gh.ReactThumbsUp: {"back on your list", "✓ done"}}[r]
 	return s.do(verb[map[bool]int{false: 0, true: 1}[on]], func() error { return s.GH.React(id, r, on) })

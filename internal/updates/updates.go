@@ -1,0 +1,673 @@
+// Package updates is the home screen: what happened on your pull requests
+// that you haven't dealt with yet, as big cards. A job failed, someone
+// approved, someone asked for your review. Each card's keys do its job,
+// and a card goes once you've acted on it.
+package updates
+
+import (
+	"cmp"
+	"fmt"
+	"image/color"
+	"slices"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	gh "github.com/tristanmatthias/gh-review/internal/github"
+	"github.com/tristanmatthias/gh-review/internal/pullrequest"
+	"github.com/tristanmatthias/gh-review/internal/pullrequest/checks"
+	statedir "github.com/tristanmatthias/gh-review/internal/state"
+	"github.com/tristanmatthias/gh-review/internal/ui"
+)
+
+const (
+	refreshEvery = 2 * time.Minute
+	most         = 9 // cards shown at once
+	cardH        = 9 // each card's height, border included
+	gapX, gapY   = 2, 1
+)
+
+// kind is what a card is about.
+type kind int
+
+const (
+	ciFailed kind = iota
+	changes
+	approved
+	reviewAsked
+	mentioned
+	comments
+)
+
+// look is how a kind is drawn.
+type look struct {
+	icon, label, legend string
+	fg                  color.Color
+	tint, edge, glow    color.Color
+}
+
+var looks = map[kind]look{
+	ciFailed:    {"✗", "CI FAILED", "CI failed", ui.Red, ui.TintRed, ui.EdgeRed, ui.GlowRed},
+	changes:     {"✎", "CHANGES REQUESTED", "changes requested", ui.Yellow, ui.TintYellow, ui.EdgeYellow, ui.GlowYellow},
+	approved:    {"✓", "APPROVED", "approved", ui.Green, ui.TintGreen, ui.EdgeGreen, ui.GlowGreen},
+	reviewAsked: {"👀", "REVIEW REQUESTED", "to review", ui.Blue, ui.TintBlue, ui.EdgeBlue, ui.GlowBlue},
+	mentioned:   {"@", "MENTIONED", "mentions", ui.Magenta, ui.TintMagenta, ui.EdgeMagenta, ui.GlowMagenta},
+	comments:    {"💬", "NEW COMMENTS", "new comments", ui.Magenta, ui.TintMagenta, ui.EdgeMagenta, ui.GlowMagenta},
+}
+
+// card is one update.
+type card struct {
+	kind  kind
+	pr    gh.PullRequest
+	at    time.Time
+	who   string    // who did it
+	quote string    // what they said
+	n     int       // comments: how many
+	focus *gh.Inbox // mentioned, comments: the comment to open at
+}
+
+// ciInfo is a failed run's first failure, loaded for its card.
+type ciInfo struct {
+	where  string // "test (ubuntu-latest) › Run tests"
+	errors []string
+	run    int64
+	err    error
+}
+
+// key names a card so dismissing it lasts until something new happens.
+func (c card) key() string { return fmt.Sprintf("%d:%s:%d", c.kind, c.pr.ID, c.at.Unix()) }
+
+// seaSetting is whether the sea rolls behind the cards: off saves a
+// little battery.
+var seaSetting = statedir.Setting[bool]{Key: "updates.sea"}
+
+var dismissedSetting = statedir.Setting[map[string]bool]{Key: "updates.dismissed"}
+
+type (
+	loadedMsg struct {
+		me   string
+		name string
+		prs  []gh.PullRequest
+		feed []gh.Inbox
+		err  error
+	}
+	ciMsg struct {
+		pr   string
+		info ciInfo
+	}
+	tickMsg struct{}
+)
+
+type Model struct {
+	gh        *gh.Client
+	me        string
+	all       []card // every update, dismissed or not
+	cards     []card // shown
+	ci        map[string]*ciInfo
+	dismissed map[string]bool
+	undo      []string
+	sel       int
+	hello     string // the greeting over the cards
+	sea       ui.Ocean
+	loading   bool
+	err       error
+	w, h      int
+}
+
+func New(c *gh.Client) *Model {
+	d := dismissedSetting.Get(nil)
+	if d == nil {
+		d = map[string]bool{}
+	}
+	return &Model{gh: c, loading: true, ci: map[string]*ciInfo{}, dismissed: d}
+}
+
+var keys = ui.Keymap[*Model]{
+	{Key: ui.K.Nav.Down, Label: "hjkl", Help: "move", Icon: "↕️", Doc: "Moves around the grid of cards: `h` `j` `k` `l` or the arrow keys. The newest is top left.", Do: func(m *Model) tea.Cmd { m.move(0, 1); return nil }},
+	{Key: ui.K.Nav.Up, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(0, -1); return nil }},
+	{Key: ui.K.Updates.Left, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1, 0); return nil }},
+	{Key: ui.K.Updates.Right, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(1, 0); return nil }},
+	{Key: ui.K.Nav.Enter, Help: "open", Icon: "📂", When: (*Model).hasCard, Do: (*Model).open,
+		Doc: "Opens what the card is about where you'd act on it: a failed job's checks at the error, a review request on its files, a comment in its conversation, an approval on the pull request."},
+	{Key: ui.K.Checks.Rerun, Help: "re-run", Icon: "🔁", When: (*Model).canRerun, Do: (*Model).rerun, ShotSetup: []string{"l"},
+		Doc: "On a failed CI card, re-runs the failed jobs after you confirm. The card goes once they're running."},
+	{Key: ui.K.Mark.Done, Help: "dismiss", Icon: "✅", When: (*Model).hasCard, Do: (*Model).dismiss,
+		Doc: "Dismisses the card: you've seen it and there's nothing to do. It stays gone until something new happens on that pull request. `u` brings it back."},
+	{Key: ui.K.Updates.Sea, Help: "sea", Icon: "🌊", Do: (*Model).toggleSea,
+		Doc: "Turns the sea behind the cards off or on (off saves a little battery), and remembers."},
+	{Key: ui.K.Updates.Undo, Help: "undo", Icon: "↩️", When: func(m *Model) bool { return len(m.undo) > 0 }, Do: (*Model).undoDismiss, ShotSetup: []string{"x"},
+		Doc: "Brings back the last card you dismissed."},
+	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
+	{Key: ui.K.App.Quit, Help: "quit", Icon: "🚪", Doc: "Quits gh-review. `ctrl+c` quits from anywhere.", Do: func(*Model) tea.Cmd { return tea.Quit }},
+}
+
+func (m *Model) Init() tea.Cmd { return m.load() }
+
+func (m *Model) load() tea.Cmd {
+	m.loading = true
+	return func() tea.Msg {
+		me, err := m.gh.Viewer()
+		if err != nil {
+			return loadedMsg{err: err}
+		}
+		prs, err := m.gh.PullRequests()
+		if err != nil {
+			return loadedMsg{err: err}
+		}
+		feed, err := m.gh.Inbox()
+		return loadedMsg{me, m.gh.FirstName(), prs, feed, err}
+	}
+}
+
+func (m *Model) Update(msg tea.Msg) tea.Cmd {
+	switch msg := msg.(type) {
+	case loadedMsg:
+		m.loading, m.err = false, msg.err
+		var cmd tea.Cmd
+		if msg.err == nil {
+			m.me, m.all = msg.me, build(msg.me, msg.prs, msg.feed)
+			cmd = m.apply()
+			if m.hello == "" { // one per launch, so it doesn't change under you
+				m.hello = greeting(msg.name, ui.Now(), m.cards)
+			}
+		}
+		return tea.Batch(cmd, tea.Tick(refreshEvery, func(time.Time) tea.Msg { return tickMsg{} }))
+	case tickMsg:
+		return m.load()
+	case ciMsg:
+		info := msg.info
+		m.ci[msg.pr] = &info
+		return nil
+	case tea.KeyPressMsg:
+		cmd, _ := keys.Handle(m, msg)
+		return cmd
+	case ui.ClickMsg:
+		if msg.Kind == "card" && msg.Index < len(m.cards) {
+			m.sel = msg.Index
+			if msg.Double {
+				return m.open()
+			}
+		}
+	}
+	return nil
+}
+
+// build makes the cards from your pull requests and the comments on them,
+// newest first.
+func build(me string, prs []gh.PullRequest, feed []gh.Inbox) []card {
+	var out []card
+	latest := map[string]gh.Inbox{} // PR → its newest review with a verdict
+	unread := map[string][]gh.Inbox{}
+	for _, it := range feed {
+		if it.Author == me || it.IsBot {
+			continue
+		}
+		if it.Kind == gh.ActReview && (it.Review == gh.ReviewApproved || it.Review == gh.ReviewChangesRequested) {
+			if l, ok := latest[it.PR.ID]; !ok || it.At.After(l.At) {
+				latest[it.PR.ID] = it
+			}
+			continue
+		}
+		done := it.Thread != nil && it.Thread.IsResolved || it.Mine.Has(gh.ReactThumbsUp) || it.Mine.Has(gh.ReactEyes)
+		if !done {
+			unread[it.PR.ID] = append(unread[it.PR.ID], it)
+		}
+	}
+	for _, p := range prs {
+		if p.State != gh.StateOpen {
+			continue
+		}
+		mine := p.Author == me
+		if mine && (p.Checks == gh.ChecksFailure || p.Checks == gh.ChecksError) {
+			out = append(out, card{kind: ciFailed, pr: p, at: p.UpdatedAt})
+		}
+		if r, ok := latest[p.ID]; mine && ok {
+			k := approved
+			if r.Review == gh.ReviewChangesRequested {
+				k = changes
+			}
+			if (k == approved) == (p.Decision == gh.DecisionApproved) || k == changes && p.Decision == gh.DecisionChangesRequested {
+				out = append(out, card{kind: k, pr: p, at: r.At, who: r.Author, quote: firstLine(r.Body)})
+			}
+		}
+		if p.Roles.Has(gh.RoleReviewer) && !mine {
+			out = append(out, card{kind: reviewAsked, pr: p, at: p.UpdatedAt, who: p.Author})
+		}
+		var rest []gh.Inbox
+		for _, it := range unread[p.ID] {
+			if strings.Contains(it.Body, "@"+me) {
+				it := it
+				out = append(out, card{kind: mentioned, pr: p, at: it.At, who: it.Author, quote: firstLine(it.Body), focus: &it})
+			} else {
+				rest = append(rest, it)
+			}
+		}
+		if len(rest) > 0 && (mine || p.Roles.Has(gh.RoleReviewer)) {
+			newest := slices.MaxFunc(rest, func(a, b gh.Inbox) int { return a.At.Compare(b.At) })
+			out = append(out, card{kind: comments, pr: p, at: newest.At, who: newest.Author, quote: firstLine(newest.Body), n: len(rest), focus: &newest})
+		}
+	}
+	out = slices.DeleteFunc(out, func(c card) bool { // comments are noise on a card already there
+		return c.kind == comments && slices.ContainsFunc(out, func(o card) bool { return o.pr.ID == c.pr.ID && o.kind != comments })
+	})
+	slices.SortStableFunc(out, func(a, b card) int { return cmp.Or(b.at.Compare(a.at), cmp.Compare(a.kind, b.kind)) })
+	return out
+}
+
+func firstLine(s string) string {
+	for _, l := range strings.Split(s, "\n") {
+		if l = strings.TrimSpace(l); l != "" && !strings.HasPrefix(l, "<!--") {
+			return l
+		}
+	}
+	return ""
+}
+
+// apply picks the cards to show and loads what broke for failed CI.
+func (m *Model) apply() tea.Cmd {
+	m.cards = m.cards[:0]
+	for _, c := range m.all {
+		if !m.dismissed[c.key()] && len(m.cards) < most {
+			m.cards = append(m.cards, c)
+		}
+	}
+	m.sel = max(0, min(m.sel, len(m.cards)-1))
+	var cmds []tea.Cmd
+	for _, c := range m.cards {
+		if c.kind != ciFailed || m.ci[c.pr.ID] != nil {
+			continue
+		}
+		m.ci[c.pr.ID] = &ciInfo{} // asked
+		p := c.pr
+		cmds = append(cmds, func() tea.Msg { return ciMsg{p.ID, m.loadCI(p)} })
+	}
+	return tea.Batch(cmds...)
+}
+
+// loadCI finds the first job that failed on p and the errors in its log.
+func (m *Model) loadCI(p gh.PullRequest) ciInfo {
+	cs, err := m.gh.Checks(p.Repo, p.HeadSHA, p.HeadRef)
+	if err != nil {
+		return ciInfo{err: err}
+	}
+	for _, w := range cs.Workflows {
+		for _, j := range w.Jobs {
+			if j.Outcome != gh.OutcomeFailure {
+				continue
+			}
+			info := ciInfo{where: j.Name, run: w.ID}
+			if i := j.FailedStep(); i >= 0 {
+				info.where += " › " + j.Steps[i].Name
+			}
+			if log, err := m.gh.JobLog(p.Repo, j.ID); err == nil {
+				info.errors = checks.FirstErrors(log, 2)
+			}
+			return info
+		}
+	}
+	return ciInfo{}
+}
+
+// ---- actions ----
+
+func (m *Model) hasCard() bool { return m.sel < len(m.cards) }
+
+func (m *Model) cur() card { return m.cards[m.sel] }
+
+func (m *Model) open() tea.Cmd {
+	c := m.cur()
+	pr := pullrequest.New(m.gh, c.pr)
+	switch c.kind {
+	case ciFailed:
+		pr.ShowChecks()
+	case reviewAsked:
+		pr.ShowFiles()
+	case mentioned, comments:
+		e := c.focus
+		key := e.ID
+		if e.Thread != nil {
+			key = e.Thread.ID
+		}
+		pr.FocusComment(key, e.ID)
+	}
+	return ui.Push(pr)
+}
+
+func (m *Model) canRerun() bool {
+	if !m.hasCard() || m.cur().kind != ciFailed {
+		return false
+	}
+	ci := m.ci[m.cur().pr.ID]
+	return ci != nil && ci.run != 0
+}
+
+func (m *Model) rerun() tea.Cmd {
+	c := m.cur()
+	run := m.ci[c.pr.ID].run
+	return ui.Confirm("Re-run failed jobs?", fmt.Sprintf("Re-runs the failed jobs on %s#%d.", c.pr.Repo, c.pr.Number), func() tea.Msg {
+		if err := m.gh.RerunFailed(c.pr.Repo, run); err != nil {
+			return ui.ToastMsg{Text: err.Error(), Err: true}
+		}
+		m.dismissed[c.key()] = true
+		dismissedSetting.Set(m.dismissed)
+		m.apply()
+		return ui.ToastMsg{Text: "🔁 re-running"}
+	})
+}
+
+func (m *Model) dismiss() tea.Cmd {
+	k := m.cur().key()
+	m.dismissed[k] = true
+	m.undo = append(m.undo, k)
+	dismissedSetting.Set(m.dismissed)
+	m.apply()
+	return ui.Toast("✅ dismissed · u to undo")
+}
+
+func (m *Model) undoDismiss() tea.Cmd {
+	k := m.undo[len(m.undo)-1]
+	m.undo = m.undo[:len(m.undo)-1]
+	delete(m.dismissed, k)
+	dismissedSetting.Set(m.dismissed)
+	m.apply()
+	for i, c := range m.cards {
+		if c.key() == k {
+			m.sel = i
+		}
+	}
+	return nil
+}
+
+// ---- layout ----
+
+// cols is how many cards go across: 3 on a wide terminal, 2, or 1.
+func (m *Model) cols() int {
+	switch {
+	case m.w >= 3*44+2*gapX+4:
+		return 3
+	case m.w >= 2*46+gapX+4:
+		return 2
+	}
+	return 1
+}
+
+func (m *Model) cardW() int {
+	c := m.cols()
+	return min(64, (m.w-4-(c-1)*gapX)/c)
+}
+
+func (m *Model) move(dx, dy int) {
+	if len(m.cards) == 0 {
+		return
+	}
+	c := m.cols()
+	col, row := m.sel%c+dx, m.sel/c+dy
+	if col < 0 || col >= c {
+		return
+	}
+	m.sel = max(0, min(row*c+col, len(m.cards)-1))
+}
+
+func (m *Model) SetSize(w, h int) { m.w, m.h = w, h }
+func (m *Model) Crumb() string    { return "updates" }
+func (m *Model) Typing() bool     { return false }
+
+func (m *Model) Help() []ui.HelpSection { return []ui.HelpSection{keys.Section(m, "Updates")} }
+func (m *Model) Shots() []ui.Shot {
+	return append([]ui.Shot{{Name: "updates", Title: "Updates", Icon: "✨", Pkg: ui.PkgOf(m),
+		Featured: "Opens on what needs you: a failed job, an approval, a review request, as big cards.",
+		Doc:      "Everything on your pull requests that you haven't dealt with yet, as up to nine cards, newest first: CI that failed on your PR with the job and error that broke it, approvals and requests for changes with what the reviewer said, review requests with their size, mentions, and new comments. Each card's keys do its job, and a card goes once you've acted on it."}},
+		keys.Shots(m)...)
+}
+func (m *Model) Claims() []ui.Key { return keys.Claims() }
+
+// Link is the selected card's pull request, for y and o.
+func (m *Model) Link() (string, string) {
+	if !m.hasCard() {
+		return "", ""
+	}
+	return m.cur().pr.URL, "pull request"
+}
+
+// ---- view ----
+
+// Repo is the project, linked from the credit under the cards.
+const Repo = "https://github.com/tristanMatthias/gh-review"
+
+func (m *Model) View() *lipgloss.Layer {
+	root := m.view()
+	m.sea.On = seaSetting.Get(true) // it fades out, or in
+	if sea := m.sea.View(m.w, m.h); sea != "" {
+		root.AddLayers(lipgloss.NewLayer(sea).Z(-1)) // behind everything
+	}
+	credit := ui.Hyperlink("gh-review", Repo, ui.Soft.Bold(true)) + ui.Hyperlink(" by Tristan Matthias", Repo, ui.Dim)
+	return root.AddLayers(lipgloss.NewLayer(credit).X(max(0, (m.w-lipgloss.Width(credit))/2)).Y(max(0, m.h-1)))
+}
+
+func (m *Model) view() *lipgloss.Layer {
+	root := ui.Canvas(m.h)
+	switch {
+	case m.err != nil && len(m.all) == 0:
+		return root.AddLayers(lipgloss.NewLayer(ui.Failed(m.err, m.w)).Y(1))
+	case m.loading && len(m.all) == 0:
+		return m.skeleton(root)
+	case len(m.cards) == 0:
+		return m.place(root, lipgloss.JoinVertical(lipgloss.Center, m.greetingLine(), "", "", m.caughtUp()))
+	}
+	cw, c := m.cardW(), m.cols()
+	rows := (len(m.cards) + c - 1) / c
+	headL, headR := m.header()
+	gw := c*cw + (c-1)*gapX
+	gridH := rows*cardH + (rows-1)*gapY
+	total := 1 + 1 + gridH
+	top := max(0, (m.h-total)/2)
+	if total > m.h { // too tall: keep the selected card's row in view
+		selRow := m.sel / c
+		top = min(0, m.h-(1+1+(selRow+1)*(cardH+gapY)))
+	}
+	left := max(0, (m.w-gw)/2)
+	root.AddLayers(lipgloss.NewLayer(headL).X(left).Y(top), lipgloss.NewLayer(headR).X(left+gw-lipgloss.Width(headR)).Y(top))
+	if hello := m.greetingLine(); hello != "" && top >= 2 { // in the space above, the cards where they were
+		root.AddLayers(lipgloss.NewLayer(hello).X(max(0, (m.w-lipgloss.Width(hello))/2)).Y(greetY(top)))
+	}
+	y0 := top + 1 + 1
+	for i, cd := range m.cards {
+		x, y := left+(i%c)*(cw+gapX), y0+(i/c)*(cardH+gapY)
+		if y+cardH <= 0 || y >= m.h {
+			continue
+		}
+		root.AddLayers(lipgloss.NewLayer(m.renderCard(cd, i == m.sel, cw)).X(x).Y(y).ID(ui.Zone("card", i)))
+	}
+	return root
+}
+
+// greetingLine is the greeting, styled.
+func (m *Model) greetingLine() string {
+	if m.hello == "" {
+		return ""
+	}
+	return ui.L(ui.S(m.hello, ui.Title)).Render(lipgloss.Width(m.hello), nil)
+}
+
+// place centres one block on the screen.
+func (m *Model) place(root *lipgloss.Layer, block string) *lipgloss.Layer {
+	x := max(0, (m.w-lipgloss.Width(block))/2)
+	y := max(0, (m.h-lipgloss.Height(block))/2)
+	// a line at a time, without the spaces that pad it: they'd hide the sea
+	for i, line := range strings.Split(block, "\n") {
+		trimmed := strings.TrimLeft(line, " ")
+		lead := len(line) - len(trimmed)
+		if trimmed = strings.TrimRight(trimmed, " "); trimmed != "" {
+			root.AddLayers(lipgloss.NewLayer(trimmed).X(x + lead).Y(y + i))
+		}
+	}
+	return root
+}
+
+// header is the line over the cards: how many need you, by kind.
+func (m *Model) header() (left, right string) {
+	n := map[kind]int{}
+	for _, c := range m.cards {
+		n[c.kind]++
+	}
+	title := ui.L(ui.S(fmt.Sprint(len(m.cards)), ui.FgS(ui.Blue).Bold(true)), ui.S(map[bool]string{true: " thing needs you", false: " things need you"}[len(m.cards) == 1], ui.Title))
+	var legend ui.Line
+	for _, k := range []kind{ciFailed, changes, approved, reviewAsked, mentioned, comments} {
+		if n[k] > 0 {
+			l := looks[k]
+			legend = append(legend, ui.S("● ", ui.FgS(l.fg)), ui.S(fmt.Sprint(n[k]), ui.Bold), ui.S(" "+l.legend+"   ", ui.Soft))
+		}
+	}
+	extra := 0
+	for _, c := range m.all {
+		if !m.dismissed[c.key()] {
+			extra++
+		}
+	}
+	if extra -= len(m.cards); extra > 0 {
+		legend = append(legend, ui.S(fmt.Sprint(extra)+" more", ui.Dim))
+	}
+	if m.loading {
+		legend = append(legend, ui.Gap(2))
+		legend = append(legend, ui.Busy("refreshing")...)
+	}
+	// two pieces, not one padded line, so the sea shows between them
+	return title.Render(title.Width(), nil), legend.Render(legend.Width(), nil)
+}
+
+// renderCard draws a card w wide: a tinted box, the kind across the top,
+// the pull request, what happened, and on the selected card its keys.
+func (m *Model) renderCard(c card, sel bool, w int) string {
+	l := looks[c.kind]
+	panel := ui.Panel{Fill: l.tint, PadX: 2, PadY: 1, Card: true}
+	if sel {
+		panel.Edge, panel.Fill = l.fg, l.glow
+	}
+	in := panel.Inner(w)
+	bg := panel.Fill
+	line := func(x ui.Line) string { return x.Render(in, bg) }
+
+	badge := ui.L(ui.Badge{Glyph: l.icon, Label: l.label, Color: l.fg}.Pill())
+	lines := []string{
+		ui.Spread(badge, append(ui.Age(c.at), ui.S(" ago", ui.Dim)), in, bg),
+		ui.L().Render(in, bg),
+		line(ui.L(ui.S(ui.Truncate(c.pr.Title, in), ui.Title))),
+		line(ui.L(ui.S(fmt.Sprintf("%s#%d", c.pr.Repo, c.pr.Number), ui.FgS(ui.Teal)), ui.S("  "+c.pr.HeadRef, ui.Dim))),
+	}
+	lines = append(lines, m.what(c, in, bg)...)
+	for len(lines) < cardH-3 {
+		lines = append(lines, ui.L().Render(in, bg))
+	}
+	lines = lines[:cardH-3]
+	hint := ui.L()
+	if sel {
+		hint = m.hints(c)
+	}
+	lines = append(lines, ui.Spread(ui.L(), hint, in, bg))
+	if !sel {
+		lines[len(lines)-1] = ui.L().Render(in, bg)
+		lines[len(lines)-1] = ui.L().Render(in, bg)
+	}
+	return panel.Render(lines, w)
+}
+
+// what is the two lines saying what happened.
+func (m *Model) what(c card, w int, bg color.Color) []string {
+	who := ui.User(c.who)
+	quote := func(q string) string {
+		if q == "" {
+			return ui.L().Render(w, bg)
+		}
+		return ui.L(ui.S("“"+ui.Truncate(q, w-2)+"”", ui.Soft.Italic(true))).Render(w, bg)
+	}
+	switch c.kind {
+	case ciFailed:
+		ci := m.ci[c.pr.ID]
+		switch {
+		case ci == nil || (ci.where == "" && ci.err == nil && ci.run == 0 && len(ci.errors) == 0):
+			return []string{ui.L(ui.Raw(ui.SkelTextOn(w*2/3, 1, bg))).Render(w, bg), ui.L(ui.Raw(ui.SkelTextOn(w/2, 2, bg))).Render(w, bg)}
+		case ci.err != nil:
+			return []string{ui.L(ui.S("couldn't load the checks", ui.Dim)).Render(w, bg)}
+		}
+		out := []string{ui.L(ui.S(ui.Truncate(ci.where, w), ui.FgS(ui.Red))).Render(w, bg)}
+		for _, e := range ci.errors[:min(1, len(ci.errors))] {
+			out = append(out, ui.L(ui.S(ui.Truncate(e, w), ui.FgS(ui.Red).Faint(true))).Render(w, bg))
+		}
+		return out
+	case approved:
+		ready := ui.S("✓ ready to merge", ui.FgS(ui.Green))
+		if c.pr.Checks == gh.ChecksPending {
+			ready = ui.S("● checks still running", ui.FgS(ui.Yellow))
+		}
+		return []string{ui.L(who, ui.S(" approved  ·  ", ui.Dim), ready).Render(w, bg), quote(c.quote)}
+	case changes:
+		return []string{ui.L(who, ui.S(" requested changes", ui.Dim)).Render(w, bg), quote(c.quote)}
+	case reviewAsked:
+		line := append(ui.L(who, ui.S(" asked you  ·  ", ui.Dim)), ui.Diffstat(c.pr.Additions, c.pr.Deletions)...)
+		return []string{append(line, ui.S("  ·  "+ui.Plural(c.pr.Files, "file"), ui.Dim)).Render(w, bg)}
+	case mentioned:
+		return []string{ui.L(who, ui.S(" mentioned you", ui.Dim)).Render(w, bg), quote(c.quote)}
+	}
+	return []string{ui.L(ui.S(ui.Plural(c.n, "new comment"), ui.Bold), ui.S("  ·  latest from ", ui.Dim), who).Render(w, bg), quote(c.quote)}
+}
+
+// hints are the selected card's keys.
+func (m *Model) hints(c card) ui.Line {
+	open := map[kind]string{ciFailed: "open log", reviewAsked: "review", mentioned: "reply", comments: "read", approved: "open", changes: "open"}[c.kind]
+	hs := []ui.Hint{{Key: "⏎", Label: open}}
+	if m.canRerun() {
+		hs = append(hs, ui.Hint{Key: "^r", Label: "re-run"})
+	}
+	hs = append(hs, ui.Hint{Key: "x", Label: "dismiss"})
+	return ui.Hints(hs...)
+}
+
+// caughtUp is the screen with nothing on it.
+func (m *Model) caughtUp() string {
+	return lipgloss.JoinVertical(lipgloss.Center,
+		ui.FgS(ui.Green).Bold(true).Render("✨  All caught up"),
+		"",
+		ui.Dim.Render("Nothing on your pull requests needs you right now."),
+		ui.Dim.Render(fmt.Sprintf("%s reviews  ·  %s inbox", ui.K.App.Reviews.Label(), ui.K.App.Inbox.Label())))
+}
+
+// skeleton is the cards still to come, shimmering on flat cards where the
+// real ones will be.
+func (m *Model) skeleton(root *lipgloss.Layer) *lipgloss.Layer {
+	cw, c := m.cardW(), m.cols()
+	card := func(i int) string {
+		p := ui.Panel{Fill: ui.BgRaised, PadX: 2, PadY: 1, Card: true}
+		in, bg := p.Inner(cw), ui.BgRaised
+		line := func(s string) string { return ui.L(ui.Raw(s)).Render(in, bg) }
+		lines := []string{line(ui.SkelBarOn(16, i, bg)), line(""), line(ui.SkelTextOn(in*3/4, i+1, bg)), line(ui.SkelTextOn(in/2, i+2, bg)), line(ui.SkelTextOn(in*2/3, i+3, bg)), line(""), line("")}
+		return p.Render(lines, cw)
+	}
+	// each card its own layer, so the sea shows in the gaps
+	gw, gh := c*cw+(c-1)*gapX, 2*cardH+gapY
+	left, top := max(0, (m.w-gw)/2), max(0, (m.h-gh)/2)
+	for r := range 2 {
+		for i := range c {
+			root.AddLayers(lipgloss.NewLayer(card(r*c + i)).X(left + i*(cw+gapX)).Y(top + r*(cardH+gapY)))
+		}
+	}
+	return root
+}
+
+// greetY is the greeting's line, given the counts start at top: halfway
+// between the middle of the space above and the counts.
+func greetY(top int) int {
+	mid := (top - 1) / 2
+	gap := top - 1 - mid // lines between it and the counts, centred
+	return mid + gap/2
+}
+
+func (m *Model) toggleSea() tea.Cmd {
+	on := !seaSetting.Get(true)
+	seaSetting.Set(on)
+	if on {
+		return ui.Toast("🌊 sea on")
+	}
+	return ui.Toast("🌊 sea off")
+}

@@ -151,18 +151,18 @@ type Detail struct {
 	Viewed        map[string]bool // file path → you marked it viewed
 }
 
-type ActivityKind int
+type InboxKind int
 
 const (
-	ActComment ActivityKind = iota // a top-level PR comment
-	ActReview                      // a review with a verdict or summary
-	ActThread                      // a comment in a review thread
+	ActComment InboxKind = iota // a top-level PR comment
+	ActReview                   // a review with a verdict or summary
+	ActThread                   // a comment in a review thread
 )
 
-// Activity is one comment-ish event on a pull request, for the feed.
-type Activity struct {
+// Inbox is one comment-ish event on a pull request, for the feed.
+type Inbox struct {
 	PR                    PullRequest
-	Kind                  ActivityKind
+	Kind                  InboxKind
 	ID, Author, Body, URL string
 	IsBot                 bool
 	At                    time.Time
