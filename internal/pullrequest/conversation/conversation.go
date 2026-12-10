@@ -101,7 +101,12 @@ func (m *Model) keys() ui.Keymap[*Model] {
 	return listKeys
 }
 
-func (m *Model) SetSize(w, h int) { m.w, m.h = w, h }
+func (m *Model) SetSize(w, h int) {
+	if m.w != w || m.h != h {
+		m.version = -1 // the description wraps to the width: lay out again
+	}
+	m.w, m.h = w, h
+}
 
 // Shots: every filter but the default, plus the tagged keys.
 func (m *Model) Shots() []ui.Shot {
