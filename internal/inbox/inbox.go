@@ -94,6 +94,7 @@ type row struct {
 	conv        int  // the conversation the item is in
 	context     bool // hidden, but shown so the replies under it make sense
 	last        bool // the last reply shown under its comment
+	flat        bool // by time: on its own, so it says where it is
 }
 
 type Model struct {
@@ -104,6 +105,7 @@ type Model struct {
 	rows     []row
 	folded   ui.Folds // pull request or conversation ID → folded away
 	showDone bool
+	byTime   bool // one list, newest first, instead of by pull request
 	list     ui.List
 
 	// selection: shift+j/k picks a run of comments to mark at once
@@ -119,12 +121,15 @@ type Model struct {
 }
 
 // Remembered across runs.
-var showDoneSetting = statedir.Setting[bool]{Key: "inbox.showDone"}
+var (
+	showDoneSetting = statedir.Setting[bool]{Key: "inbox.showDone"}
+	byTimeSetting   = statedir.Setting[bool]{Key: "inbox.byTime"}
+)
 
 func New(c *gh.Client) *Model {
 	return &Model{gh: c, loading: true, folded: ui.Folds{}, sel: map[string]bool{}, anchor: -1,
 		search:   ui.NewSearch("search", "comments, people, files and pull requests"),
-		showDone: showDoneSetting.Get(false)}
+		showDone: showDoneSetting.Get(false), byTime: byTimeSetting.Get(false)}
 }
 
 var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "list, pull requests and comments alike", (*Model).clearSel), ui.Keymap[*Model]{
@@ -132,8 +137,8 @@ var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "list,
 		Doc: "Holding shift, picks a run of comments, skipping over the pull requests between them, so `v` and `x` mark them all at once. Moving without shift, or `esc`, lets go.",
 		Do:  func(m *Model) tea.Cmd { m.extend(1); return nil }},
 	{Key: ui.K.Mark.PickUp, Hidden: true, Do: func(m *Model) tea.Cmd { m.extend(-1); return nil }},
-	{Key: ui.K.Nav.NextGroup, Label: "]/[", Help: "next PR", Icon: "⏭️", Hidden: true, Doc: "Jumps to the next pull request in the list. `[` goes back.", Do: func(m *Model) tea.Cmd { m.nextGroup(1); return nil }},
-	{Key: ui.K.Nav.PrevGroup, Hidden: true, Do: func(m *Model) tea.Cmd { m.nextGroup(-1); return nil }},
+	{Key: ui.K.Nav.NextGroup, Label: "]/[", Help: "next PR", Icon: "⏭️", Hidden: true, When: (*Model).grouped, Doc: "Jumps to the next pull request in the list. `[` goes back.", Do: func(m *Model) tea.Cmd { m.nextGroup(1); return nil }},
+	{Key: ui.K.Nav.PrevGroup, Hidden: true, When: (*Model).grouped, Do: func(m *Model) tea.Cmd { m.nextGroup(-1); return nil }},
 	{Key: ui.K.Mark.Viewed, Help: "viewed", Icon: "👀", When: (*Model).hasSelection, Do: (*Model).toggleViewed, Shot: "inbox-viewed",
 		Doc: "Marks the comment viewed: you've read it but haven't dealt with it yet. It's a 👀 reaction on GitHub, so the author sees it too, and it's how gh-review remembers. Press `v` again to take it back. On a pull request's line, it marks all its comments; with comments picked (`J`/`K`), all of those. It works the same in a pull request's conversation and on threads in the diff."},
 	{Key: ui.K.Mark.Done, Help: "done", Icon: "✅", When: (*Model).hasSelection, Do: (*Model).toggleDone, Shot: "inbox-done",
@@ -147,7 +152,15 @@ var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "list,
 		m.layout(m.curKey())
 		return ui.Toast(map[bool]string{true: "showing done", false: "done hidden"}[m.showDone])
 	}, Doc: "Shows what's done as well, struck through, or hides it again. gh-review remembers this choice."},
-	{Key: ui.K.List.Fold, Help: "fold", Icon: "📁", When: (*Model).hasSelection, Do: (*Model).toggleFold, Shot: "inbox-fold", ShotSetup: []string{"j"},
+	{Key: ui.K.Inbox.ByTime, Help: "by time", Icon: "🕐", Shot: "inbox-by-time", Do: func(m *Model) tea.Cmd {
+		m.byTime = !m.byTime
+		byTimeSetting.Set(m.byTime)
+		m.clearSel()
+		m.layout(m.curKey())
+		return ui.Toast(map[bool]string{true: "newest first", false: "by pull request"}[m.byTime])
+	}, Featured: "Your inbox by pull request, or simply newest first.",
+		Doc: "Shows every comment in one list, the newest first, each saying which pull request it's on. Press `T` again to group them by pull request. gh-review remembers this choice."},
+	{Key: ui.K.List.Fold, Help: "fold", Icon: "📁", When: func(m *Model) bool { return m.hasSelection() && m.grouped() }, Do: (*Model).toggleFold, Shot: "inbox-fold", ShotSetup: []string{"j"},
 		Doc: "Folds the replies under a comment away, or a whole pull request on its line. Press again to unfold."},
 	{Key: ui.K.List.Search, Help: "search", Icon: "🔎", Shot: "inbox-search", ShotType: "mira", Do: func(m *Model) tea.Cmd { cmd := m.search.Open(); m.resize(); return cmd }, Doc: "Narrows the list as you type, to comments whose text, author or file matches, and pull requests whose title or number does. `enter` keeps the search, `esc` clears it."},
 	{Key: ui.K.Nav.Cancel, Hidden: true, When: func(m *Model) bool { return len(m.sel) > 0 || m.search.Query() != "" }, Do: func(m *Model) tea.Cmd {
@@ -346,7 +359,8 @@ func (m *Model) prMatches(pr gh.PullRequest) bool {
 }
 
 // layout is the rows shown: each pull request with something on your list
-// (or anything, with done shown), then its conversations unless folded.
+// (or anything, with done shown), then its conversations unless folded. By
+// time, it's only the comments, newest first.
 func (m *Model) layout(keep string) {
 	was := m.list.Cursor
 	m.anchor = -1
@@ -379,10 +393,24 @@ func (m *Model) layout(keep string) {
 		if len(rows) == 0 {
 			continue
 		}
+		if m.byTime {
+			for ci, c := range g.convs {
+				for _, i := range append([]int{c.root}, c.replies...) {
+					if shown(i) {
+						m.rows = append(m.rows, row{group: gi, item: i, conv: ci, flat: true})
+					}
+				}
+			}
+			continue
+		}
 		m.rows = append(m.rows, row{group: gi, item: -1})
 		if !m.folded[g.pr.ID] {
 			m.rows = append(m.rows, rows...)
 		}
+	}
+	if m.byTime {
+		at := func(r row) time.Time { return m.groups[r.group].items[r.item].At }
+		slices.SortStableFunc(m.rows, func(a, b row) int { return cmp.Or(at(b).Compare(at(a)), cmp.Compare(m.keyOf(a), m.keyOf(b))) })
 	}
 	cursor := min(was, max(0, len(m.rows)-1)) // gone (say, done): the one that took its place
 	for i, r := range m.rows {
@@ -408,6 +436,7 @@ func (m *Model) curKey() string {
 	return m.keyOf(m.rows[m.list.Cursor])
 }
 
+func (m *Model) grouped() bool      { return !m.byTime }
 func (m *Model) hasSelection() bool { return m.list.Cursor < len(m.rows) }
 func (m *Model) cur() row           { return m.rows[m.list.Cursor] }
 func (m *Model) onItem() bool       { return m.hasSelection() && m.cur().item >= 0 }
@@ -816,7 +845,7 @@ func (m *Model) header(w int) string {
 	bar := ui.Progress(parts, max(4, rw-label.Width()))
 	legend := append(ui.Legend([]ui.Part{parts[2], parts[1], {N: n[done], Color: ui.Green, Label: "done"}}),
 		ui.S(fmt.Sprintf("   · %s across %s", plural(total, "comment", ""), plural(len(m.groups), "open PR", "")), ui.Dim))
-	right := ui.L(ui.S(map[bool]string{true: "H hide done", false: "H show done"}[m.showDone], ui.Dim))
+	right := ui.L(ui.S(map[bool]string{true: "T by pull request", false: "T by time"}[m.byTime]+" · "+map[bool]string{true: "H hide done", false: "H show done"}[m.showDone], ui.Dim))
 	if m.loading && len(m.groups) > 0 {
 		right = append(append(ui.Busy("refreshing"), ui.Gap(2)), right...)
 	}
@@ -871,7 +900,10 @@ func (m *Model) line(r row, cursor bool, w int) string {
 		mark = ui.S("◆ ", ui.FgS(ui.Magenta))
 	}
 	l := ui.L(bar, ui.Gap(3))
-	if reply {
+	if r.flat {
+		l = ui.L(bar, ui.Gap(1))
+	}
+	if reply && !r.flat {
 		l = append(append(l, ui.Gap(2)), ui.TreeGuide(1, nil, r.last, true)...)
 	}
 	l = append(l, mark, ui.Raw(" "+kindEmoji(it.Inbox)+" "), ui.User(it.Author, who))
@@ -879,7 +911,10 @@ func (m *Model) line(r row, cursor bool, w int) string {
 		l = append(l, ui.S(" "+it.why.Label, ui.Dim))
 	}
 	l = append(l, ui.Gap(2))
-	if t := it.Thread; t != nil && !reply {
+	if r.flat {
+		l = append(l, ui.S(fmt.Sprintf("%s#%d ", shortRepo(g.pr.Repo), g.pr.Number), ui.FgS(ui.Cyan)))
+	}
+	if t := it.Thread; t != nil && (!reply || r.flat) {
 		l = append(l, ui.S(fmt.Sprintf("%s:%d ", t.Path[strings.LastIndex(t.Path, "/")+1:], t.Line), ui.FgS(ui.Teal)))
 	}
 	body := ui.Excerpt(it.Body)
@@ -888,11 +923,18 @@ func (m *Model) line(r row, cursor bool, w int) string {
 	}
 	l = append(l, ui.S(strings.Join(strings.Fields(body), " "), text))
 	right := ui.Age(it.At, true)
-	if !reply && m.folded[it.ID] {
+	if r.flat && w >= flatTitleW { // room to say what it's about, too
+		right = append(ui.L(ui.S("  "+ui.Truncate(g.pr.Title, w/4)+"  ", ui.Dim)), right...)
+	}
+	if !reply && !r.flat && m.folded[it.ID] {
 		right = append(ui.L(ui.S(fmt.Sprintf(" ▸ %s ", plural(len(c.replies), "reply", "")), ui.FgS(ui.Blue))), right...)
 	}
 	return ui.Spread(l, right, w, bg)
 }
+
+// flatTitleW is the narrowest list that has room for pull requests' titles
+// beside the comments on them.
+const flatTitleW = 110
 
 func (m *Model) prLine(g group, bar ui.Seg, bg color.Color, w int) string {
 	fold := "▾ "

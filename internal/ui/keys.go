@@ -71,6 +71,8 @@ var K = struct {
 	PR struct{ Title, Merge, Draft, Submit, Zen, Squash, MergeCommit, Rebase, Approve, RequestChanges Key }
 	// Reviews is the dashboard's own.
 	Reviews struct{ FoldStack Key }
+	// Inbox is the list of comments' own.
+	Inbox struct{ ByTime Key }
 	// Conversation is a pull request's discussion.
 	Conversation struct{ Read, ShowInDiff, Close, NextItem, PrevItem Key }
 	// Diff is the files changed: panes, files, and vim motions.
@@ -131,6 +133,7 @@ var K = struct {
 		Approve: key("ctrl+y"), RequestChanges: key("ctrl+x"),
 	},
 	Reviews: struct{ FoldStack Key }{FoldStack: key("enter", "l", "space")},
+	Inbox:   struct{ ByTime Key }{ByTime: key("T")},
 	Conversation: struct{ Read, ShowInDiff, Close, NextItem, PrevItem Key }{
 		Read: key("enter"), ShowInDiff: key("d"), Close: key("esc", "h", "left", "q"),
 		NextItem: key("n", "J"), PrevItem: key("p", "K"),
