@@ -653,6 +653,96 @@ func (m *Model) showCommit(sha string) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
+// Goto opens the run, job, step or log line a link goes to, on the commit
+// it ran on.
+func (m *Model) Goto(p gh.Place) (tea.Cmd, bool) {
+	if m.s.Checks == nil {
+		return nil, m.s.ChecksErr != nil
+	}
+	if p.Run == 0 && p.Job == 0 {
+		return nil, true // the tab will do
+	}
+	m.ensure()
+	wf, sha := m.runOf(p)
+	if wf < 0 {
+		return ui.Toast("that run isn't one of this pull request's latest"), true
+	}
+	var load tea.Cmd
+	if sha != m.shownSHA() {
+		load = m.showCommit(sha)
+	}
+	m.search.Clear()
+	w := m.workflow(wf)
+	if p.Run != 0 && w.ID != p.Run {
+		m.landOn(row{kind: rowWorkflow, wf: wf})
+		return tea.Batch(load, m.follow(), ui.Toast("that run has been replaced by a later one")), true
+	}
+	if p.Job == 0 {
+		m.landOn(row{kind: rowWorkflow, wf: wf})
+		return load, true
+	}
+	if jobs, asked := m.runs[w.ID]; asked && jobs == nil {
+		return load, false // loading
+	}
+	ji := slices.IndexFunc(w.Jobs, func(j gh.Job) bool { return j.ID == p.Job })
+	if ji < 0 {
+		m.landOn(row{kind: rowWorkflow, wf: wf})
+		return tea.Batch(load, ui.Toast("that job has been run again since")), true
+	}
+	r := row{kind: rowJob, wf: wf, job: ji}
+	if si := slices.IndexFunc(w.Jobs[ji].Steps, func(s gh.Step) bool { return s.Number == p.Step }); si >= 0 {
+		r.kind, r.step = rowStep, si
+	}
+	m.landOn(r)
+	load = tea.Batch(load, m.follow())
+	l, asked := m.logs[p.Job]
+	switch {
+	case p.Line <= 1: // the step itself
+		return load, true
+	case asked && l == nil:
+		return load, false // loading
+	case m.hasLog():
+		m.enterLog()
+		m.log.Reveal(l.line(w.Jobs[ji], p.Step, p.Line))
+	}
+	return load, true
+}
+
+// runOf is the workflow p's run is of, and the commit it ran on; -1 if
+// it's none of them.
+func (m *Model) runOf(p gh.Place) (wf int, sha string) {
+	for i, w := range m.s.Checks.Workflows {
+		if w.ID == p.Run || p.Run == 0 && slices.ContainsFunc(w.Jobs, func(j gh.Job) bool { return j.ID == p.Job }) {
+			return i, w.SHA
+		}
+	}
+	for i, w := range m.s.Checks.Workflows {
+		for _, r := range w.Runs {
+			if r.ID == p.Run {
+				return i, r.SHA
+			}
+		}
+	}
+	return -1, ""
+}
+
+// landOn puts the cursor on r, unfolding what it's in.
+func (m *Model) landOn(r row) {
+	m.leaveLog()
+	in := []row{{kind: rowWorkflow, wf: r.wf}}
+	if r.kind == rowStep {
+		in = append(in, row{kind: rowJob, wf: r.wf, job: r.job})
+	}
+	for _, p := range in {
+		if r.kind != rowWorkflow && m.folded(p) {
+			m.folds.Toggle(m.key(p))
+		}
+	}
+	m.relayout()
+	k := m.key(r)
+	m.list.Land(func(i int) bool { return m.key(m.rows[i]) == k })
+}
+
 // rerunnable is the shown run of the workflow the cursor is in, if it
 // failed.
 func (m *Model) rerunnable() (gh.Workflow, bool) {

@@ -62,8 +62,8 @@ func (r Root) Shots() []ui.Shot {
 			Featured: "Read any pull request's description from wherever you are, without losing your place.",
 			Doc:      "Opens the description of the pull request you're on, in front of whatever you're doing: the one that's open, on any of its tabs and in zen mode, or the one selected in Updates, Reviews or the inbox. It's the description as you'd read it in the [conversation](@pullrequest/conversation): `/` finds, `]` and `enter` tick tasks and open sections. `i` again, or `esc`, puts you back where you were."},
 		{Name: "open-link", Title: "Open a link", Icon: "🎫", KeyLabel: ui.K.App.GoTo.Label(), Pkg: "app", Keys: ui.K.App.GoTo.Press(), Type: "acme/api#412",
-			Featured: "Someone sent you a pull request? Paste the link, anywhere, and it opens.",
-			Doc:      "Opens the pull request a link goes to. You don't need the key: paste the link on any screen and it opens. `O` gives you a field to type in. It finds the link in the middle of a pasted message, takes any page of the pull request (`/files`, a comment), Graphite's links, and `owner/repo#12`. `gh review <link>` starts there."},
+			Featured: "Paste any link, anywhere: a pull request, a comment, a line of code or of a failing log. It opens right there.",
+			Doc:      "Opens what a link goes to, at the exact spot: a pull request, a comment, thread or review, a file or line of the diff, or a workflow run, job, step or line of its log. Whatever `y` copies, this opens, and so do links copied from GitHub. You don't need the key: paste the link on any screen. `O` gives you a field to type in. It finds the link in the middle of a pasted message, and also takes Graphite's links and `owner/repo#12`. `gh review <link>` starts there."},
 		{Name: "update-available", Title: "Updates", Icon: "⬆️", Pkg: "app", Msg: updateFoundMsg{demoRelease},
 			Doc: "When a new version is released, its notes open on launch: `u` upgrades in place, `s` skips that version, `esc` asks again next time. `gh review update` does the same from the shell."},
 	}

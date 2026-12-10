@@ -23,7 +23,7 @@ const usage = `gh-review: a TUI for GitHub pull request reviews
 
 Usage:
   gh review            open the TUI
-  gh review <link>     open a pull request: its link, or owner/repo#12
+  gh review <link>     open a pull request, or a comment, line or job on one; or owner/repo#12
   gh review update     install the latest release
   gh review version    print the version
   gh review --demo     try it on a simulated project (no login needed)

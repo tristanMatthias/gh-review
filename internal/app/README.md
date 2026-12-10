@@ -94,9 +94,9 @@ Opens the description of the pull request you're on, in front of whatever you're
 
 ### 🎫 Open a link <kbd>O</kbd>
 
-<!-- featured: Someone sent you a pull request? Paste the link, anywhere, and it opens. -->
+<!-- featured: Paste any link, anywhere: a pull request, a comment, a line of code or of a failing log. It opens right there. -->
 
-Opens the pull request a link goes to. You don't need the key: paste the link on any screen and it opens. `O` gives you a field to type in. It finds the link in the middle of a pasted message, takes any page of the pull request (`/files`, a comment), Graphite's links, and `owner/repo#12`. `gh review <link>` starts there.
+Opens what a link goes to, at the exact spot: a pull request, a comment, thread or review, a file or line of the diff, or a workflow run, job, step or line of its log. Whatever `y` copies, this opens, and so do links copied from GitHub. You don't need the key: paste the link on any screen. `O` gives you a field to type in. It finds the link in the middle of a pasted message, and also takes Graphite's links and `owner/repo#12`. `gh review <link>` starts there.
 
 ![Open a link](screenshots/open-link.svg)
 

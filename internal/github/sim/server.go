@@ -35,7 +35,7 @@ var (
 	opName   = regexp.MustCompile(`^(query|mutation)\s+(\w+)`)
 	pullPath = regexp.MustCompile(`/repos/([^/]+/[^/]+)/pulls/(\d+)$`)
 	filePath = regexp.MustCompile(`/repos/([^/]+/[^/]+)/contents/(.+)$`)
-	ciPath   = regexp.MustCompile(`/repos/([^/]+/[^/]+)/(actions/runs|actions/runs/(\d+)/jobs|actions/runs/(\d+)/rerun-failed-jobs|actions/jobs/(\d+)/logs|commits/(\w+)/check-runs|commits/(\w+)/statuses)$`)
+	ciPath   = regexp.MustCompile(`/repos/([^/]+/[^/]+)/(actions/runs|actions/runs/(\d+)/jobs|actions/runs/(\d+)/rerun-failed-jobs|actions/jobs/(\d+)/logs|commits/(\w+)/check-runs|commits/(\w+)/statuses|actions/runs/(\d+)|actions/jobs/(\d+)|commits/(\w+)/pulls)$`)
 )
 
 // RoundTrip makes World an http.RoundTripper standing in for api.github.com.
@@ -259,7 +259,7 @@ func (w *World) summary(p *PR) obj {
 }
 
 func (w *World) commentNode(p *PR, c Comment) obj {
-	return obj{"id": c.ID, "body": c.Body, "url": p.url() + "#" + c.ID, "createdAt": c.At, "author": actor(c.Author), "reactionGroups": w.reactions(c.Reactions),
+	return obj{"id": c.ID, "body": c.Body, "url": p.url() + "#issuecomment-" + c.ID, "createdAt": c.At, "author": actor(c.Author), "reactionGroups": w.reactions(c.Reactions),
 		"viewerDidAuthor": c.Author.Login == w.Viewer.Login, "viewerCanUpdate": c.Author.Login == w.Viewer.Login}
 }
 
@@ -280,7 +280,7 @@ func (w *World) threadNode(p *PR, t Thread, last int) obj {
 	nodes := make([]obj, len(cs))
 	for i, c := range cs {
 		n := w.commentNode(p, c)
-		n["diffHunk"] = t.Hunk
+		n["url"], n["diffHunk"] = p.url()+"#discussion_r"+c.ID, t.Hunk
 		if t.ReviewID != "" {
 			n["pullRequestReview"] = obj{"id": t.ReviewID}
 		} else {
@@ -662,6 +662,26 @@ func (w *World) actions(r *http.Request, repo string, m []string) *http.Response
 		return ok(obj{"check_runs": out})
 	case m[7] != "":
 		return ok([]obj{})
+	case m[8] != "":
+		if p, run := find(id(m[8])); run != nil {
+			return ok(obj{"id": run.ID, "head_sha": run.SHA, "pull_requests": []obj{{"number": p.Number}}})
+		}
+	case m[9] != "":
+		for _, p := range w.PRs {
+			for _, run := range p.Runs {
+				for _, j := range run.Jobs {
+					if p.Repo == repo && j.ID == id(m[9]) {
+						return ok(obj{"id": j.ID, "run_id": run.ID, "head_sha": run.SHA})
+					}
+				}
+			}
+		}
+	case m[10] != "":
+		out := []obj{}
+		if p := bySHA(m[10]); p != nil {
+			out = append(out, obj{"number": p.Number, "state": strings.ToLower(p.State), "head": obj{"sha": p.sha()}})
+		}
+		return ok(out)
 	}
 	return reply(r, 404, `{"message":"Not Found"}`)
 }

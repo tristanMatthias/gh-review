@@ -197,8 +197,15 @@ func historySearch(words string) string {
 	return q
 }
 
-// Find is the pull request r names.
+// Find is the pull request r names, or that what it names is on.
 func (c *Client) Find(r Ref) (PullRequest, error) {
+	if r.Number == 0 {
+		n, err := c.pullOf(r)
+		if err != nil {
+			return PullRequest{}, err
+		}
+		r.Number = n
+	}
 	var q findQuery
 	owner, name, _ := strings.Cut(r.Repo, "/")
 	err := c.gql.Query("Find", &q, map[string]any{"owner": graphql.String(owner), "name": graphql.String(name), "number": graphql.Int(r.Number)})
