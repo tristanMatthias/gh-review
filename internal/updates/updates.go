@@ -438,8 +438,9 @@ const Repo = "https://github.com/tristanMatthias/gh-review"
 
 func (m *Model) View() *lipgloss.Layer {
 	root := m.view()
-	if seaSetting.Get(true) {
-		root.AddLayers(lipgloss.NewLayer(m.sea.View(m.w, m.h)).Z(-1)) // behind everything
+	m.sea.On = seaSetting.Get(true) // it fades out, or in
+	if sea := m.sea.View(m.w, m.h); sea != "" {
+		root.AddLayers(lipgloss.NewLayer(sea).Z(-1)) // behind everything
 	}
 	credit := ui.Hyperlink("gh-review", Repo, ui.Soft.Bold(true)) + ui.Hyperlink(" by Tristan Matthias", Repo, ui.Dim)
 	return root.AddLayers(lipgloss.NewLayer(credit).X(max(0, (m.w-lipgloss.Width(credit))/2)).Y(max(0, m.h-1)))
@@ -451,7 +452,7 @@ func (m *Model) view() *lipgloss.Layer {
 	case m.err != nil && len(m.all) == 0:
 		return root.AddLayers(lipgloss.NewLayer(ui.Failed(m.err, m.w)).Y(1))
 	case m.loading && len(m.all) == 0:
-		return m.place(root, m.skeleton())
+		return m.skeleton(root)
 	case len(m.cards) == 0:
 		return m.place(root, lipgloss.JoinVertical(lipgloss.Center, m.greetingLine(), "", "", m.caughtUp()))
 	}
@@ -494,7 +495,15 @@ func (m *Model) greetingLine() string {
 func (m *Model) place(root *lipgloss.Layer, block string) *lipgloss.Layer {
 	x := max(0, (m.w-lipgloss.Width(block))/2)
 	y := max(0, (m.h-lipgloss.Height(block))/2)
-	return root.AddLayers(lipgloss.NewLayer(block).X(x).Y(y))
+	// a line at a time, without the spaces that pad it: they'd hide the sea
+	for i, line := range strings.Split(block, "\n") {
+		trimmed := strings.TrimLeft(line, " ")
+		lead := len(line) - len(trimmed)
+		if trimmed = strings.TrimRight(trimmed, " "); trimmed != "" {
+			root.AddLayers(lipgloss.NewLayer(trimmed).X(x + lead).Y(y + i))
+		}
+	}
+	return root
 }
 
 // header is the line over the cards: how many need you, by kind.
@@ -626,7 +635,7 @@ func (m *Model) caughtUp() string {
 
 // skeleton is the cards still to come, shimmering on flat cards where the
 // real ones will be.
-func (m *Model) skeleton() string {
+func (m *Model) skeleton(root *lipgloss.Layer) *lipgloss.Layer {
 	cw, c := m.cardW(), m.cols()
 	card := func(i int) string {
 		p := ui.Panel{Fill: ui.BgRaised, PadX: 2, PadY: 1, Card: true}
@@ -635,18 +644,15 @@ func (m *Model) skeleton() string {
 		lines := []string{line(ui.SkelBarOn(16, i, bg)), line(""), line(ui.SkelTextOn(in*3/4, i+1, bg)), line(ui.SkelTextOn(in/2, i+2, bg)), line(ui.SkelTextOn(in*2/3, i+3, bg)), line(""), line("")}
 		return p.Render(lines, cw)
 	}
-	var rows []string
+	// each card its own layer, so the sea shows in the gaps
+	gw, gh := c*cw+(c-1)*gapX, 2*cardH+gapY
+	left, top := max(0, (m.w-gw)/2), max(0, (m.h-gh)/2)
 	for r := range 2 {
-		var row []string
 		for i := range c {
-			row = append(row, card(r*c+i))
-			if i < c-1 {
-				row = append(row, strings.Repeat(" ", gapX))
-			}
+			root.AddLayers(lipgloss.NewLayer(card(r*c + i)).X(left + i*(cw+gapX)).Y(top + r*(cardH+gapY)))
 		}
-		rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top, row...), "")
 	}
-	return lipgloss.JoinVertical(lipgloss.Left, rows...)
+	return root
 }
 
 // greetY is the greeting's line, given the counts start at top: halfway

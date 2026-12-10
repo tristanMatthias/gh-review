@@ -5,6 +5,7 @@ import (
 	"runtime"
 	"strconv"
 	"sync"
+	"time"
 	"unsafe"
 
 	"github.com/lucasb-eyer/go-colorful"
@@ -21,6 +22,10 @@ import (
 // neighbouring pixels' heights rather than more samples.
 type Ocean struct {
 	Strength float64 // how far from the background towards the sea, 0–1
+	On       bool    // showing: it fades in when set, out when not
+
+	fade float64   // 0–1, how far it's faded in
+	seen time.Time // when the fade last moved
 
 	mu    sync.Mutex
 	w, h  int
@@ -29,17 +34,38 @@ type Ocean struct {
 	rays  *rays
 }
 
+const oceanFade = 600 * time.Millisecond
+
 // View is the latest sea w×h cells, at once: the next frame is worked
 // out in the background, on every core, and shows on the redraw after
 // it's done. Drawing it keeps the app animating.
 func (o *Ocean) View(w, h int) string {
-	animating.Store(true)
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	if w <= 0 || h <= 0 {
+	now := Now()
+	// ease the fade towards on or off, over oceanFade
+	step := 1.0
+	if !o.seen.IsZero() {
+		step = float64(now.Sub(o.seen)) / float64(oceanFade)
+	}
+	o.seen = now
+	if o.On {
+		o.fade = min(1, o.fade+max(0, step))
+	} else {
+		o.fade = max(0, o.fade-max(0, step))
+	}
+	if o.fade == 0 || w <= 0 || h <= 0 { // gone: nothing to draw or work out
+		o.frame = ""
 		return ""
 	}
-	now := Now()
+	animating.Store(true)
+	// fading in eases out: quick, then settling; fading out eases in:
+	// lingering, then gone
+	shown := 1 - (1-o.fade)*(1-o.fade)*(1-o.fade)
+	if !o.On {
+		p := 1 - o.fade
+		shown = 1 - p*p*p
+	}
 	resized := o.w != w || o.h != h
 	if resized {
 		o.w, o.h = w, h
@@ -47,7 +73,11 @@ func (o *Ocean) View(w, h int) string {
 	}
 	if !o.busy {
 		o.busy = true
-		r, strength := o.rays, o.Strength
+		strength := o.Strength
+		if strength == 0 {
+			strength = 0.3
+		}
+		r, strength := o.rays, strength*shown
 		t := float64(now.UnixMilli()%(24*3_600_000)) / 1000
 		hour := now.Hour()
 		if resized || o.frame == "" { // nothing to show yet: wait for it
@@ -212,9 +242,6 @@ func (r *rays) render(w, h int, t float64, hour int, strength float64) string {
 	light := seaAt(hour)
 	sx, sy, sz := norm3(light.sunDir[0], light.sunDir[1], light.sunDir[2])
 	bg := palette.Load().bg
-	if strength == 0 {
-		strength = 0.3
-	}
 	parallel(ph, func(j int) {
 		for k := j * pw; k < (j+1)*pw; k++ {
 			r.ht[k] = seaHeight(r.x[k], r.z[k], t, r.iters[k]) * waveDepth
