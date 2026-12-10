@@ -66,6 +66,9 @@ func (w *World) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		return reply(r, 404, `{"message":"Not Found"}`), nil
 	}
+	if m := mergePath.FindStringSubmatch(r.URL.Path); m != nil {
+		return w.mergeAsync(r, m), nil
+	}
 	if m := ciPath.FindStringSubmatch(r.URL.Path); m != nil {
 		return w.actions(r, m[1], m), nil
 	}
@@ -130,6 +133,9 @@ func (w *World) query(op string, vars map[string]any) (any, error) {
 			return nil, fmt.Errorf("could not resolve to a PullRequest with the number of %d", int(n))
 		}
 		return obj{"repository": obj{"pullRequest": w.summary(p)}}, nil
+	case "Stack":
+		id, _ := vars["id"].(string)
+		return obj{"node": w.stackNode(id)}, nil
 	case "Description":
 		id, _ := vars["id"].(string)
 		p := w.pr(id)
@@ -520,6 +526,8 @@ func (w *World) mutate(op string, input any) error {
 			return fmt.Errorf("pull request is still a draft")
 		case p.Mergeable == "CONFLICTING":
 			return fmt.Errorf("pull request is not mergeable: it has conflicts")
+		case w.stackOf(p.ID) != nil:
+			return fmt.Errorf("pull request is part of a stack")
 		}
 		p.State, p.Updated = "MERGED", now
 	case "ConvertPullRequestToDraft", "MarkPullRequestReadyForReview":

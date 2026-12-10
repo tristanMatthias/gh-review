@@ -75,14 +75,17 @@ func (s *Session) Load() tea.Cmd {
 			wg     sync.WaitGroup
 			detail *gh.Detail
 			raw    string
+			stack  gh.Stack
 			e1, e2 error
 		)
 		wg.Go(func() { detail, e1 = s.GH.Detail(s.PR.ID) })
 		wg.Go(func() { raw, e2 = s.GH.Diff(s.PR.Repo, s.PR.Number) })
+		wg.Go(func() { stack, _ = s.GH.Stack(s.PR.ID) }) // merging asks again, and minds if it's wrong
 		wg.Wait()
 		if e1 != nil {
 			return LoadedMsg{S: s, Err: e1}
 		}
+		detail.Stack = stack
 		if e2 != nil {
 			return LoadedMsg{S: s, Detail: detail, Err: fmt.Errorf("diff: %w", e2)}
 		}
@@ -303,8 +306,20 @@ func (s *Session) Submit(event gh.ReviewEvent, body string) tea.Cmd {
 // the headline, the rest the body; empty leaves GitHub's default.
 func (s *Session) Merge(method gh.MergeMethod, message string) tea.Cmd {
 	head, body, _ := strings.Cut(strings.TrimSpace(message), "\n")
-	return s.do("merged #"+fmt.Sprint(s.PR.Number), func() error {
-		return s.GH.Merge(s.PR.ID, method, strings.TrimSpace(head), strings.TrimSpace(body))
+	pr, stack := s.PR, s.Detail.Stack
+	return tea.Batch(ui.Toast("merging…"), func() tea.Msg {
+		queued, err := s.GH.Merge(pr, stack, method, strings.TrimSpace(head), strings.TrimSpace(body))
+		if err != nil {
+			return ui.ToastMsg{Text: err.Error(), Err: true}
+		}
+		what := fmt.Sprintf("#%d", pr.Number)
+		if n := len(stack.Below); n > 0 {
+			what += fmt.Sprintf(" and %d below it", n)
+		}
+		if queued {
+			return MutatedMsg{S: s, Text: what + " in the merge queue"}
+		}
+		return MutatedMsg{S: s, Text: "merged " + what}
 	})
 }
 
