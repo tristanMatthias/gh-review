@@ -4,6 +4,7 @@
 package session
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -28,6 +29,8 @@ type Session struct {
 	Loading   bool
 	Err       error
 	Version   int // bumps whenever anything changes, so views can memoise
+
+	ticks ticks
 }
 
 type (
@@ -182,6 +185,91 @@ func (s *Session) EditDescription() tea.Cmd {
 func (s *Session) EditTitle() tea.Cmd {
 	return s.edit(ui.EditRequest{Title: fmt.Sprintf("Edit the title of #%d", s.PR.Number), Label: "title", Text: s.PR.Title, OneLine: true,
 		Save: func(b string) error { return s.GH.EditTitle(s.PR.ID, b) }})
+}
+
+// A Text is something you may change the tasks of: whose body it is, and
+// how to save it.
+type Text struct {
+	ID   string
+	Save func(id, body string) error
+}
+
+// body is where a text is kept.
+func (s *Session) body(id string) *string {
+	d := s.Detail
+	if d == nil {
+		return nil
+	}
+	if id == s.PR.ID {
+		return &d.Body
+	}
+	for i := range d.IssueComments {
+		if c := &d.IssueComments[i]; c.ID == id {
+			return &c.Body
+		}
+	}
+	for i := range d.Reviews {
+		if r := &d.Reviews[i]; r.ID == id {
+			return &r.Body
+		}
+	}
+	for i := range d.Threads {
+		for j := range d.Threads[i].Comments {
+			if c := &d.Threads[i].Comments[j]; c.ID == id {
+				return &c.Body
+			}
+		}
+	}
+	return nil
+}
+
+// ticks are the tasks on their way to GitHub, one at a time: each is a
+// change to a whole text, so two at once would undo one another.
+type ticks struct {
+	sync.Mutex
+	saving sync.Mutex
+	want   map[string]bool // as last set, by text and line
+}
+
+// SetTask ticks a task at once and saves it in the background, to the text
+// as it is on GitHub by then, so nobody's edits are lost. It's undone if
+// that fails.
+func (s *Session) SetTask(t Text, p ui.MarkdownPart, on bool) tea.Cmd {
+	set := func(on bool) {
+		if b := s.body(t.ID); b != nil {
+			*b, _ = ui.SetTask(*b, p, on)
+			s.Version++
+		}
+	}
+	set(on)
+	key := t.ID + " " + p.Key()
+	s.ticks.Lock()
+	if s.ticks.want == nil {
+		s.ticks.want = map[string]bool{}
+	}
+	s.ticks.want[key] = on
+	s.ticks.Unlock()
+	return func() tea.Msg {
+		s.ticks.saving.Lock()
+		defer s.ticks.saving.Unlock()
+		s.ticks.Lock()
+		on := s.ticks.want[key] // changed your mind while the last one was saving
+		s.ticks.Unlock()
+		now, err := s.GH.Body(t.ID)
+		if err == nil {
+			next, ok := ui.SetTask(now, p, on)
+			switch {
+			case !ok:
+				err = errors.New("that task has changed on GitHub: R to refresh")
+			case next != now:
+				err = t.Save(t.ID, next)
+			}
+		}
+		if err != nil {
+			return UndoMsg{S: s, Err: err, Undo: func() { set(!on) }}
+		}
+		return nil
+	}
 }
 
 // EditDraft changes a pending comment, which is only here so far.

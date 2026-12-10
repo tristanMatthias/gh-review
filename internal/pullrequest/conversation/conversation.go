@@ -30,11 +30,12 @@ type Model struct {
 	rows []row
 	list ui.List
 
-	reading string    // key of the item open in the reader; "" = list
-	reader  ui.Pager  // the open item, when reading
-	search  ui.Search // narrows the list
-	rstarts []int     // first reader line of each comment
-	rbuilt  [3]any    // (key, version, width) the reader lines were built for
+	reading string                      // key of the item open in the reader; "" = list
+	reader  ui.MarkdownPager            // the open item, when reading
+	search  ui.Search                   // narrows the list
+	texts   map[string]*ui.MarkdownView // by comment: what's folded and selected
+	rstarts []int                       // first reader line of each comment
+	rbuilt  [3]any                      // (key, version, width) the reader lines were built for
 
 	focus *[2]string // pending Focus, applied once the PR has loaded
 
@@ -46,7 +47,7 @@ type Model struct {
 var filterSetting = state.Setting[int]{Key: "conversation.filter"}
 
 func New(s *session.Session) *Model {
-	return &Model{s: s, version: -1, reader: ui.NewPager(), search: ui.NewSearch("search", "author, text, file…"), toggled: ui.Folds{}, filter: filterSetting.Get(0) % len(filters)}
+	return &Model{s: s, version: -1, reader: ui.MarkdownPager{Pager: ui.NewPager()}, texts: map[string]*ui.MarkdownView{}, search: ui.NewSearch("search", "author, text, file…"), toggled: ui.Folds{}, filter: filterSetting.Get(0) % len(filters)}
 }
 
 // ---- keymaps: navigation differs per mode, actions are shared ----
@@ -90,7 +91,7 @@ var listKeys = append(append(ui.ListKeys(func(m *Model) *ui.List { return &m.lis
 		When: func(m *Model) bool { return m.search.Query() != "" }, Do: func(m *Model) tea.Cmd { m.search.Clear(); m.refilter(m.curRow()); return nil }},
 }...), actions...)
 
-var readerKeys = append(slices.Concat(ui.PagerKeys(func(m *Model) *ui.Pager { return &m.reader }), ui.Keymap[*Model]{
+var readerKeys = append(slices.Concat(ui.MarkdownKeys(func(m *Model) *ui.MarkdownPager { return &m.reader }, (*Model).redraw), ui.PagerKeys(func(m *Model) *ui.Pager { return &m.reader.Pager }), ui.Keymap[*Model]{
 	{Key: ui.K.Conversation.NextItem, Help: "next", Icon: "⏭️", Doc: "Reads the next item without going back to the list. `p` reads the previous one.", Label: "n/p", Do: func(m *Model) tea.Cmd { m.step(1); return nil }},
 	{Key: ui.K.Conversation.PrevItem, Hidden: true, Do: func(m *Model) tea.Cmd { m.step(-1); return nil }},
 	{Key: ui.K.Conversation.Close, Help: "list", Icon: "🔙", Doc: "Closes the reader and goes back to the list.", Label: "esc", Do: func(m *Model) tea.Cmd { m.reading = ""; return nil }},
@@ -156,6 +157,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 			m.setFilter(msg.Index)
 		case "cback":
 			m.reading = ""
+		case "creader":
+			cmd := m.reader.Click(msg.Y)
+			m.redraw()
+			return cmd, true
 		case "clist":
 			m.list.Click(msg.Y)
 			if msg.Double {
@@ -195,15 +200,22 @@ func (m *Model) ensure() {
 		if key != m.rbuilt {
 			m.rbuilt = key
 			if it, ok := m.find(m.reading); ok {
-				var lines []string
-				lines, m.rstarts = m.renderReader(it)
-				m.reader.SetLines(lines)
+				p := m.renderReader(it)
+				m.rstarts = p.starts
+				m.reader.SetTexts(p.lines, p.texts)
 			} else {
 				m.reading = ""
 			}
 		}
 		m.reader.Resize(m.readerH())
 	}
+}
+
+// redraw draws the reader again, after something in it was selected, ticked
+// or folded.
+func (m *Model) redraw() {
+	m.rbuilt = [3]any{}
+	m.ensure()
 }
 
 func (m *Model) refilter(keep rowKey) {
@@ -345,6 +357,7 @@ func (m *Model) open() tea.Cmd {
 	if it := m.cur(); it != nil {
 		reply := m.curReply()
 		m.reading = it.key
+		m.reader.Blur()
 		m.reader.Top()
 		m.ensure()
 		if reply < len(m.rstarts) {
@@ -396,7 +409,7 @@ func (m *Model) reply() tea.Cmd {
 		}
 		return ui.Compose(ui.ComposeRequest{
 			Title:   fmt.Sprintf("Reply on %s:%d", t.Path, t.Line),
-			Context: quote(last.Author, last.CreatedAt, last.Body, cw),
+			Context: quote(last.Author, last.CreatedAt, ui.Markdown{Repo: m.s.PR.RepoURL(), Path: t.Path, Was: t.Was()}.Lines(last.Body, cw-2), cw),
 			Actions: []ui.ComposeAction{{Key: ui.K.Write.Send, Label: "reply", Do: func(b string) tea.Cmd { return m.s.Reply(t.ID, b) }}},
 		})
 	}
@@ -450,11 +463,10 @@ func (m *Model) editor() func() tea.Cmd {
 	return nil
 }
 
-func quote(author string, at time.Time, body string, w int) []string {
+func quote(author string, at time.Time, lines []string, w int) []string {
 	out := []string{ui.Byline(author, at).Render(w, nil)}
-	lines := strings.Split(ui.Markdown(body, w-2), "\n")
 	if len(lines) > 8 {
-		lines = append(lines[:8], ui.Dim.Render("…"))
+		lines = append(slices.Clone(lines[:8]), ui.Dim.Render("…"))
 	}
 	for _, l := range lines {
 		out = append(out, ui.FgS(ui.Border).Render("│ ")+l)

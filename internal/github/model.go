@@ -3,7 +3,10 @@
 // types — nothing outside this package knows GraphQL exists.
 package github
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 type (
 	PRState        string
@@ -77,6 +80,12 @@ type PullRequest struct {
 	Roles                        Role
 }
 
+// RepoURL is the repository's page.
+func (p PullRequest) RepoURL() string {
+	u, _, _ := strings.Cut(p.URL, "/pull/")
+	return u
+}
+
 // Reaction is one of GitHub's reactions, by its GraphQL name.
 type Reaction string
 
@@ -138,6 +147,27 @@ func (t Thread) Latest() (Comment, bool) {
 		}
 	}
 	return Comment{}, false
+}
+
+// Was is the lines the thread is on as they are in the pull request, which
+// a suggested change replaces: the end of its hunk. None if the thread no
+// longer maps onto the diff, or is on lines that were deleted.
+func (t Thread) Was() []string {
+	if t.Line == 0 || t.Side == SideLeft {
+		return nil
+	}
+	n := 1
+	if t.StartLine > 0 {
+		n = t.Line - t.StartLine + 1
+	}
+	var out []string
+	for l := range strings.Lines(t.DiffHunk) {
+		l = strings.TrimRight(l, "\r\n")
+		if l == "" || l[0] == ' ' || l[0] == '+' {
+			out = append(out, strings.TrimPrefix(strings.TrimPrefix(l, " "), "+"))
+		}
+	}
+	return out[max(0, len(out)-n):]
 }
 
 func (t Thread) At() time.Time {

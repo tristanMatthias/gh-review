@@ -44,7 +44,10 @@
 //	Age          3h, dimmed                                      people.go
 //	Skel*        loading placeholders that shimmer               skeleton.go
 //	Busy         a spinner and what's going on                   skeleton.go
-//	Markdown     rendered markdown in the palette                markdown.go
+//	Markdown     GitHub's markdown as lines, at any width        markdown.go
+//	MarkdownView  one whose tasks tick and sections fold         markdown_view.go
+//	MarkdownPager  a Pager with texts in it; MarkdownKeys        markdown_view.go
+//	Language     highlighted code, in the diff and in markdown   code.go
 //	Help         the ? overlay and the footer's key bar          help.go
 //	Toast        a message in the footer                         screen.go
 //

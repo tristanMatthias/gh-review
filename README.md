@@ -83,7 +83,7 @@ Most behaviour is derived from data:
 
 ## Stack
 
-Bubble Tea v2 · Bubbles · Lip Gloss v2 (layers/compositor) · Glamour (markdown) ·
+Bubble Tea v2 · Bubbles · Lip Gloss v2 (layers/compositor) · Goldmark (markdown) ·
 Chroma (syntax) · go-gitdiff (diff parsing) · go-gh (auth + API).
 
 ## License

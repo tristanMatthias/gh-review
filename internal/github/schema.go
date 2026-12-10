@@ -198,6 +198,14 @@ type detailQuery struct {
 	} `graphql:"node(id: $id)"`
 }
 
+// bodyQuery is the text of anything that has one: a pull request, a
+// comment, a review.
+type bodyQuery struct {
+	Node struct {
+		Comment struct{ Body string } `graphql:"... on Comment"`
+	} `graphql:"node(id: $id)"`
+}
+
 type viewerQuery struct {
 	Viewer struct{ Login, Name string }
 }

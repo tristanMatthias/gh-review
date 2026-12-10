@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/alecthomas/chroma/v2"
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
 
 	gh "github.com/tristanmatthias/gh-review/internal/github"
@@ -177,9 +176,9 @@ func (m *Model) build(f *gitdiff.File, width int, split bool) []row {
 		return rows
 	}
 
-	lexer := lexerFor(p, "")
+	lang := ui.LanguageOf(p)
 	for _, frag := range f.TextFragments {
-		code := m.highlighted(lexer, frag)
+		code := m.highlighted(lang, frag)
 		header := fmt.Sprintf("@@ -%d,%d +%d,%d @@ %s", frag.OldPosition, frag.OldLines, frag.NewPosition, frag.NewLines, strings.TrimSpace(frag.Comment))
 		rows = append(rows, row{kind: rowHunk, text: header, draft: -1})
 		under := func(r row, locs ...location) { // a code row, then the cards anchored to it
@@ -289,11 +288,11 @@ func marks(ts []gh.Thread, ds []int) ui.Line {
 	return ui.L(ui.ResolvedBadge.Seg())
 }
 
-func (m *Model) highlighted(lexer chroma.Lexer, frag *gitdiff.TextFragment) []ui.Line {
+func (m *Model) highlighted(lang ui.Language, frag *gitdiff.TextFragment) []ui.Line {
 	if c, ok := m.hl[frag]; ok {
 		return c
 	}
-	c := highlightFragment(lexer, frag)
+	c := highlightFragment(lang, frag)
 	m.hl[frag] = c
 	return c
 }
@@ -351,7 +350,7 @@ func (m *Model) threadCard(t gh.Thread, width, gw int) []string {
 	body := []string{head.Render(inner, nil)}
 	for _, c := range t.Comments {
 		body = append(body, "", ui.Byline(c.Author, c.CreatedAt).Render(inner, nil))
-		body = append(body, ui.Markdown(c.Body, inner))
+		body = append(body, m.markdown(t).Lines(c.Body, inner)...)
 	}
 	help := []ui.HelpItem{{Key: ui.K.Write.Reply.Label(), Desc: "reply"}}
 	if _, ok := t.Latest(); ok {
@@ -364,12 +363,46 @@ func (m *Model) threadCard(t gh.Thread, width, gw int) []string {
 
 func (m *Model) draftCard(d gh.DraftThread, width, gw int) []string {
 	inner := m.cardInner(width, gw)
-	body := []string{
-		ui.L(ui.PendingBadge.Long(), ui.S("  submitted with your review (S)", ui.Dim)).Render(inner, nil),
-		ui.Markdown(d.Body, inner),
-		ui.HelpLine([]ui.HelpItem{{Key: ui.K.Write.Edit.Label(), Desc: "edit"}, {Key: ui.K.Write.Discard.Label(), Desc: "discard"}}, inner).Render(inner, nil),
-	}
+	body := []string{ui.L(ui.PendingBadge.Long(), ui.S("  submitted with your review (S)", ui.Dim)).Render(inner, nil)}
+	body = append(body, ui.Markdown{Repo: m.s.PR.RepoURL(), Path: d.Path, Was: m.newLines(d)}.Lines(d.Body, inner)...)
+	body = append(body, ui.HelpLine([]ui.HelpItem{{Key: ui.K.Write.Edit.Label(), Desc: "edit"}, {Key: ui.K.Write.Discard.Label(), Desc: "discard"}}, inner).Render(inner, nil))
 	return card(ui.Yellow, width, gw, body)
+}
+
+// markdown draws a thread's comments.
+func (m *Model) markdown(t gh.Thread) ui.Markdown {
+	return ui.Markdown{Repo: m.s.PR.RepoURL(), Path: t.Path, Was: t.Was()}
+}
+
+// newLines is the lines a pending comment is on, for a suggested change in
+// it to replace. None for lines that were deleted.
+func (m *Model) newLines(d gh.DraftThread) []string {
+	if d.Side == gh.SideLeft {
+		return nil
+	}
+	from := d.Line
+	if d.StartLine > 0 {
+		from = d.StartLine
+	}
+	var out []string
+	for _, f := range m.s.Files {
+		if f.NewName != d.Path {
+			continue
+		}
+		for _, frag := range f.TextFragments {
+			n := int(frag.NewPosition)
+			for _, l := range frag.Lines {
+				if l.Op == gitdiff.OpDelete {
+					continue
+				}
+				if n >= from && n <= d.Line {
+					out = append(out, strings.TrimRight(l.Line, "\r\n"))
+				}
+				n++
+			}
+		}
+	}
+	return out
 }
 
 func dirOf(p string) string {
