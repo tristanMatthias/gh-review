@@ -450,7 +450,7 @@ func (m *Model) View() *lipgloss.Layer {
 	left := max(0, (m.w-gw)/2)
 	root.AddLayers(lipgloss.NewLayer(head).X(left).Y(top))
 	if hello := m.greetingLine(); hello != "" && top >= 2 { // in the space above, the cards where they were
-		root.AddLayers(lipgloss.NewLayer(hello).X(max(0, (m.w-lipgloss.Width(hello))/2)).Y((top-1)/2))
+		root.AddLayers(lipgloss.NewLayer(hello).X(max(0, (m.w-lipgloss.Width(hello))/2)).Y(greetY(top)))
 	}
 	y0 := top + lipgloss.Height(head) + 1
 	for i, cd := range m.cards {
@@ -627,4 +627,12 @@ func (m *Model) skeleton() string {
 		rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top, row...), "")
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, rows...)
+}
+
+// greetY is the greeting's line, given the counts start at top: halfway
+// between the middle of the space above and the counts.
+func greetY(top int) int {
+	mid := (top - 1) / 2
+	gap := top - 1 - mid // lines between it and the counts, centred
+	return mid + gap/2
 }
