@@ -9,9 +9,10 @@ import (
 )
 
 // Pages are built from this package's components (see doc.go): they don't
-// draw their own boxes, spinners or text fields, or style plain text.
+// draw their own boxes, spinners or text fields, or style plain text, and
+// their keys come from K, never strings.
 func TestPagesUseComponents(t *testing.T) {
-	custom := regexp.MustCompile(`lipgloss\.NewStyle\(\)|RoundedBorder|NormalBorder|bubbles/v2/spinner|bubbles/v2/textinput|bubbles/v2/textarea`)
+	custom := regexp.MustCompile(`\.String\(\) ==|switch (msg|k|key)\.String\(\)|HelpItem\{\{?Key: "[^cdw‹]|Keys: \[\]string\{"|lipgloss\.NewStyle\(\)|RoundedBorder|NormalBorder|bubbles/v2/spinner|bubbles/v2/textinput|bubbles/v2/textarea`)
 	root := "../.."
 	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
 		if err != nil {

@@ -102,7 +102,7 @@ func TestInboxError(t *testing.T) {
 	d.Contains("✗")
 
 	clear(f.Fail) // the next refresh succeeds
-	d.Press("r")
+	d.Press("R")
 	d.Contains("PR 1")
 	d.Lacks("✗")
 }

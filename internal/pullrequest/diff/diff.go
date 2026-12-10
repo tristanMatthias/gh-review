@@ -94,32 +94,32 @@ func New(s *session.Session) *Model {
 // mode), {/} for blocks, ]c/[c for changes, ]]/[[ for hunks, / and ? to
 // search, : for commands.
 var diffKeys = ui.Keymap[*Model]{
-	{Keys: []string{"j", "down"}, Count: true, Label: "j/k", Help: "move", Icon: "↕️", Doc: "Moves line by line through the diff, stopping on threads too. In [vim mode](#diff-command), a count moves that many lines: `10j`.", Do: func(m *Model) tea.Cmd { m.step(1); return nil }},
-	{Keys: []string{"k", "up"}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.step(-1); return nil }},
-	{Keys: []string{"ctrl+d", "pgdown"}, Count: true, Label: "^d/^u", Help: "half page", Icon: "⏬", Doc: "Moves half a screen at a time; `ctrl+u` goes back up. `ctrl+f` and `ctrl+b` move a whole screen, and `ctrl+e` and `ctrl+y` scroll a line without moving the cursor.", Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(m.paneH() / 2); return nil }},
-	{Keys: []string{"ctrl+u", "pgup"}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(-m.paneH() / 2); return nil }},
-	{Keys: []string{"ctrl+f"}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(m.paneH()); return nil }},
-	{Keys: []string{"ctrl+b"}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(-m.paneH()); return nil }},
-	{Keys: []string{"ctrl+e"}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollBy(1); return nil }},
-	{Keys: []string{"ctrl+y"}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollBy(-1); return nil }},
-	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Icon: "⏫", Doc: "Jumps to the top or the end of the file (`gg` works too). With a count, `G` goes to that line of the file: `42G`, or `:42`.", Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(-1 << 20); return nil }},
-	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd {
+	{Key: ui.K.Nav.Down, Count: true, Label: "j/k", Help: "move", Icon: "↕️", Doc: "Moves line by line through the diff, stopping on threads too. In [vim mode](#diff-command), a count moves that many lines: `10j`.", Do: func(m *Model) tea.Cmd { m.step(1); return nil }},
+	{Key: ui.K.Nav.Up, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.step(-1); return nil }},
+	{Key: ui.K.Nav.HalfDown, Count: true, Label: "^d/^u", Help: "half page", Icon: "⏬", Doc: "Moves half a screen at a time; `ctrl+u` goes back up. `ctrl+f` and `ctrl+b` move a whole screen, and `ctrl+e` and `ctrl+y` scroll a line without moving the cursor.", Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(m.paneH() / 2); return nil }},
+	{Key: ui.K.Nav.HalfUp, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(-m.paneH() / 2); return nil }},
+	{Key: ui.K.Diff.PageDown, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(m.paneH()); return nil }},
+	{Key: ui.K.Diff.PageUp, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(-m.paneH()); return nil }},
+	{Key: ui.K.Diff.LineDown, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollBy(1); return nil }},
+	{Key: ui.K.Diff.LineUp, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.scrollBy(-1); return nil }},
+	{Key: ui.K.Nav.Top, Label: "g/G", Help: "top / bottom", Icon: "⏫", Doc: "Jumps to the top or the end of the file (`gg` works too). With a count, `G` goes to that line of the file: `42G`, or `:42`.", Hidden: true, Do: func(m *Model) tea.Cmd { m.jump(-1 << 20); return nil }},
+	{Key: ui.K.Nav.Bottom, Hidden: true, Do: func(m *Model) tea.Cmd {
 		if m.keys.N > 0 {
 			return m.gotoLine(m.keys.N)
 		}
 		m.jump(1 << 20)
 		return nil
 	}},
-	{Keys: []string{"}"}, Count: true, Label: "{/}", Help: "block", Icon: "🧱", Doc: "Jumps to the next blank line, like vim's paragraph motion: through code a block at a time. `{` jumps back.", Do: func(m *Model) tea.Cmd { m.paragraph(1); return nil }},
-	{Keys: []string{"{"}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.paragraph(-1); return nil }},
-	{Keys: []string{"] c"}, Count: true, Label: "]c/[c", Help: "change", Icon: "🎯", Doc: "Jumps to the next run of added or deleted lines, as in vim's diff mode. `[c` jumps back.", Do: func(m *Model) tea.Cmd { return m.nextChange(1) }},
-	{Keys: []string{"[ c"}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { return m.nextChange(-1) }},
-	{Keys: []string{"] ]"}, Count: true, Label: "]]/[[", Help: "hunk", Icon: "🧩", Doc: "Jumps to the next hunk, the `@@` sections of the diff. `[[` jumps back.", Do: func(m *Model) tea.Cmd { return m.nextHunk(1) }},
-	{Keys: []string{"[ ["}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { return m.nextHunk(-1) }},
-	{Keys: []string{"z z"}, Label: "zz/zt/zb", Help: "scroll to cursor", Icon: "🎚️", Hidden: true, Doc: "Scrolls so the cursor's line is in the middle of the screen (`zz`), at the top (`zt`) or at the bottom (`zb`).", Do: func(m *Model) tea.Cmd { m.place(2); return nil }},
-	{Keys: []string{"z t"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.place(0); return nil }},
-	{Keys: []string{"z b"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.place(1); return nil }},
-	{Keys: []string{"h", "left"}, Label: "h/l", Help: "scroll sideways", Icon: "↔️", Doc: "Scrolls long lines left and right; `0` and `$` go to the start and the end. At the left edge, `h` moves to the file list.", Hidden: true, Do: func(m *Model) tea.Cmd {
+	{Key: ui.K.Diff.BlockDown, Count: true, Label: "{/}", Help: "block", Icon: "🧱", Doc: "Jumps to the next blank line, like vim's paragraph motion: through code a block at a time. `{` jumps back.", Do: func(m *Model) tea.Cmd { m.paragraph(1); return nil }},
+	{Key: ui.K.Diff.BlockUp, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.paragraph(-1); return nil }},
+	{Key: ui.K.Diff.NextChange, Count: true, Label: "]c/[c", Help: "change", Icon: "🎯", Doc: "Jumps to the next run of added or deleted lines, as in vim's diff mode. `[c` jumps back.", Do: func(m *Model) tea.Cmd { return m.nextChange(1) }},
+	{Key: ui.K.Diff.PrevChange, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { return m.nextChange(-1) }},
+	{Key: ui.K.Diff.NextHunk, Count: true, Label: "]]/[[", Help: "hunk", Icon: "🧩", Doc: "Jumps to the next hunk, the `@@` sections of the diff. `[[` jumps back.", Do: func(m *Model) tea.Cmd { return m.nextHunk(1) }},
+	{Key: ui.K.Diff.PrevHunk, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { return m.nextHunk(-1) }},
+	{Key: ui.K.Diff.Center, Label: "zz/zt/zb", Help: "scroll to cursor", Icon: "🎚️", Hidden: true, Doc: "Scrolls so the cursor's line is in the middle of the screen (`zz`), at the top (`zt`) or at the bottom (`zb`).", Do: func(m *Model) tea.Cmd { m.place(2); return nil }},
+	{Key: ui.K.Diff.ScrollTop, Hidden: true, Do: func(m *Model) tea.Cmd { m.place(0); return nil }},
+	{Key: ui.K.Diff.ScrollBottom, Hidden: true, Do: func(m *Model) tea.Cmd { m.place(1); return nil }},
+	{Key: ui.K.Nav.Left, Label: "h/l", Help: "scroll sideways", Icon: "↔️", Doc: "Scrolls long lines left and right; `0` and `$` go to the start and the end. At the left edge, `h` moves to the file list.", Hidden: true, Do: func(m *Model) tea.Cmd {
 		if m.xoff == 0 && m.treeW() > 0 {
 			m.inTree = true
 			return nil
@@ -127,64 +127,64 @@ var diffKeys = ui.Keymap[*Model]{
 		m.xoff = max(0, m.xoff-8)
 		return nil
 	}},
-	{Keys: []string{"l", "right"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.xoff += 8; return nil }},
-	{Keys: []string{"0"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.xoff = 0; return nil }},
-	{Keys: []string{"$"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.xoff = max(0, m.longest()-m.codeW()+1); return nil }},
-	{Keys: []string{"/"}, Label: "/ ?", Help: "search", Icon: "🔎", ShotType: "limit", Doc: "Searches the file as you type; `enter` keeps the search. `n` goes to the next match and `N` to the one before. `?` searches upwards.", Do: func(m *Model) tea.Cmd { return m.openPrompt("/") }},
-	{Keys: []string{"?"}, Hidden: true, Do: func(m *Model) tea.Cmd { return m.openPrompt("?") }},
-	{Keys: []string{"n"}, Count: true, Hidden: true, When: func(m *Model) bool { return m.search != "" }, Do: func(m *Model) tea.Cmd { return m.findNext(!m.searchBack) }},
-	{Keys: []string{"N"}, Count: true, Hidden: true, When: func(m *Model) bool { return m.search != "" }, Do: func(m *Model) tea.Cmd { return m.findNext(m.searchBack) }},
-	{Keys: []string{"c"}, Help: "comment", Icon: "💬", When: (*Model).onCode, Do: (*Model).commentLine, Shot: "pr-line-comment", ShotType: "Can we read this from the environment instead?", Doc: "Comments on the selected line. **add to review** (`ctrl+s`) queues it as a pending comment that goes out when you [submit your review](@pullrequest); **post now** (`ctrl+p`) sends it straight away. Use `v` first to comment on a range."},
-	{Keys: []string{"v", "V"}, Help: "select range", Icon: "📏", ShotThen: []string{"j", "j", "c"}, When: (*Model).onCode, Do: func(m *Model) tea.Cmd {
+	{Key: ui.K.Nav.Right, Hidden: true, Do: func(m *Model) tea.Cmd { m.xoff += 8; return nil }},
+	{Key: ui.K.Diff.LineStart, Hidden: true, Do: func(m *Model) tea.Cmd { m.xoff = 0; return nil }},
+	{Key: ui.K.Diff.LineEnd, Hidden: true, Do: func(m *Model) tea.Cmd { m.xoff = max(0, m.longest()-m.codeW()+1); return nil }},
+	{Key: ui.K.List.Search, Label: "/ ?", Help: "search", Icon: "🔎", ShotType: "limit", Doc: "Searches the file as you type; `enter` keeps the search. `n` goes to the next match and `N` to the one before. `?` searches upwards.", Do: func(m *Model) tea.Cmd { return m.openPrompt("/") }},
+	{Key: ui.K.Diff.SearchBack, Hidden: true, Do: func(m *Model) tea.Cmd { return m.openPrompt("?") }},
+	{Key: ui.K.Diff.NextMatch, Count: true, Hidden: true, When: func(m *Model) bool { return m.search != "" }, Do: func(m *Model) tea.Cmd { return m.findNext(!m.searchBack) }},
+	{Key: ui.K.Diff.PrevMatch, Count: true, Hidden: true, When: func(m *Model) bool { return m.search != "" }, Do: func(m *Model) tea.Cmd { return m.findNext(m.searchBack) }},
+	{Key: ui.K.Write.Comment, Help: "comment", Icon: "💬", When: (*Model).onCode, Do: (*Model).commentLine, Shot: "pr-line-comment", ShotType: "Can we read this from the environment instead?", Doc: "Comments on the selected line. **add to review** (`ctrl+s`) queues it as a pending comment that goes out when you [submit your review](@pullrequest); **post now** (`ctrl+p`) sends it straight away. Use `v` first to comment on a range."},
+	{Key: ui.K.Diff.Range, Help: "select range", Icon: "📏", ShotThen: []string{"j", "j", "c"}, When: (*Model).onCode, Do: func(m *Model) tea.Cmd {
 		m.visual = map[bool]int{true: -1, false: m.scroll.Cursor}[m.visual >= 0]
 		return nil
 	}, Shot: "pr-select-range", Featured: "Select a few lines and comment on all of them, like on github.com.", ShotType: "These three lines could be one strings.Cut call.", Doc: "Starts a line range at the cursor: move with `j`/`k` to extend it, then `c` to comment on the whole range. `esc` cancels."},
-	{Keys: []string{"r"}, Help: "reply", Icon: "↩️", When: (*Model).onThread, Do: (*Model).reply, Shot: "pr-diff-reply", Doc: "Replies to the thread under the cursor, right in the diff."},
-	{Keys: []string{"v"}, Help: "viewed", Icon: "👀", Doc: "On a thread: marks its latest reply viewed with a 👀, as in [Activity](@activity). Press again to undo.", When: func(m *Model) bool { return !m.onCode() && m.onThread() }, Do: func(m *Model) tea.Cmd {
+	{Key: ui.K.Write.Reply, Help: "reply", Icon: "↩️", When: (*Model).onThread, Do: (*Model).reply, Shot: "pr-diff-reply", Doc: "Replies to the thread under the cursor, right in the diff."},
+	{Key: ui.K.Mark.Viewed, Help: "viewed", Icon: "👀", Doc: "On a thread: marks its latest reply viewed with a 👀, as in [Activity](@activity). Press again to undo.", When: func(m *Model) bool { return !m.onCode() && m.onThread() }, Do: func(m *Model) tea.Cmd {
 		t := m.cur().thread
 		last := t.Comments[len(t.Comments)-1]
 		return m.s.React(last.ID, gh.ReactEyes, !last.Mine.Has(gh.ReactEyes))
 	}},
-	{Keys: []string{"x"}, Help: "resolve", Icon: "✅", Doc: "Resolves the thread under the cursor, or reopens it. Resolved threads fold to one line.", When: (*Model).onThread, Do: func(m *Model) tea.Cmd { return m.s.ToggleResolved(*m.cur().thread) }},
-	{Keys: []string{"space", "enter"}, Help: "fold", Icon: "📁", Doc: "Folds the thread under the cursor to one line, or unfolds it.", When: (*Model).onThread, Do: (*Model).toggleFold},
-	{Keys: []string{"d"}, Help: "discard draft", Icon: "🗑️", Doc: "Deletes a pending comment you added to your review but haven't submitted.", ShotSetup: []string{"j", "c", "N", "i", "t", "ctrl+s"}, When: func(m *Model) bool { return m.cur() != nil && m.cur().draft >= 0 },
+	{Key: ui.K.Mark.Done, Help: "resolve", Icon: "✅", Doc: "Resolves the thread under the cursor, or reopens it. Resolved threads fold to one line.", When: (*Model).onThread, Do: func(m *Model) tea.Cmd { return m.s.ToggleResolved(*m.cur().thread) }},
+	{Key: ui.K.Diff.FoldThread, Help: "fold", Icon: "📁", Doc: "Folds the thread under the cursor to one line, or unfolds it.", When: (*Model).onThread, Do: (*Model).toggleFold},
+	{Key: ui.K.Write.Discard, Help: "discard draft", Icon: "🗑️", Doc: "Deletes a pending comment you added to your review but haven't submitted.", ShotSetup: []string{"j", "c", "N", "i", "t", "ctrl+s"}, When: func(m *Model) bool { return m.cur() != nil && m.cur().draft >= 0 },
 		Do: func(m *Model) tea.Cmd { return m.s.DropDraft(m.cur().draft) }},
-	{Keys: []string{"esc"}, Help: "cancel range", Icon: "✖️", Doc: "Drops the range you're selecting.", ShotSetup: []string{"j", "v", "j", "j"}, When: func(m *Model) bool { return m.visual >= 0 }, Do: func(m *Model) tea.Cmd { m.visual = -1; return nil }},
-	{Keys: []string{"esc"}, Hidden: true, When: func(m *Model) bool { return m.search != "" }, Do: func(m *Model) tea.Cmd { m.search = ""; return nil }},
+	{Key: ui.K.Nav.Cancel, Help: "cancel range", Icon: "✖️", Doc: "Drops the range you're selecting.", ShotSetup: []string{"j", "v", "j", "j"}, When: func(m *Model) bool { return m.visual >= 0 }, Do: func(m *Model) tea.Cmd { m.visual = -1; return nil }},
+	{Key: ui.K.Nav.Cancel, Hidden: true, When: func(m *Model) bool { return m.search != "" }, Do: func(m *Model) tea.Cmd { m.search = ""; return nil }},
 }
 
 // treeKeys work in the file list.
 var treeKeys = ui.Keymap[*Model]{
-	{Keys: []string{"j", "down"}, Count: true, Label: "j/k", Help: "pick a file", Icon: "👆", Doc: "In the file list, moves from file to file, showing each in the diff as you go.", Do: func(m *Model) tea.Cmd { m.stepList(1); return nil }},
-	{Keys: []string{"k", "up"}, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.stepList(-1); return nil }},
-	{Keys: []string{"g", "home"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.stepList(-1 << 20); return nil }},
-	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.stepList(1 << 20); return nil }},
-	{Keys: []string{"enter", "l", "right"}, Label: "⏎/l", Help: "open file", Icon: "📂", Doc: "Moves into the diff of the file you picked, so `j`/`k` move through its lines. `h` comes back to the list.", Do: func(m *Model) tea.Cmd { m.inTree = false; return nil }},
-	{Keys: []string{"/"}, Help: "find file", Icon: "🔍", ShotType: "lim", Doc: "Narrows the file list to paths containing what you type. `enter` keeps the filter; `esc` clears it.", Do: func(m *Model) tea.Cmd { return m.openPrompt("filter") }},
-	{Keys: []string{"esc"}, Help: "clear filter", Icon: "🧹", ShotSetup: []string{"/", "l", "i", "m", "enter"}, Doc: "Clears the file list's filter.", When: func(m *Model) bool { return m.filter != "" }, Do: func(m *Model) tea.Cmd { m.filter = ""; m.revealFile(); return nil }},
+	{Key: ui.K.Nav.Down, Count: true, Label: "j/k", Help: "pick a file", Icon: "👆", Doc: "In the file list, moves from file to file, showing each in the diff as you go.", Do: func(m *Model) tea.Cmd { m.stepList(1); return nil }},
+	{Key: ui.K.Nav.Up, Count: true, Hidden: true, Do: func(m *Model) tea.Cmd { m.stepList(-1); return nil }},
+	{Key: ui.K.Nav.Top, Hidden: true, Do: func(m *Model) tea.Cmd { m.stepList(-1 << 20); return nil }},
+	{Key: ui.K.Nav.Bottom, Hidden: true, Do: func(m *Model) tea.Cmd { m.stepList(1 << 20); return nil }},
+	{Key: ui.K.Nav.Into, Label: "⏎/l", Help: "open file", Icon: "📂", Doc: "Moves into the diff of the file you picked, so `j`/`k` move through its lines. `h` comes back to the list.", Do: func(m *Model) tea.Cmd { m.inTree = false; return nil }},
+	{Key: ui.K.List.Search, Help: "find file", Icon: "🔍", ShotType: "lim", Doc: "Narrows the file list to paths containing what you type. `enter` keeps the filter; `esc` clears it.", Do: func(m *Model) tea.Cmd { return m.openPrompt("filter") }},
+	{Key: ui.K.Nav.Cancel, Help: "clear filter", Icon: "🧹", ShotSetup: []string{"/", "l", "i", "m", "enter"}, Doc: "Clears the file list's filter.", When: func(m *Model) bool { return m.filter != "" }, Do: func(m *Model) tea.Cmd { m.filter = ""; m.revealFile(); return nil }},
 }
 
 // sharedKeys work in either panel.
 var sharedKeys = ui.Keymap[*Model]{
-	{Keys: []string{"ctrl+w"}, Label: "^w", Help: "switch panel", Icon: "🪟", Doc: "Moves between the file list and the diff. `ctrl+h` goes to the list and `ctrl+l` to the diff, as do `h` at the diff's left edge and `l` in the list.", When: func(m *Model) bool { return m.treeW() > 0 }, Do: func(m *Model) tea.Cmd { m.inTree = !m.inTree; return nil }},
-	{Keys: []string{"ctrl+h"}, Hidden: true, When: func(m *Model) bool { return m.treeW() > 0 }, Do: func(m *Model) tea.Cmd { m.inTree = true; return nil }},
-	{Keys: []string{"ctrl+l"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.inTree = false; return nil }},
-	{Keys: []string{"n"}, Help: "next unviewed", Icon: "⏭️", Doc: "Moves to the next file you haven't marked viewed. `p` goes to the previous one. (After a [search](#diff-search), `n` goes to the next match instead, until `esc`.)", Label: "n/p", Do: func(m *Model) tea.Cmd { return m.stepFile(1, true) }},
-	{Keys: []string{"p"}, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, true) }},
-	{Keys: []string{"J"}, Help: "any file", Icon: "🗂️", Doc: "Moves to the next file, viewed or not. `K` goes to the previous one.", Label: "J/K", Do: func(m *Model) tea.Cmd { return m.stepFile(1, false) }},
-	{Keys: []string{"K"}, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, false) }},
-	{Keys: []string{"m"}, Help: "viewed", Icon: "☑️", When: func(m *Model) bool { return len(m.s.Files) > 0 && m.s.Detail != nil }, Do: (*Model).toggleViewed, Shot: "pr-file-viewed", Featured: "Tick off files as you go. It's GitHub's own checkbox, so the web stays in sync.", Doc: "Marks the current file viewed, the same checkbox as on github.com, so it stays in sync with the web. Viewed files are ticked in the file list, and `n`/`p` skip them."},
-	{Keys: []string{"s"}, Help: "side by side", Icon: "🪞", Do: (*Model).toggleSplit, Shot: "pr-files-split", Featured: "Read a change side by side, old on the left and new on the right.", Doc: "Shows the old and new file side by side instead of one above the other. Press `s` again to go back. gh-review remembers this choice; on a narrow window it shows the unified diff until there's room."},
-	{Keys: []string{"`"}, Help: "tree view", Icon: "🌲", Do: (*Model).cycleLayout, Shot: "pr-files-tree-view", Doc: "Cycles the file list between a directory tree and a flat list of paths."},
-	{Keys: []string{"H"}, Help: "hide viewed", Icon: "🙈", Do: (*Model).toggleHideViewed, ShotSetup: []string{"m"},
+	{Key: ui.K.Diff.Panes, Label: "^w", Help: "switch panel", Icon: "🪟", Doc: "Moves between the file list and the diff. `ctrl+h` goes to the list and `ctrl+l` to the diff, as do `h` at the diff's left edge and `l` in the list.", When: func(m *Model) bool { return m.treeW() > 0 }, Do: func(m *Model) tea.Cmd { m.inTree = !m.inTree; return nil }},
+	{Key: ui.K.Diff.ToTree, Hidden: true, When: func(m *Model) bool { return m.treeW() > 0 }, Do: func(m *Model) tea.Cmd { m.inTree = true; return nil }},
+	{Key: ui.K.Diff.ToCode, Hidden: true, Do: func(m *Model) tea.Cmd { m.inTree = false; return nil }},
+	{Key: ui.K.Diff.NextUnviewed, Help: "next unviewed", Icon: "⏭️", Doc: "Moves to the next file you haven't marked viewed. `p` goes to the previous one. (After a [search](#diff-search), `n` goes to the next match instead, until `esc`.)", Label: "n/p", Do: func(m *Model) tea.Cmd { return m.stepFile(1, true) }},
+	{Key: ui.K.Diff.PrevUnviewed, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, true) }},
+	{Key: ui.K.Diff.NextFile, Help: "any file", Icon: "🗂️", Doc: "Moves to the next file, viewed or not. `K` goes to the previous one.", Label: "J/K", Do: func(m *Model) tea.Cmd { return m.stepFile(1, false) }},
+	{Key: ui.K.Diff.PrevFile, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, false) }},
+	{Key: ui.K.Diff.FileViewed, Help: "viewed", Icon: "☑️", When: func(m *Model) bool { return len(m.s.Files) > 0 && m.s.Detail != nil }, Do: (*Model).toggleViewed, Shot: "pr-file-viewed", Featured: "Tick off files as you go. It's GitHub's own checkbox, so the web stays in sync.", Doc: "Marks the current file viewed, the same checkbox as on github.com, so it stays in sync with the web. Viewed files are ticked in the file list, and `n`/`p` skip them."},
+	{Key: ui.K.Diff.Split, Help: "side by side", Icon: "🪞", Do: (*Model).toggleSplit, Shot: "pr-files-split", Featured: "Read a change side by side, old on the left and new on the right.", Doc: "Shows the old and new file side by side instead of one above the other. Press `s` again to go back. gh-review remembers this choice; on a narrow window it shows the unified diff until there's room."},
+	{Key: ui.K.Diff.Layout, Help: "tree view", Icon: "🌲", Do: (*Model).cycleLayout, Shot: "pr-files-tree-view", Doc: "Cycles the file list between a directory tree and a flat list of paths."},
+	{Key: ui.K.Diff.HideViewed, Help: "hide viewed", Icon: "🙈", Do: (*Model).toggleHideViewed, ShotSetup: []string{"m"},
 		Doc: "Hides the files you've marked viewed from the file list, so only what's left to review is there. Press `H` again to show them all. gh-review remembers this choice."},
-	{Keys: []string{"t"}, Help: "tree", Icon: "🫥", Do: func(m *Model) tea.Cmd {
+	{Key: ui.K.Diff.Tree, Help: "tree", Icon: "🫥", Do: func(m *Model) tea.Cmd {
 		m.hideTree = !m.hideTree
 		hideTreeSetting.Set(m.hideTree)
 		m.inTree = m.inTree && !m.hideTree
 		return nil
 	}, Shot: "pr-files-no-tree", Doc: "Hides the file list to give the diff the full width. Press `t` again to bring it back."},
-	{Keys: []string{":"}, Help: "command", Icon: "⌨️", ShotType: "set vim", Doc: "Runs a command, as in vim:\n\n- `:42` goes to line 42\n- `:set vim` turns on **vim mode**, where digits are counts: `10j`, `3]c`, `42G`. (Without it, `1` and `2` switch tabs.) `:set novim` turns it off.\n- `:set split` and `:set nosplit` switch [side by side](#pr-files-split)\n\ngh-review remembers vim mode.", Do: func(m *Model) tea.Cmd { return m.openPrompt(":") }},
+	{Key: ui.K.Diff.Command, Help: "command", Icon: "⌨️", ShotType: "set vim", Doc: "Runs a command, as in vim:\n\n- `:42` goes to line 42\n- `:set vim` turns on **vim mode**, where digits are counts: `10j`, `3]c`, `42G`. (Without it, `1` and `2` switch tabs.) `:set novim` turns it off.\n- `:set split` and `:set nosplit` switch [side by side](#pr-files-split)\n\ngh-review remembers vim mode.", Do: func(m *Model) tea.Cmd { return m.openPrompt(":") }},
 }
 
 // ---- lifecycle ----
@@ -412,8 +412,8 @@ func (m *Model) commentLine() tea.Cmd {
 		Title:   "Comment on " + where,
 		Context: ctx,
 		Actions: []ui.ComposeAction{
-			{Key: "ctrl+s", Label: "add to review", Do: func(b string) tea.Cmd { draft.Body = b; return m.s.AddDraft(draft) }},
-			{Key: "ctrl+p", Label: "post now", Do: func(b string) tea.Cmd { draft.Body = b; return m.s.PostLine(draft) }},
+			{Key: ui.K.Write.Send, Label: "add to review", Do: func(b string) tea.Cmd { draft.Body = b; return m.s.AddDraft(draft) }},
+			{Key: ui.K.Write.PostNow, Label: "post now", Do: func(b string) tea.Cmd { draft.Body = b; return m.s.PostLine(draft) }},
 		},
 	})
 }
@@ -433,7 +433,7 @@ func (m *Model) reply() tea.Cmd {
 		Title:   fmt.Sprintf("Reply on %s:%d", t.Path, t.Line),
 		Context: ctx,
 		Actions: []ui.ComposeAction{
-			{Key: "ctrl+s", Label: "reply", Do: func(b string) tea.Cmd { return m.s.Reply(t.ID, b) }},
+			{Key: ui.K.Write.Send, Label: "reply", Do: func(b string) tea.Cmd { return m.s.Reply(t.ID, b) }},
 		},
 	})
 }

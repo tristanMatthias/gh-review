@@ -162,12 +162,12 @@ func ListKeys[T any](list func(T) *List, noun string, after ...func(T)) Keymap[T
 		}
 	}
 	return Keymap[T]{
-		{Keys: []string{"j", "down"}, Label: "j/k", Help: "move", Icon: "↕️", Doc: "Moves through the " + noun + ". The arrow keys work too.", Do: move(func(*List) int { return 1 })},
-		{Keys: []string{"k", "up"}, Hidden: true, Do: move(func(*List) int { return -1 })},
-		{Keys: []string{"ctrl+d", "pgdown"}, Label: "^d/^u", Help: "half page", Icon: "⏬", Hidden: true, Doc: "Moves half a screen at a time. `ctrl+u` goes back up.", Do: move((*List).Page)},
-		{Keys: []string{"ctrl+u", "pgup"}, Hidden: true, Do: move(func(l *List) int { return -l.Page() })},
-		{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Icon: "⏫", Hidden: true, Doc: "Jumps to the top of the " + noun + " with `g`, or the bottom with `G`.", Do: move(func(*List) int { return -1 << 30 })},
-		{Keys: []string{"G", "end"}, Hidden: true, Do: move(func(*List) int { return 1 << 30 })},
+		{Key: K.Nav.Down, Label: "j/k", Help: "move", Icon: "↕️", Doc: "Moves through the " + noun + ". The arrow keys work too.", Do: move(func(*List) int { return 1 })},
+		{Key: K.Nav.Up, Hidden: true, Do: move(func(*List) int { return -1 })},
+		{Key: K.Nav.HalfDown, Label: "^d/^u", Help: "half page", Icon: "⏬", Hidden: true, Doc: "Moves half a screen at a time. `ctrl+u` goes back up.", Do: move((*List).Page)},
+		{Key: K.Nav.HalfUp, Hidden: true, Do: move(func(l *List) int { return -l.Page() })},
+		{Key: K.Nav.Top, Label: "g/G", Help: "top / bottom", Icon: "⏫", Hidden: true, Doc: "Jumps to the top of the " + noun + " with `g`, or the bottom with `G`.", Do: move(func(*List) int { return -1 << 30 })},
+		{Key: K.Nav.Bottom, Hidden: true, Do: move(func(*List) int { return 1 << 30 })},
 	}
 }
 

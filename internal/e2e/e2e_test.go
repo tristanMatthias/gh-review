@@ -54,7 +54,7 @@ func TestApproveReviewRequest(t *testing.T) {
 	s.Press("S")
 	s.Type("Nice, the cursor format is solid.")
 	s.Press("ctrl+y") // approve
-	s.Press("esc", "r")
+	s.Press("esc", "R")
 	s.Contains("Review requested 2")
 
 	p := s.World.PRs[slices.IndexFunc(s.World.PRs, func(p *sim.PR) bool { return p.Number == 415 })]
@@ -72,7 +72,7 @@ func TestResolveThread(t *testing.T) {
 	s.Press("f") // Unresolved filter: the cursor lands on a thread
 	s.Press("x")
 	s.Contains("1/3 unresolved")
-	s.Press("esc", "r")
+	s.Press("esc", "R")
 	s.Contains("● 1/3")
 }
 

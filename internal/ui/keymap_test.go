@@ -14,9 +14,9 @@ func press(s string) tea.KeyPressMsg {
 func TestHandleSeq(t *testing.T) {
 	var log []string
 	km := Keymap[*[]string]{
-		{Keys: []string{"j"}, Count: true, Do: func(l *[]string) tea.Cmd { *l = append(*l, "j"); return nil }},
-		{Keys: []string{"G"}, Do: func(l *[]string) tea.Cmd { *l = append(*l, "G"); return nil }},
-		{Keys: []string{"] c"}, Count: true, Do: func(l *[]string) tea.Cmd { *l = append(*l, "]c"); return nil }},
+		{Key: Key{"j"}, Count: true, Do: func(l *[]string) tea.Cmd { *l = append(*l, "j"); return nil }},
+		{Key: Key{"G"}, Do: func(l *[]string) tea.Cmd { *l = append(*l, "G"); return nil }},
+		{Key: Key{"] c"}, Count: true, Do: func(l *[]string) tea.Cmd { *l = append(*l, "]c"); return nil }},
 	}
 	var st KeyState
 	feed := func(counts bool, keys ...string) (handled []bool) {

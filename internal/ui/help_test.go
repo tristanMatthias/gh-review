@@ -9,11 +9,11 @@ import (
 type thing struct{ onThread bool }
 
 var testKeys = Keymap[*thing]{
-	{Keys: []string{"j", "down"}, Label: "j/k", Help: "move", Do: func(*thing) tea.Cmd { return nil }},
-	{Keys: []string{"k", "up"}, Do: func(*thing) tea.Cmd { return nil }}, // alias: undocumented
-	{Keys: []string{"g"}, Label: "g/G", Help: "top / bottom", Hidden: true, Do: func(*thing) tea.Cmd { return nil }},
-	{Keys: []string{"x"}, Help: "resolve", When: func(t *thing) bool { return t.onThread }, Do: func(*thing) tea.Cmd { return nil }},
-	{Keys: []string{"1"}, Label: "1-5", Help: "jump to tab"}, // doc-only
+	{Key: Key{"j", "down"}, Label: "j/k", Help: "move", Do: func(*thing) tea.Cmd { return nil }},
+	{Key: Key{"k", "up"}, Do: func(*thing) tea.Cmd { return nil }}, // alias: undocumented
+	{Key: Key{"g"}, Label: "g/G", Help: "top / bottom", Hidden: true, Do: func(*thing) tea.Cmd { return nil }},
+	{Key: Key{"x"}, Help: "resolve", When: func(t *thing) bool { return t.onThread }, Do: func(*thing) tea.Cmd { return nil }},
+	{Key: Key{"1"}, Label: "1-5", Help: "jump to tab"}, // doc-only
 }
 
 func TestSectionDerivesOverlayAndBar(t *testing.T) {

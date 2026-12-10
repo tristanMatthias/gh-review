@@ -14,6 +14,7 @@ import (
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/github/sim"
 	"github.com/tristanmatthias/gh-review/internal/inbox"
+	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/update"
 )
 
@@ -65,8 +66,8 @@ func main() {
 
 func run(client *gh.Client) {
 	m := app.New(client,
-		app.Page{Title: "Inbox", Emoji: "📥", Key: "I", Screen: inbox.New(client)},
-		app.Page{Title: "Activity", Emoji: "💬", Key: "A", Screen: activity.New(client)},
+		app.Page{Title: "Inbox", Emoji: "📥", Key: ui.K.App.Inbox, Screen: inbox.New(client)},
+		app.Page{Title: "Activity", Emoji: "💬", Key: ui.K.App.Activity, Screen: activity.New(client)},
 	)
 	if _, err := tea.NewProgram(m).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)

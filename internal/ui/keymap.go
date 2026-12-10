@@ -32,13 +32,16 @@ import (
 // a binding with Count repeats when a count is typed first ("10j"); see
 // HandleSeq.
 type Binding[T any] struct {
-	Keys      []string
-	Count     bool
-	Help      string
-	Label     string
-	Hidden    bool
-	When      func(T) bool
-	Do        func(T) tea.Cmd
+	Key    Key // from K
+	Count  bool
+	Help   string
+	Label  string
+	Hidden bool
+	When   func(T) bool
+	Do     func(T) tea.Cmd
+	// DoKey is Do for a binding that needs the key pressed (which of
+	// K.Tabs.Jump's digits, say).
+	DoKey     func(T, tea.KeyPressMsg) tea.Cmd
 	Shot      string
 	ShotSetup []string
 	ShotThen  []string
@@ -53,8 +56,8 @@ type Keymap[T any] []Binding[T]
 func (k Keymap[T]) Handle(t T, msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	key := msg.String()
 	for _, b := range k {
-		if b.Do != nil && slices.Contains(b.Keys, key) && b.enabled(t) {
-			return b.Do(t), true
+		if b.acts() && b.Key.Is(key) && b.enabled(t) {
+			return b.run(t, msg), true
 		}
 	}
 	return nil, false
@@ -95,10 +98,10 @@ func (k Keymap[T]) HandleSeq(t T, st *KeyState, msg tea.KeyPressMsg, counts bool
 	seq := append(slices.Clone(st.Seq), key)
 	prefix := false
 	for _, b := range k {
-		if b.Do == nil || !b.enabled(t) {
+		if !b.acts() || !b.enabled(t) {
 			continue
 		}
-		for _, bk := range b.Keys {
+		for _, bk := range b.Key {
 			parts := strings.Fields(bk)
 			if bk == " " {
 				parts = []string{" "}
@@ -110,11 +113,11 @@ func (k Keymap[T]) HandleSeq(t T, st *KeyState, msg tea.KeyPressMsg, counts bool
 				st.N = n
 				defer func() { st.N = 0 }()
 				if !b.Count || n <= 1 {
-					return b.Do(t), true
+					return b.run(t, msg), true
 				}
 				var cmds []tea.Cmd
 				for range n {
-					cmds = append(cmds, b.Do(t))
+					cmds = append(cmds, b.run(t, msg))
 				}
 				return tea.Batch(cmds...), true
 			case len(parts) > len(seq) && slices.Equal(parts[:len(seq)], seq):
@@ -144,7 +147,7 @@ func (k Keymap[T]) Section(t T, title string) HelpSection {
 		}
 		label := b.Label
 		if label == "" {
-			label = PrettyKey(b.Keys[0])
+			label = b.Key.Label()
 		}
 		s.Items = append(s.Items, HelpItem{Key: label, Desc: b.Help, Bar: !b.Hidden, Off: !b.enabled(t)})
 	}
@@ -166,16 +169,25 @@ func (k Keymap[T]) Shots(t T) []Shot {
 		}
 		label := b.Label
 		if label == "" {
-			label = PrettyKey(b.Keys[0])
+			label = b.Key.Label()
 		}
 		s := Shot{Name: name, Title: b.Help, Doc: b.Doc, Icon: b.Icon, KeyLabel: label, Pkg: pkg,
-			Before: b.ShotSetup, Keys: append(strings.Fields(b.Keys[0]), b.ShotThen...), Type: b.ShotType, Auto: b.Shot == "", Featured: b.Featured}
+			Before: b.ShotSetup, Keys: append(b.Key.Press(), b.ShotThen...), Type: b.ShotType, Auto: b.Shot == "", Featured: b.Featured}
 		if b.When != nil {
 			s.Ready = func() bool { return b.When(t) }
 		}
 		out = append(out, s)
 	}
 	return out
+}
+
+func (b Binding[T]) acts() bool { return b.Do != nil || b.DoKey != nil }
+
+func (b Binding[T]) run(t T, msg tea.KeyPressMsg) tea.Cmd {
+	if b.DoKey != nil {
+		return b.DoKey(t, msg)
+	}
+	return b.Do(t)
 }
 
 func (b Binding[T]) enabled(t T) bool { return b.When == nil || b.When(t) }

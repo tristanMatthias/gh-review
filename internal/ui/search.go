@@ -38,11 +38,11 @@ func (s *Search) View(w int) string { return TextBox(s.in.View(), w, s.Typing(),
 func (s *Search) Update(msg tea.Msg) (cmd tea.Cmd, changed bool) {
 	before := s.Query()
 	if k, ok := msg.(tea.KeyPressMsg); ok {
-		switch k.String() {
-		case "esc":
+		switch {
+		case K.Field.Cancel.Matches(k):
 			s.Clear()
 			return nil, before != ""
-		case "enter", "down", "up":
+		case K.Field.Leave.Matches(k):
 			s.in.Blur()
 			return nil, false
 		}

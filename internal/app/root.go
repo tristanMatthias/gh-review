@@ -44,9 +44,9 @@ func (r Root) Pages() []Page { return r.pages }
 // Shots: the app's own overlays, then the current screen's.
 func (r Root) Shots() []ui.Shot {
 	out := []ui.Shot{
-		{Name: "help", Title: "Keyboard shortcuts", Icon: "⌨️", KeyLabel: "?", Pkg: "app", Keys: []string{"?"},
+		{Name: "help", Title: "Keyboard shortcuts", Icon: "⌨️", KeyLabel: ui.K.App.Help.Label(), Pkg: "app", Keys: ui.K.App.Help.Press(),
 			Doc: "Every key the current screen understands, plus the ones that work everywhere. Keys that don't apply right now (say, *resolve* when no thread is selected) are dimmed. The footer always shows the most useful few."},
-		{Name: "copy-link", Title: "Copy link", Icon: "🔗", KeyLabel: "y", Pkg: "app", Keys: []string{"y"},
+		{Name: "copy-link", Title: "Copy link", Icon: "🔗", KeyLabel: ui.K.App.CopyLink.Label(), Pkg: "app", Keys: ui.K.App.CopyLink.Press(),
 			Doc: "Copies the link to whatever is selected, on any screen: the pull request in the inbox, the comment in the activity feed, the comment or thread in a conversation, the thread or line in a diff. Paste it into chat or an issue. It works over ssh too, through the terminal."},
 		{Name: "update-available", Title: "Updates", Icon: "⬆️", Pkg: "app", Msg: updateFoundMsg{demoRelease},
 			Doc: "When a new version is released, its notes open on launch: `u` upgrades in place, `s` skips that version, `esc` asks again next time. `gh review update` does the same from the shell."},

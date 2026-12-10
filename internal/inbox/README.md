@@ -44,7 +44,7 @@ here.
 | 🔍 | [Filter](#inbox-filter) | <kbd>/</kbd> |
 | 🧹 | [Clear filter](#inbox-clear-filter) | <kbd>esc</kbd> |
 | 🌐 | [Browser](#inbox-browser) | <kbd>o</kbd> |
-| 🔄 | [Refresh](#inbox-refresh) | <kbd>r</kbd> |
+| 🔄 | [Refresh](#inbox-refresh) | <kbd>R</kbd> |
 | 🚪 | [Quit](#inbox-quit) | <kbd>q</kbd> |
 
 <a id="inbox"></a>
@@ -223,13 +223,13 @@ Opens the selected pull request on github.com.
 
 <a id="inbox-refresh"></a>
 
-### 🔄 Refresh <kbd>r</kbd>
+### 🔄 Refresh <kbd>R</kbd>
 
 Reloads the list now. It also refreshes by itself every couple of minutes.
 
 ![Refresh](screenshots/inbox-refresh.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>r</kbd></sub>
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>R</kbd></sub>
 
 <a id="inbox-quit"></a>
 

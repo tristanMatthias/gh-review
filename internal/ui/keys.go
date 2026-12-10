@@ -1,0 +1,144 @@
+package ui
+
+import (
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// Key is a key, or the several that do the same thing ("j" and "down").
+// A key can be a sequence, its keys separated by spaces ("] c").
+type Key []string
+
+func key(ks ...string) Key { return ks }
+
+// Matches is whether msg is one of the keys.
+func (k Key) Matches(msg tea.KeyPressMsg) bool { return k.Is(msg.String()) }
+
+// Is is whether s, a key as tea names it, is one of the keys.
+func (k Key) Is(s string) bool { return slices.Contains(k, s) }
+
+// Press is the keys to press for it, for screenshots and tests.
+func (k Key) Press() []string { return strings.Fields(k[0]) }
+
+// Label is how it's shown: "⏎", "^d", "] c".
+func (k Key) Label() string { return PrettyKey(k[0]) }
+
+// Digit is which of 1-9 msg is, from 0, for Tabs.Jump; -1 if none.
+func Digit(msg tea.KeyPressMsg) int {
+	if s := msg.String(); len(s) == 1 && s[0] >= '1' && s[0] <= '9' {
+		return int(s[0] - '1')
+	}
+	return -1
+}
+
+// K is every key gh-review uses, by what it does. Bindings refer to keys
+// here, never to strings, so a key means the same thing on every page and
+// changes in one place.
+//
+//	{Key: ui.K.PR.Merge, Help: "merge", Do: …}
+//	if ui.K.Dialog.Yes.Matches(msg) { … }
+var K = struct {
+	// App works everywhere.
+	App struct{ Help, Quit, ForceQuit, CopyLink, Back, Inbox, Activity Key }
+	// Nav moves around lists and panes.
+	Nav struct {
+		Down, Up, HalfDown, HalfUp, Top, Bottom Key
+		Open, Enter, Into, Left, Right, Cancel  Key
+		NextGroup, PrevGroup                    Key
+	}
+	// Tabs switches a page's tabs: next, previous, or 1-9 straight to one.
+	Tabs struct{ Next, Prev, Jump Key }
+	// Filter cycles filter chips.
+	Filter struct{ Next, Prev Key }
+	// List acts on a list.
+	List struct{ Search, Fold, FoldAll, Refresh, Browser Key }
+	// Mark is your todo marks: 👀 viewed and done.
+	Mark struct{ Viewed, Done, AllDone, ShowDone, PickDown, PickUp Key }
+	// Write is comments and replies.
+	Write struct{ Reply, Comment, Send, PostNow, Discard Key }
+	// PR acts on a pull request.
+	PR struct{ Merge, Draft, Submit, Squash, MergeCommit, Rebase, Approve, RequestChanges Key }
+	// Inbox is the dashboard's own.
+	Inbox struct{ FoldStack Key }
+	// Conversation is a pull request's discussion.
+	Conversation struct{ Read, ShowInDiff, Close, NextItem, PrevItem, Page Key }
+	// Diff is the files changed: panes, files, and vim motions.
+	Diff struct {
+		Panes, ToTree, ToCode, Range, FileViewed, HideViewed Key
+		NextUnviewed, PrevUnviewed, NextFile, PrevFile       Key
+		Split, Layout, Tree, FoldThread, Command             Key
+		SearchBack, NextMatch, PrevMatch                     Key
+		LineStart, LineEnd, BlockUp, BlockDown               Key
+		NextHunk, PrevHunk, NextChange, PrevChange           Key
+		Center, ScrollTop, ScrollBottom                      Key
+		LineDown, LineUp, PageDown, PageUp                   Key
+	}
+	// Field is typing into a one-line field: Accept keeps what's typed,
+	// Leave goes back to the list keeping it, Erase is backspace.
+	Field struct{ Accept, Cancel, Leave, Erase Key }
+	// Dialog answers a question; Update the update prompt.
+	Dialog struct{ Yes, No Key }
+	Update struct{ Upgrade, Skip, Later Key }
+	// Help closes the ? overlay.
+	Help struct{ Close Key }
+}{
+	App: struct{ Help, Quit, ForceQuit, CopyLink, Back, Inbox, Activity Key }{
+		Help: key("?"), Quit: key("q"), ForceQuit: key("ctrl+c"), CopyLink: key("y"), Back: key("esc", "q"),
+		Inbox: key("I"), Activity: key("A"),
+	},
+	Nav: struct {
+		Down, Up, HalfDown, HalfUp, Top, Bottom Key
+		Open, Enter, Into, Left, Right, Cancel  Key
+		NextGroup, PrevGroup                    Key
+	}{
+		Down: key("j", "down"), Up: key("k", "up"), HalfDown: key("ctrl+d", "pgdown"), HalfUp: key("ctrl+u", "pgup"),
+		Top: key("g", "home"), Bottom: key("G", "end"),
+		Open: key("enter", "l"), Enter: key("enter"), Into: key("enter", "l", "right"),
+		Left: key("h", "left"), Right: key("l", "right"), Cancel: key("esc"),
+		NextGroup: key("]"), PrevGroup: key("["),
+	},
+	Tabs:   struct{ Next, Prev, Jump Key }{Next: key("tab"), Prev: key("shift+tab"), Jump: key("1", "2", "3", "4", "5", "6", "7", "8", "9")},
+	Filter: struct{ Next, Prev Key }{Next: key("f"), Prev: key("F")},
+	List: struct{ Search, Fold, FoldAll, Refresh, Browser Key }{
+		Search: key("/"), Fold: key("space"), FoldAll: key("z"), Refresh: key("R"), Browser: key("o"),
+	},
+	Mark: struct{ Viewed, Done, AllDone, ShowDone, PickDown, PickUp Key }{
+		Viewed: key("v"), Done: key("x"), AllDone: key("X"), ShowDone: key("H"), PickDown: key("J", "shift+down"), PickUp: key("K", "shift+up"),
+	},
+	Write: struct{ Reply, Comment, Send, PostNow, Discard Key }{Reply: key("r"), Comment: key("c"), Send: key("ctrl+s"), PostNow: key("ctrl+p"), Discard: key("d")},
+	PR: struct{ Merge, Draft, Submit, Squash, MergeCommit, Rebase, Approve, RequestChanges Key }{
+		Merge: key("M"), Draft: key("D"), Submit: key("S"), Squash: key("ctrl+s"), MergeCommit: key("ctrl+g"), Rebase: key("ctrl+r"),
+		Approve: key("ctrl+y"), RequestChanges: key("ctrl+x"),
+	},
+	Inbox: struct{ FoldStack Key }{FoldStack: key("enter", "l", "space")},
+	Conversation: struct{ Read, ShowInDiff, Close, NextItem, PrevItem, Page Key }{
+		Read: key("enter"), ShowInDiff: key("d"), Close: key("esc", "h", "left", "q"),
+		NextItem: key("n", "J"), PrevItem: key("p", "K"), Page: key("space", "ctrl+d", "pgdown"),
+	},
+	Diff: struct {
+		Panes, ToTree, ToCode, Range, FileViewed, HideViewed Key
+		NextUnviewed, PrevUnviewed, NextFile, PrevFile       Key
+		Split, Layout, Tree, FoldThread, Command             Key
+		SearchBack, NextMatch, PrevMatch                     Key
+		LineStart, LineEnd, BlockUp, BlockDown               Key
+		NextHunk, PrevHunk, NextChange, PrevChange           Key
+		Center, ScrollTop, ScrollBottom                      Key
+		LineDown, LineUp, PageDown, PageUp                   Key
+	}{
+		Panes: key("ctrl+w"), ToTree: key("ctrl+h"), ToCode: key("ctrl+l"), Range: key("v", "V"),
+		FileViewed: key("m"), HideViewed: key("H"),
+		NextUnviewed: key("n"), PrevUnviewed: key("p"), NextFile: key("J"), PrevFile: key("K"),
+		Split: key("s"), Layout: key("`"), Tree: key("t"), FoldThread: key("space", "enter"), Command: key(":"),
+		SearchBack: key("?"), NextMatch: key("n"), PrevMatch: key("N"),
+		LineStart: key("0"), LineEnd: key("$"), BlockUp: key("{"), BlockDown: key("}"),
+		NextHunk: key("] ]"), PrevHunk: key("[ ["), NextChange: key("] c"), PrevChange: key("[ c"),
+		Center: key("z z"), ScrollTop: key("z t"), ScrollBottom: key("z b"),
+		LineDown: key("ctrl+e"), LineUp: key("ctrl+y"), PageDown: key("ctrl+f"), PageUp: key("ctrl+b"),
+	},
+	Field:  struct{ Accept, Cancel, Leave, Erase Key }{Accept: key("enter"), Cancel: key("esc"), Leave: key("enter", "down", "up"), Erase: key("backspace")},
+	Dialog: struct{ Yes, No Key }{Yes: key("y", "enter"), No: key("n", "esc")},
+	Update: struct{ Upgrade, Skip, Later Key }{Upgrade: key("u", "enter"), Skip: key("s"), Later: key("esc", "q", "l")},
+	Help:   struct{ Close Key }{Close: key("?", "esc", "q")},
+}

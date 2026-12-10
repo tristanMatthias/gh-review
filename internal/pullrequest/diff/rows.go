@@ -353,7 +353,7 @@ func (m *Model) threadCard(t gh.Thread, width, gw int) []string {
 		body = append(body, "", ui.Byline(c.Author, c.CreatedAt).Render(inner, nil))
 		body = append(body, ui.Markdown(c.Body, inner))
 	}
-	body = append(body, "", ui.HelpLine([]ui.HelpItem{{Key: "r", Desc: "reply"}, {Key: "x", Desc: map[bool]string{true: "reopen", false: "resolve"}[t.IsResolved]}, {Key: "space", Desc: "collapse"}}, inner).Render(inner, nil))
+	body = append(body, "", ui.HelpLine([]ui.HelpItem{{Key: ui.K.Write.Reply.Label(), Desc: "reply"}, {Key: ui.K.Mark.Done.Label(), Desc: map[bool]string{true: "reopen", false: "resolve"}[t.IsResolved]}, {Key: ui.K.Diff.FoldThread.Label(), Desc: "collapse"}}, inner).Render(inner, nil))
 	return card(badge.Color, width, gw, body)
 }
 
@@ -362,7 +362,7 @@ func (m *Model) draftCard(d gh.DraftThread, width, gw int) []string {
 	body := []string{
 		ui.L(ui.PendingBadge.Long(), ui.S("  submitted with your review (S)", ui.Dim)).Render(inner, nil),
 		ui.Markdown(d.Body, inner),
-		ui.HelpLine([]ui.HelpItem{{Key: "d", Desc: "discard"}}, inner).Render(inner, nil),
+		ui.HelpLine([]ui.HelpItem{{Key: ui.K.Write.Discard.Label(), Desc: "discard"}}, inner).Render(inner, nil),
 	}
 	return card(ui.Yellow, width, gw, body)
 }

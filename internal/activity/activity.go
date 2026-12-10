@@ -127,29 +127,29 @@ func New(c *gh.Client) *Model {
 }
 
 var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "list, pull requests and comments alike", (*Model).clearSel), ui.Keymap[*Model]{
-	{Keys: []string{"J", "shift+down"}, Label: "J/K", Help: "select", Icon: "☑️", Shot: "activity-select", ShotSetup: []string{"j"}, ShotThen: []string{"J", "J"},
+	{Key: ui.K.Mark.PickDown, Label: "J/K", Help: "select", Icon: "☑️", Shot: "activity-select", ShotSetup: []string{"j"}, ShotThen: []string{"J", "J"},
 		Doc: "Holding shift, picks a run of comments, skipping over the pull requests between them, so `v` and `x` mark them all at once. Moving without shift, or `esc`, lets go.",
 		Do:  func(m *Model) tea.Cmd { m.extend(1); return nil }},
-	{Keys: []string{"K", "shift+up"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.extend(-1); return nil }},
-	{Keys: []string{"]"}, Label: "]/[", Help: "next PR", Icon: "⏭️", Hidden: true, Doc: "Jumps to the next pull request in the list. `[` goes back.", Do: func(m *Model) tea.Cmd { m.nextGroup(1); return nil }},
-	{Keys: []string{"["}, Hidden: true, Do: func(m *Model) tea.Cmd { m.nextGroup(-1); return nil }},
-	{Keys: []string{"v"}, Help: "viewed", Icon: "👀", When: (*Model).hasSelection, Do: (*Model).toggleViewed, Shot: "activity-viewed",
+	{Key: ui.K.Mark.PickUp, Hidden: true, Do: func(m *Model) tea.Cmd { m.extend(-1); return nil }},
+	{Key: ui.K.Nav.NextGroup, Label: "]/[", Help: "next PR", Icon: "⏭️", Hidden: true, Doc: "Jumps to the next pull request in the list. `[` goes back.", Do: func(m *Model) tea.Cmd { m.nextGroup(1); return nil }},
+	{Key: ui.K.Nav.PrevGroup, Hidden: true, Do: func(m *Model) tea.Cmd { m.nextGroup(-1); return nil }},
+	{Key: ui.K.Mark.Viewed, Help: "viewed", Icon: "👀", When: (*Model).hasSelection, Do: (*Model).toggleViewed, Shot: "activity-viewed",
 		Doc: "Marks the comment viewed: you've read it but haven't dealt with it yet. It's a 👀 reaction on GitHub, so the author sees it too, and it's how gh-review remembers. Press `v` again to take it back. On a pull request's line, it marks all its comments; with comments picked (`J`/`K`), all of those. It works the same in a pull request's conversation and on threads in the diff."},
-	{Keys: []string{"x"}, Help: "done", Icon: "✅", When: (*Model).hasSelection, Do: (*Model).toggleDone, Shot: "activity-done",
+	{Key: ui.K.Mark.Done, Help: "done", Icon: "✅", When: (*Model).hasSelection, Do: (*Model).toggleDone, Shot: "activity-done",
 		Featured: "Every comment on your PRs as a todo list: 👀 when you've read it, done when it's dealt with.",
 		Doc:      "Marks the comment done and takes it off the list. A review comment's thread is resolved, as on github.com; anything else that can't be resolved, like a comment on the pull request, gets a 👍. Press `x` again to undo it. On a pull request's line, it marks all its comments; with comments picked (`J`/`K`), all of those. A new reply puts the conversation back on your list."},
-	{Keys: []string{"X"}, Help: "all done", Icon: "🧹", Shot: "activity-all-done", Do: (*Model).allDone,
+	{Key: ui.K.Mark.AllDone, Help: "all done", Icon: "🧹", Shot: "activity-all-done", Do: (*Model).allDone,
 		Doc: "Marks everything on the list done (just what matches, while searching), after asking: it says how many threads it will resolve and how many comments get a 👍."},
-	{Keys: []string{"H"}, Help: "show done", Icon: "🙈", Shot: "activity-show-done", Do: func(m *Model) tea.Cmd {
+	{Key: ui.K.Mark.ShowDone, Help: "show done", Icon: "🙈", Shot: "activity-show-done", Do: func(m *Model) tea.Cmd {
 		m.showDone = !m.showDone
 		showDoneSetting.Set(m.showDone)
 		m.layout(m.curKey())
 		return ui.Toast(map[bool]string{true: "showing done", false: "done hidden"}[m.showDone])
 	}, Doc: "Shows what's done as well, struck through, or hides it again. gh-review remembers this choice."},
-	{Keys: []string{"space", "z"}, Help: "fold", Icon: "📁", When: (*Model).hasSelection, Do: (*Model).toggleFold, Shot: "activity-fold", ShotSetup: []string{"j"},
+	{Key: ui.K.List.Fold, Help: "fold", Icon: "📁", When: (*Model).hasSelection, Do: (*Model).toggleFold, Shot: "activity-fold", ShotSetup: []string{"j"},
 		Doc: "Folds the replies under a comment away, or a whole pull request on its line. Press again to unfold."},
-	{Keys: []string{"/"}, Help: "search", Icon: "🔎", Shot: "activity-search", ShotType: "mira", Do: func(m *Model) tea.Cmd { cmd := m.search.Open(); m.resize(); return cmd }, Doc: "Narrows the list as you type, to comments whose text, author or file matches, and pull requests whose title or number does. `enter` keeps the search, `esc` clears it."},
-	{Keys: []string{"esc"}, Hidden: true, When: func(m *Model) bool { return len(m.sel) > 0 || m.search.Query() != "" }, Do: func(m *Model) tea.Cmd {
+	{Key: ui.K.List.Search, Help: "search", Icon: "🔎", Shot: "activity-search", ShotType: "mira", Do: func(m *Model) tea.Cmd { cmd := m.search.Open(); m.resize(); return cmd }, Doc: "Narrows the list as you type, to comments whose text, author or file matches, and pull requests whose title or number does. `enter` keeps the search, `esc` clears it."},
+	{Key: ui.K.Nav.Cancel, Hidden: true, When: func(m *Model) bool { return len(m.sel) > 0 || m.search.Query() != "" }, Do: func(m *Model) tea.Cmd {
 		if len(m.sel) > 0 {
 			m.clearSel()
 		} else {
@@ -159,13 +159,13 @@ var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "list,
 		}
 		return nil
 	}},
-	{Keys: []string{"enter", "l"}, Help: "open", Icon: "📂", Label: "⏎", When: (*Model).hasSelection, Do: (*Model).open, Shot: "activity-open",
+	{Key: ui.K.Nav.Open, Help: "open", Icon: "📂", Label: "⏎", When: (*Model).hasSelection, Do: (*Model).open, Shot: "activity-open",
 		Doc: "Opens the pull request, with the [conversation](@pullrequest/conversation) scrolled to the comment."},
-	{Keys: []string{"r"}, Help: "reply", Icon: "↩️", When: (*Model).onItem, Do: (*Model).reply, Shot: "activity-reply", ShotSetup: []string{"j"}, Featured: "Answer a comment straight from your list, without opening anything.", ShotType: "Thanks, that looks right to me.",
+	{Key: ui.K.Write.Reply, Help: "reply", Icon: "↩️", When: (*Model).onItem, Do: (*Model).reply, Shot: "activity-reply", ShotSetup: []string{"j"}, Featured: "Answer a comment straight from your list, without opening anything.", ShotType: "Thanks, that looks right to me.",
 		Doc: "Replies without leaving the list: in the thread for review comments, on the pull request otherwise. `ctrl+s` posts."},
-	{Keys: []string{"o"}, Help: "browser", Icon: "🌐", Doc: "Opens the comment, or the pull request, on github.com.", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd { u, _ := m.Link(); return ui.Browse(u) }},
-	{Keys: []string{"R"}, Help: "refresh", Icon: "🔄", Doc: "Reloads the list now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
-	{Keys: []string{"q"}, Help: "quit", Icon: "🚪", Doc: "Quits gh-review.", Do: func(*Model) tea.Cmd { return tea.Quit }},
+	{Key: ui.K.List.Browser, Help: "browser", Icon: "🌐", Doc: "Opens the comment, or the pull request, on github.com.", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd { u, _ := m.Link(); return ui.Browse(u) }},
+	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the list now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
+	{Key: ui.K.App.Quit, Help: "quit", Icon: "🚪", Doc: "Quits gh-review.", Do: func(*Model) tea.Cmd { return tea.Quit }},
 }...)
 
 // ---- lifecycle ----
@@ -688,7 +688,7 @@ func (m *Model) reply() tea.Cmd {
 		return ui.Compose(ui.ComposeRequest{
 			Title:   fmt.Sprintf("Reply on %s · %s:%d", where, t.Path, t.Line),
 			Context: ctx,
-			Actions: []ui.ComposeAction{{Key: "ctrl+s", Label: "reply", Do: func(b string) tea.Cmd {
+			Actions: []ui.ComposeAction{{Key: ui.K.Write.Send, Label: "reply", Do: func(b string) tea.Cmd {
 				return m.write("reply posted", func() error { return m.gh.Reply(t.ID, b) })
 			}}},
 		})
@@ -702,7 +702,7 @@ func (m *Model) reply() tea.Cmd {
 	return ui.Compose(ui.ComposeRequest{
 		Title:   "Reply on " + where,
 		Initial: quote.String() + "\n",
-		Actions: []ui.ComposeAction{{Key: "ctrl+s", Label: "comment", Do: func(b string) tea.Cmd {
+		Actions: []ui.ComposeAction{{Key: ui.K.Write.Send, Label: "comment", Do: func(b string) tea.Cmd {
 			return m.write("comment posted", func() error { return m.gh.Comment(e.PR.ID, b) })
 		}}},
 	})

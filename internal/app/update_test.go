@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/tristanmatthias/gh-review/internal/update"
@@ -17,7 +19,7 @@ func prompt() *Model {
 
 func TestUpdateLater(t *testing.T) {
 	m := prompt()
-	m.updateKey("esc")
+	m.updateKey(key("esc"))
 	if m.update.open {
 		t.Error("esc should close the prompt")
 	}
@@ -29,7 +31,7 @@ func TestUpdateSkip(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("AppData", dir)
 	m := prompt()
-	if m.updateKey("s") == nil {
+	if m.updateKey(key("s")) == nil {
 		t.Error("skip should toast")
 	}
 	if m.update.open {
@@ -39,10 +41,10 @@ func TestUpdateSkip(t *testing.T) {
 
 func TestUpdateUpgradeIsBusy(t *testing.T) {
 	m := prompt()
-	if m.updateKey("u") == nil {
+	if m.updateKey(key("u")) == nil {
 		t.Fatal("upgrade should start a command")
 	}
-	if !m.update.busy || m.updateKey("esc") != nil || !m.update.open {
+	if !m.update.busy || m.updateKey(key("esc")) != nil || !m.update.open {
 		t.Error("keys are ignored while installing")
 	}
 }
@@ -55,4 +57,14 @@ func TestUpdateView(t *testing.T) {
 			t.Errorf("view missing %q", want)
 		}
 	}
+}
+
+func key(s string) tea.KeyPressMsg {
+	switch s {
+	case "esc":
+		return tea.KeyPressMsg{Code: tea.KeyEscape}
+	case "enter":
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
+	}
+	return tea.KeyPressMsg{Code: rune(s[0]), Text: s}
 }

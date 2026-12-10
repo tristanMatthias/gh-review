@@ -4,7 +4,6 @@
 package app
 
 import (
-	"slices"
 	"strings"
 	"time"
 
@@ -28,9 +27,10 @@ type (
 
 // Page is a top-level screen with its own tab in the header and a global key.
 type Page struct {
-	Title, Emoji, Key string
-	Screen            ui.Screen
-	stack             []ui.Screen // what was open on this page when you left it
+	Title, Emoji string
+	Key          ui.Key // from ui.K.App
+	Screen       ui.Screen
+	stack        []ui.Screen // what was open on this page when you left it
 }
 
 // Optional page behaviours.
@@ -136,9 +136,9 @@ func (m *Model) screens() []ui.Screen {
 	return out
 }
 
-func (m *Model) pageKey(key string) (int, bool) {
+func (m *Model) pageKey(msg tea.KeyPressMsg) (int, bool) {
 	for i, p := range m.pages {
-		if p.Key == key {
+		if p.Key.Matches(msg) {
 			return i, true
 		}
 	}
@@ -212,7 +212,7 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyPressMsg:
-		if msg.String() == "ctrl+c" {
+		if ui.K.App.ForceQuit.Matches(msg) {
 			return m, tea.Quit
 		}
 		if m.composer.Open {
@@ -220,29 +220,29 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if c := m.confirm; c != nil { // modal: y or enter goes ahead, anything else cancels
 			m.confirm = nil
-			if k := msg.String(); k == "y" || k == "enter" {
+			if ui.K.Dialog.Yes.Matches(msg) {
 				return m, c.Do
 			}
 			return m, nil
 		}
 		if m.update.open {
-			return m, m.updateKey(msg.String())
+			return m, m.updateKey(msg)
 		}
 		if m.help { // the overlay is modal: any of its close keys shut it, the rest are swallowed
-			m.help = !slices.Contains([]string{"?", "esc", "q"}, msg.String())
+			m.help = !ui.K.Help.Close.Matches(msg)
 			return m, nil
 		}
 		if m.top().Typing() {
 			return m, m.top().Update(msg)
 		}
-		if msg.String() == "?" {
+		if ui.K.App.Help.Matches(msg) {
 			m.help = true
 			return m, nil
 		}
-		if i, ok := m.pageKey(msg.String()); ok {
+		if i, ok := m.pageKey(msg); ok {
 			return m, m.switchTo(i)
 		}
-		if msg.String() == "y" {
+		if ui.K.App.CopyLink.Matches(msg) {
 			if l, ok := m.top().(ui.Linker); ok {
 				return m, ui.CopyLink(l.Link())
 			}
@@ -382,7 +382,7 @@ func (m *Model) tab(i int) ui.Line {
 	if i == m.page {
 		l[1] = ui.S(p.Title, ui.Title)
 	}
-	l = append(l, ui.S(" "+p.Key+" ", ui.Dim))
+	l = append(l, ui.S(" "+p.Key.Label()+" ", ui.Dim))
 	if b, ok := p.Screen.(badger); ok && b.Badge() != "" { // after the key, padded, with a gap
 		l = append(l, ui.S(" "+b.Badge()+" ", ui.FgS(ui.Bg).Background(ui.Orange).Bold(true)), ui.Gap(1))
 	}
@@ -423,7 +423,7 @@ func (m *Model) footer() string {
 		right = ui.L(ui.S(oneLine(m.toast.Text)+" ", st))
 	}
 	rw := min(right.Width(), m.w/2)
-	help := ui.HelpLine(append([]ui.HelpItem{{Key: "?", Desc: "help"}}, ui.Bar(m.top().Help())...), m.w-rw-2)
+	help := ui.HelpLine(append([]ui.HelpItem{{Key: ui.K.App.Help.Label(), Desc: "help"}}, ui.Bar(m.top().Help())...), m.w-rw-2)
 	left := append(ui.L(ui.Gap(1)), help...)
 	return left.Render(m.w-rw, ui.BgDark) + right.Render(rw, ui.BgDark)
 }
@@ -433,12 +433,12 @@ func (m *Model) footer() string {
 func (m *Model) helpSections() []ui.HelpSection {
 	global := ui.HelpSection{Title: "Everywhere"}
 	for i, p := range m.pages {
-		global.Items = append(global.Items, ui.HelpItem{Key: p.Key, Desc: p.Emoji + " " + p.Title, Off: i == m.page && len(m.stack) == 1})
+		global.Items = append(global.Items, ui.HelpItem{Key: p.Key.Label(), Desc: p.Emoji + " " + p.Title, Off: i == m.page && len(m.stack) == 1})
 	}
 	global.Items = append(global.Items,
-		ui.HelpItem{Key: "y", Desc: "copy link"},
-		ui.HelpItem{Key: "?", Desc: "this help"},
-		ui.HelpItem{Key: "^c", Desc: "quit"},
+		ui.HelpItem{Key: ui.K.App.CopyLink.Label(), Desc: "copy link"},
+		ui.HelpItem{Key: ui.K.App.Help.Label(), Desc: "this help"},
+		ui.HelpItem{Key: ui.K.App.ForceQuit.Label(), Desc: "quit"},
 	)
 	mouse := ui.HelpSection{Title: "Mouse", Items: []ui.HelpItem{
 		{Key: "click", Desc: "select · tabs · filters"},

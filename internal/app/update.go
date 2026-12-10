@@ -50,27 +50,27 @@ func checkUpdate() tea.Msg {
 	return updateFoundMsg{r}
 }
 
-func (m *Model) updateKey(key string) tea.Cmd {
+func (m *Model) updateKey(msg tea.KeyPressMsg) tea.Cmd {
 	u := &m.update
 	if u.busy {
 		return nil
 	}
-	switch key {
-	case "u", "enter":
+	switch {
+	case ui.K.Update.Upgrade.Matches(msg):
 		u.busy = true
 		rel := u.rel
 		return func() tea.Msg { return updateDoneMsg{rel.Tag, update.Apply(rel)} }
-	case "s":
+	case ui.K.Update.Skip.Matches(msg):
 		u.open = false
 		if err := update.Skip(u.rel.Tag); err != nil {
 			return ui.Fail(err)
 		}
 		return ui.Toast("Won't mention " + u.rel.Tag + " again")
-	case "esc", "q", "l":
+	case ui.K.Update.Later.Matches(msg):
 		u.open = false
-	case "j", "down":
+	case ui.K.Nav.Down.Matches(msg):
 		u.scroll++
-	case "k", "up":
+	case ui.K.Nav.Up.Matches(msg):
 		u.scroll = max(0, u.scroll-1)
 	}
 	return nil
@@ -90,7 +90,7 @@ func (m *Model) updateDone(msg updateDoneMsg) tea.Cmd {
 func updateView(u *updatePrompt, w, h int) string {
 	m := ui.Modal{Edge: ui.Green, Width: 90,
 		Title: ui.L(ui.S("⬆  ", ui.FgS(ui.Green)), ui.S("gh-review "+u.rel.Tag+" is available", ui.Title), ui.S("  · you have "+update.Version(), ui.Dim)),
-		Keys:  []ui.Hint{{Key: "u", Label: "upgrade & restart"}, {Key: "s", Label: "skip this version"}, {Key: "esc", Label: "later"}}}
+		Keys:  []ui.Hint{{Key: ui.K.Update.Upgrade.Label(), Label: "upgrade & restart"}, {Key: ui.K.Update.Skip.Label(), Label: "skip this version"}, {Key: ui.K.Update.Later.Label(), Label: "later"}}}
 	notes := strings.TrimSpace(u.rel.Notes)
 	if notes == "" {
 		notes = "_No release notes._"
@@ -99,7 +99,7 @@ func updateView(u *updatePrompt, w, h int) string {
 	room := max(3, h-14)
 	u.scroll = min(u.scroll, max(0, len(lines)-room))
 	if len(lines) > room {
-		m.Keys = append(m.Keys, ui.Hint{Key: "j/k", Label: "scroll"})
+		m.Keys = append(m.Keys, ui.Hint{Key: ui.K.Nav.Down.Label() + "/" + ui.K.Nav.Up.Label(), Label: "scroll"})
 	}
 	m.Body = lines[u.scroll:min(len(lines), u.scroll+room)]
 	if u.busy {

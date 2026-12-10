@@ -12,7 +12,8 @@ import (
 // "add to review"). Actions are declared by the caller; the composer derives
 // its key handling and footer from them.
 type ComposeAction struct {
-	Key, Label string
+	Key        Key // from K
+	Label      string
 	AllowEmpty bool
 	Do         func(body string) tea.Cmd
 }
@@ -61,13 +62,13 @@ func ComposerInner(w int) int { return composerW(w) - 4 }
 
 func (c *Composer) Update(msg tea.Msg) tea.Cmd {
 	if k, ok := msg.(tea.KeyPressMsg); ok {
-		switch key := k.String(); key {
-		case "esc":
+		switch {
+		case K.Nav.Cancel.Matches(k):
 			c.Open = false
 			return nil
 		default:
 			for _, a := range c.req.Actions {
-				if a.Key == key {
+				if a.Key.Matches(k) {
 					body := strings.TrimSpace(c.ta.Value())
 					if body == "" && !a.AllowEmpty {
 						return Toast("comment is empty")
@@ -97,9 +98,9 @@ func (c *Composer) View(w int) string {
 	parts = append(parts, TextBox(c.ta.View(), inner, c.ta.Focused(), cmp.Or(c.req.Label, "comment")), "")
 	var help []HelpItem
 	for _, a := range c.req.Actions {
-		help = append(help, HelpItem{Key: PrettyKey(a.Key), Desc: a.Label})
+		help = append(help, HelpItem{Key: a.Key.Label(), Desc: a.Label})
 	}
-	help = append(help, HelpItem{Key: "esc", Desc: "cancel"})
+	help = append(help, HelpItem{Key: K.Nav.Cancel.Label(), Desc: "cancel"})
 	parts = append(parts, HelpLine(help, inner).Render(inner, nil))
 	return Panel{Edge: Blue, PadX: 1}.Render(parts, inner+4)
 }

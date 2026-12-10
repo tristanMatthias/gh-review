@@ -6,7 +6,6 @@ package pullrequest
 import (
 	"fmt"
 	"image/color"
-	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -65,20 +64,24 @@ func New(c *gh.Client, pr gh.PullRequest) *Model {
 }
 
 var keys = ui.Keymap[*Model]{
-	{Keys: []string{"tab"}, Label: "⇥/⇤", Help: "switch tab", Icon: "🔀", Doc: "Switches between Conversation and Files changed. `shift+tab` goes the other way.", Do: func(m *Model) tea.Cmd { m.tab = (m.tab + 1) % len(tabs); return nil }},
-	{Keys: []string{"shift+tab"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = (m.tab + len(tabs) - 1) % len(tabs); return nil }},
-	{Keys: []string{"1"}, Label: "1/2", Help: "jump to tab", Icon: "🔢", Doc: "`1` opens Conversation, `2` Files changed.", Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = 0; return nil }},
-	{Keys: []string{"2"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = 1; return nil }},
-	{Keys: []string{"S"}, Help: "submit review", Icon: "🚀", Do: (*Model).submit, Shot: "pr-submit-review", Featured: "Send your line comments as one review: approve, comment or request changes.", ShotType: "Looks good, just the two notes above.",
+	{Key: ui.K.Tabs.Next, Label: "⇥/⇤", Help: "switch tab", Icon: "🔀", Doc: "Switches between Conversation and Files changed. `shift+tab` goes the other way.", Do: func(m *Model) tea.Cmd { m.tab = (m.tab + 1) % len(tabs); return nil }},
+	{Key: ui.K.Tabs.Prev, Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = (m.tab + len(tabs) - 1) % len(tabs); return nil }},
+	{Key: ui.K.Tabs.Jump, Label: "1/2", Help: "jump to tab", Icon: "🔢", Doc: "`1` opens Conversation, `2` Files changed.", Hidden: true, DoKey: func(m *Model, msg tea.KeyPressMsg) tea.Cmd {
+		if i := ui.Digit(msg); i < len(tabs) {
+			m.tab = i
+		}
+		return nil
+	}},
+	{Key: ui.K.PR.Submit, Help: "submit review", Icon: "🚀", Do: (*Model).submit, Shot: "pr-submit-review", Featured: "Send your line comments as one review: approve, comment or request changes.", ShotType: "Looks good, just the two notes above.",
 		Doc: "Submits your review with any pending line comments. Choose the verdict when you send it: `ctrl+s` comment, `ctrl+y` approve, `ctrl+x` request changes. The summary is optional when approving or when there are pending comments."},
-	{Keys: []string{"M"}, Help: "merge", Icon: "🔀", When: (*Model).canMerge, Do: (*Model).merge, Shot: "pr-merge",
+	{Key: ui.K.PR.Merge, Help: "merge", Icon: "🔀", When: (*Model).canMerge, Do: (*Model).merge, Shot: "pr-merge",
 		Featured: "Merge when it's ready: squash, merge commit or rebase, with your own commit message.",
 		Doc:      "Merges the pull request. Choose how as you confirm: `ctrl+s` squash and merge, `ctrl+g` a merge commit, `ctrl+r` rebase (only the ones the repository allows are offered). Type a commit message, first line the title, or leave it empty for GitHub's. Anything in the way, like failing checks, conflicts or missing approvals, is shown first."},
-	{Keys: []string{"D"}, Help: "draft / ready", Icon: "📝", When: (*Model).canEdit, Do: func(m *Model) tea.Cmd { return m.s.SetDraft(!m.s.PR.IsDraft) },
+	{Key: ui.K.PR.Draft, Help: "draft / ready", Icon: "📝", When: (*Model).canEdit, Do: func(m *Model) tea.Cmd { return m.s.SetDraft(!m.s.PR.IsDraft) },
 		Doc: "Marks a draft pull request ready for review, or turns an open one back into a draft."},
-	{Keys: []string{"o"}, Help: "browser", Icon: "🌐", Doc: "Opens the pull request on github.com.", Do: func(m *Model) tea.Cmd { return ui.Browse(m.s.PR.URL) }},
-	{Keys: []string{"R"}, Help: "refresh", Icon: "🔄", Doc: "Reloads the pull request.", Do: func(m *Model) tea.Cmd { return m.s.Load() }},
-	{Keys: []string{"esc", "q"}, Help: "back", Icon: "🔙", Doc: "Goes back to where you opened it from.", Do: func(*Model) tea.Cmd { return ui.Pop() }},
+	{Key: ui.K.List.Browser, Help: "browser", Icon: "🌐", Doc: "Opens the pull request on github.com.", Do: func(m *Model) tea.Cmd { return ui.Browse(m.s.PR.URL) }},
+	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the pull request.", Do: func(m *Model) tea.Cmd { return m.s.Load() }},
+	{Key: ui.K.App.Back, Help: "back", Icon: "🔙", Doc: "Goes back to where you opened it from.", Do: func(*Model) tea.Cmd { return ui.Pop() }},
 }
 
 // Shots: each tab and what it declares, reached by its number key, plus the
@@ -86,7 +89,7 @@ var keys = ui.Keymap[*Model]{
 func (m *Model) Shots() []ui.Shot {
 	out := keys.Shots(m)
 	for i, t := range tabs {
-		key := strconv.Itoa(i + 1)
+		key := ui.K.Tabs.Jump[i]
 		if t.Shot != "" {
 			out = append(out, ui.Shot{Name: t.Shot, Title: t.Title, Doc: t.Doc, Icon: t.Icon, KeyLabel: key, Pkg: ui.PkgOf(m), Keys: []string{key}})
 		}
@@ -169,9 +172,9 @@ func (m *Model) submit() tea.Cmd {
 		Title:   title,
 		Context: ctx,
 		Actions: []ui.ComposeAction{
-			{Key: "ctrl+s", Label: "comment", AllowEmpty: n > 0, Do: act(gh.EventComment)},
-			{Key: "ctrl+y", Label: "approve", AllowEmpty: true, Do: act(gh.EventApprove)},
-			{Key: "ctrl+x", Label: "request changes", Do: act(gh.EventRequestChanges)},
+			{Key: ui.K.Write.Send, Label: "comment", AllowEmpty: n > 0, Do: act(gh.EventComment)},
+			{Key: ui.K.PR.Approve, Label: "approve", AllowEmpty: true, Do: act(gh.EventApprove)},
+			{Key: ui.K.PR.RequestChanges, Label: "request changes", Do: act(gh.EventRequestChanges)},
 		},
 	})
 }
@@ -294,9 +297,9 @@ func (m *Model) merge() tea.Cmd {
 		ctx = append(ctx, ui.L(ui.S("⚠ "+why, ui.FgS(ui.Yellow))).Render(cw, nil))
 	}
 	how := map[gh.MergeMethod]ui.ComposeAction{
-		gh.MergeSquash: {Key: "ctrl+s", Label: "squash and merge"},
-		gh.MergeCommit: {Key: "ctrl+g", Label: "merge commit"},
-		gh.MergeRebase: {Key: "ctrl+r", Label: "rebase"},
+		gh.MergeSquash: {Key: ui.K.PR.Squash, Label: "squash and merge"},
+		gh.MergeCommit: {Key: ui.K.PR.MergeCommit, Label: "merge commit"},
+		gh.MergeRebase: {Key: ui.K.PR.Rebase, Label: "rebase"},
 	}
 	var acts []ui.ComposeAction
 	for _, mm := range d.MergeMethods {

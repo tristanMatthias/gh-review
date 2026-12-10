@@ -15,7 +15,7 @@ func Confirm(title, body string, do tea.Cmd) tea.Cmd { return Emit(ConfirmMsg{ti
 
 // ConfirmView draws the question.
 func ConfirmView(c ConfirmMsg, w int) string {
-	m := Modal{Title: L(S(c.Title, Title)), Edge: Yellow, Keys: []Hint{{"y", "yes"}, {"n", "no"}}}
+	m := Modal{Title: L(S(c.Title, Title)), Edge: Yellow, Keys: []Hint{{K.Dialog.Yes.Label(), "yes"}, {K.Dialog.No.Label(), "no"}}}
 	for _, l := range Clamp(c.Body, m.Inner(w), 6) {
 		m.Body = append(m.Body, L(S(l, Soft)).Render(m.Inner(w), nil))
 	}
