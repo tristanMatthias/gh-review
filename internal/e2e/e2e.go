@@ -24,6 +24,10 @@ const DemoVersion = "v1.3.2"
 // Size is the terminal the app is driven at: wide enough for every column.
 const Width, Height = 150, 40
 
+// clock is when every session happens: the greeting and the sea behind the
+// cards follow the time of day, and screenshots mustn't.
+var clock = time.Date(2026, 12, 10, 2, 0, 0, 0, time.UTC)
+
 // Session is the running program and the world behind it.
 type Session struct {
 	*uitest.Driver
@@ -38,10 +42,10 @@ func Start(t uitest.TB, stateDir string) *Session {
 	_ = os.Setenv("GH_REVIEW_STATE_DIR", stateDir)
 	_ = os.Setenv("GH_REVIEW_NO_UPDATE_CHECK", "1")
 	update.SetVersion(DemoVersion)
-	w := sim.New()
+	w := sim.NewAt(clock)
 	ui.Now = func() time.Time { return w.Now } // ages stay put across runs
-	updates.Pick = func(int) int { return 0 }
-	ui.OceanStill = true // the same greeting every run
+	updates.Pick = func(int) int { return 0 }  // the same greeting every run
+	ui.OceanStill = true
 	gh.OpenInBrowser = func(string) error { return nil }
 	ui.Clipboard = func(string) error { return nil }
 	c := w.Client()
