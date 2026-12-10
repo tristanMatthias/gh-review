@@ -271,7 +271,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 				}
 				m.selectFile(e.file)
 			}
-		case "shade": // beside the file list, in zen mode
+		case ui.DrawerShade: // beside the file list, in zen mode
 			m.inTree = false
 		case "diff":
 			m.inTree = false
@@ -514,7 +514,7 @@ func (m *Model) listing() bool { return !m.zen.on || m.inTree }
 // treeH is the file list's height.
 func (m *Model) treeH() int {
 	if m.zen.on {
-		return max(1, m.h-zenChrome)
+		return ui.Drawer{}.BodyH(m.h)
 	}
 	return m.h
 }

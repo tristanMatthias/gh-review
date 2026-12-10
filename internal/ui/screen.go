@@ -21,6 +21,11 @@ type Screen interface {
 	Typing() bool // a text field has focus: don't steal global keys
 }
 
+// Immersive is a Screen that can have the whole terminal to itself: while
+// Zen is true the app draws none of its own header and footer, and the
+// screen is sized to match.
+type Immersive interface{ Zen() bool }
+
 type (
 	PushMsg  struct{ Screen Screen }
 	PopMsg   struct{}

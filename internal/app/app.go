@@ -337,7 +337,7 @@ func (m *Model) routeMouse(x, y, wheel int) tea.Cmd {
 
 // zen is whether the screen has the terminal to itself.
 func (m *Model) zen() bool {
-	z, ok := m.top().(interface{ Zen() bool })
+	z, ok := m.top().(ui.Immersive)
 	return ok && z.Zen()
 }
 

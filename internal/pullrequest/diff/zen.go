@@ -182,30 +182,24 @@ func (m *Model) zenView() *lipgloss.Layer {
 	case m.zen.finish:
 		return m.zenFinish(root)
 	case m.inTree:
-		return m.zenTree(root)
+		return m.zenTree()
 	}
 	return m.zenFile(root)
 }
 
-// zenTree is the file list as a drawer over the dimmed file.
-func (m *Model) zenTree(root *lipgloss.Layer) *lipgloss.Layer {
-	w := min(m.w, max(32, min(46, m.w/3)))
-	root.AddLayers(lipgloss.NewLayer(ui.Dimmed(m.zenFile(ui.Canvas(m.h)), m.w, m.h)).ID(ui.Zone("shade", 0)))
-	head := ui.Spread(ui.L(ui.S(" Files", ui.Title)), ui.L(ui.S(fmt.Sprintf("%d/%d viewed ", m.viewedCount(), len(m.s.Files)), ui.Dim)), w, nil)
+// zenTree is the file list as a drawer over the file.
+func (m *Model) zenTree() *lipgloss.Layer {
+	d := ui.Drawer{Zone: "tree", Keys: []ui.HelpItem{{Key: ui.K.List.Search.Label(), Desc: "find"}, {Key: ui.K.Diff.HideViewed.Label(), Desc: "hide viewed"}, {Key: ui.K.Diff.Tree.Label(), Desc: "close"}}}
+	w := d.Width(m.w)
 	switch {
 	case m.promptKind != "":
-		head = ui.FitLines([]string{m.promptLine(w)}, w, 1)
+		d.Head = m.promptLine(w)
 	case m.filter != "":
-		head = ui.Spread(ui.L(ui.S(" files: ", ui.Dim), ui.S(m.filter, ui.Soft)), ui.L(ui.S(ui.K.Nav.Cancel.Label()+" clears ", ui.Dim)), w, nil)
+		d.Head = ui.Spread(ui.L(ui.S(" files: ", ui.Dim), ui.S(m.filter, ui.Soft)), ui.L(ui.S(ui.K.Nav.Cancel.Label()+" clears ", ui.Dim)), w, nil)
+	default:
+		d.Head = ui.Spread(ui.L(ui.S(" Files", ui.Title)), ui.L(ui.S(fmt.Sprintf("%d/%d viewed ", m.viewedCount(), len(m.s.Files)), ui.Dim)), w, nil)
 	}
-	keys := ui.HelpLine([]ui.HelpItem{{Key: ui.K.List.Search.Label(), Desc: "find"}, {Key: ui.K.Diff.HideViewed.Label(), Desc: "hide viewed"}, {Key: ui.K.Diff.Tree.Label(), Desc: "close"}}, w-1)
-	gap := ui.L().Render(w, nil)
-	root.AddLayers(
-		lipgloss.NewLayer(ui.FitLines([]string{head, gap}, w, zenTop)).Z(1).ID(ui.Zone("drawer", 0)),
-		lipgloss.NewLayer(m.renderTree(w)).Y(zenTop).Z(1).ID(ui.Zone("tree", 0)),
-		lipgloss.NewLayer(ui.FitLines([]string{gap, append(ui.L(ui.Gap(1)), keys...).Render(w, nil)}, w, 2)).Y(m.h-2).Z(1).ID(ui.Zone("drawer", 0)),
-		lipgloss.NewLayer(ui.Divider(m.h)).X(w).Z(1))
-	return root
+	return d.Layer(m.zenFile(ui.Canvas(m.h)), m.renderTree(w), m.w, m.h)
 }
 
 func (m *Model) zenFile(root *lipgloss.Layer) *lipgloss.Layer {
