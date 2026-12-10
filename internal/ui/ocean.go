@@ -109,10 +109,10 @@ var (
 		sums := []float64{1}
 		freq, weight, speed, angle, total := 0.9, 1.0, 1.1, 0.0, 0.0
 		for range maxWaves {
-			ws = append(ws, seaWave{math.Sin(angle), math.Cos(angle), freq, speed, weight, weight * 0.38 / freq})
+			ws = append(ws, seaWave{math.Sin(angle), math.Cos(angle), freq, speed, weight, weight * 0.55 / freq})
 			total += weight
 			sums = append(sums, total)
-			weight *= 0.8
+			weight *= 0.86
 			freq *= 1.18
 			speed *= 1.07
 			angle += 1232.399963 // a scatter of directions that never lines up
@@ -160,8 +160,8 @@ type rays struct {
 // the camera: camY up, pitched down, 55° of view tall
 const (
 	camY      = 6.0
-	camPitch  = -35 * math.Pi / 180
-	waveDepth = 1.4 // how tall the waves stand
+	camPitch  = -25 * math.Pi / 180
+	waveDepth = 1.8 // how tall the waves stand
 )
 
 func castRays(pw, ph int) *rays {

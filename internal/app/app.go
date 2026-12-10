@@ -157,7 +157,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	_, cmd := m.handle(msg)
-	if ui.Animating() && !m.shimmering {
+	// one frame after anything, even if nothing animated last frame: the
+	// screen this shows may (coming back to the sea); the tick stops by
+	// itself if not
+	if !m.shimmering {
 		m.shimmering = true
 		cmd = tea.Batch(cmd, ui.NextFrame())
 	}
