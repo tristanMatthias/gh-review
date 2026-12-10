@@ -79,6 +79,10 @@ type ciInfo struct {
 // key names a card so dismissing it lasts until something new happens.
 func (c card) key() string { return fmt.Sprintf("%d:%s:%d", c.kind, c.pr.ID, c.at.Unix()) }
 
+// seaSetting is whether the sea rolls behind the cards: off saves a
+// little battery.
+var seaSetting = statedir.Setting[bool]{Key: "updates.sea"}
+
 var dismissedSetting = statedir.Setting[map[string]bool]{Key: "updates.dismissed"}
 
 type (
@@ -131,6 +135,8 @@ var keys = ui.Keymap[*Model]{
 		Doc: "On a failed CI card, re-runs the failed jobs after you confirm. The card goes once they're running."},
 	{Key: ui.K.Mark.Done, Help: "dismiss", Icon: "✅", When: (*Model).hasCard, Do: (*Model).dismiss,
 		Doc: "Dismisses the card: you've seen it and there's nothing to do. It stays gone until something new happens on that pull request. `u` brings it back."},
+	{Key: ui.K.Updates.Sea, Help: "sea", Icon: "🌊", Do: (*Model).toggleSea,
+		Doc: "Turns the sea behind the cards off or on (off saves a little battery), and remembers."},
 	{Key: ui.K.Updates.Undo, Help: "undo", Icon: "↩️", When: func(m *Model) bool { return len(m.undo) > 0 }, Do: (*Model).undoDismiss, ShotSetup: []string{"x"},
 		Doc: "Brings back the last card you dismissed."},
 	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
@@ -432,7 +438,9 @@ const Repo = "https://github.com/tristanMatthias/gh-review"
 
 func (m *Model) View() *lipgloss.Layer {
 	root := m.view()
-	root.AddLayers(lipgloss.NewLayer(m.sea.View(m.w, m.h)).Z(-1)) // behind everything
+	if seaSetting.Get(true) {
+		root.AddLayers(lipgloss.NewLayer(m.sea.View(m.w, m.h)).Z(-1)) // behind everything
+	}
 	credit := ui.Hyperlink("gh-review", Repo, ui.Soft.Bold(true)) + ui.Hyperlink(" by Tristan Matthias", Repo, ui.Dim)
 	return root.AddLayers(lipgloss.NewLayer(credit).X(max(0, (m.w-lipgloss.Width(credit))/2)).Y(max(0, m.h-1)))
 }
@@ -647,4 +655,13 @@ func greetY(top int) int {
 	mid := (top - 1) / 2
 	gap := top - 1 - mid // lines between it and the counts, centred
 	return mid + gap/2
+}
+
+func (m *Model) toggleSea() tea.Cmd {
+	on := !seaSetting.Get(true)
+	seaSetting.Set(on)
+	if on {
+		return ui.Toast("🌊 sea on")
+	}
+	return ui.Toast("🌊 sea off")
 }

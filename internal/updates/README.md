@@ -34,6 +34,7 @@ across as the terminal allows. Press `U` from anywhere to come back here.
 | 📂 | [Open](#updates-open) | <kbd>⏎</kbd> |
 | 🔁 | [Re-run](#updates-re-run) | <kbd>^r</kbd> |
 | ✅ | [Dismiss](#updates-dismiss) | <kbd>x</kbd> |
+| 🌊 | [Sea](#updates-sea) | <kbd>w</kbd> |
 | ↩️ | [Undo](#updates-undo) | <kbd>u</kbd> |
 | 🔄 | [Refresh](#updates-refresh) | <kbd>R</kbd> |
 | 🚪 | [Quit](#updates-quit) | <kbd>q</kbd> |
@@ -89,6 +90,16 @@ Dismisses the card: you've seen it and there's nothing to do. It stays gone unti
 ![Dismiss](screenshots/updates-dismiss.svg)
 
 <sub>From launch: <kbd>U</kbd> <kbd>x</kbd></sub>
+
+<a id="updates-sea"></a>
+
+### 🌊 Sea <kbd>w</kbd>
+
+Turns the sea behind the cards off or on (off saves a little battery), and remembers.
+
+![Sea](screenshots/updates-sea.svg)
+
+<sub>From launch: <kbd>U</kbd> <kbd>w</kbd></sub>
 
 <a id="updates-undo"></a>
 
