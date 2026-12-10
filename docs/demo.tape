@@ -18,11 +18,17 @@ Type "gh review --demo" Sleep 400ms
 Hide
 Ctrl+U
 Type "bin/gh-review --demo" Enter
-Wait+Screen /Needs attention/
+Wait+Screen /things need you/
 Show
-Sleep 1.5s
+
+# Updates: a card for each thing that needs you, over the sea
+Sleep 3s
+Right Sleep 500ms Right Sleep 500ms Down Sleep 800ms
 
 # Reviews: your PRs, a stack, then what you're asked to review
+Type "P"
+Wait+Screen /Needs attention/
+Sleep 1.5s
 Down Sleep 500ms Down Sleep 500ms
 Type "2" Sleep 1.5s
 Type "1" Sleep 800ms
@@ -46,9 +52,9 @@ Type "J" Sleep 1.2s
 Down Down Down Down Sleep 400ms
 Type "m" Sleep 1s
 
-# Back to the inbox feed: what needs you
+# Back out, to the inbox: comments and what came of them
 Escape Sleep 600ms
-Type "A" Sleep 2s
+Type "I" Sleep 2s
 Down Sleep 500ms Down Sleep 800ms
 
 Type "?" Sleep 2s
