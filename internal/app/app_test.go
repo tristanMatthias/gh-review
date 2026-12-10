@@ -9,6 +9,7 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/inbox"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/ui/uitest"
+	"github.com/tristanmatthias/gh-review/internal/update"
 )
 
 func start(t *testing.T) (*uitest.Driver, *Model) {
@@ -106,4 +107,22 @@ func TestAppToast(t *testing.T) {
 	d, _ := start(t)
 	d.Send(ui.ToastMsg{Text: "hello toast"})
 	d.Contains("hello toast")
+}
+
+// After an update, gh-review restarts on the page you were on.
+func TestRestartAfterUpdate(t *testing.T) {
+	_, m := start(t)
+	m.switchTo(1)
+	m.updateDone(updateDoneMsg{tag: "v9.9.9"})
+	if !m.Restart() || m.Page() != 1 {
+		t.Fatalf("restart %v on page %d", m.Restart(), m.Page())
+	}
+	t.Setenv(update.ResumeEnv, "1")
+	_, m = start(t)
+	if m.page != 1 {
+		t.Errorf("should resume on page 1, on %d", m.page)
+	}
+	if update.ResumePage() != -1 {
+		t.Error("the resume page should be forgotten once used")
+	}
 }

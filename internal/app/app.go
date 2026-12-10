@@ -13,6 +13,7 @@ import (
 
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/ui"
+	"github.com/tristanmatthias/gh-review/internal/update"
 )
 
 const (
@@ -46,6 +47,7 @@ type Model struct {
 	stack    []ui.Screen // stack[0] is the current page's screen
 	composer ui.Composer
 	confirm  *ui.ConfirmMsg // a yes/no question in front of everything
+	restart  bool           // quit to run the version just installed
 	// shimmering: a frame is on its way for the skeletons on screen
 	shimmering bool
 	help       bool // the ? overlay is open
@@ -63,8 +65,19 @@ type Model struct {
 }
 
 func New(c *gh.Client, pages ...Page) *Model {
-	return &Model{gh: c, pages: pages, stack: []ui.Screen{pages[0].Screen}}
+	m := &Model{gh: c, pages: pages, stack: []ui.Screen{pages[0].Screen}}
+	if p := update.ResumePage(); p > 0 && p < len(pages) { // back where you were before an update
+		m.page, m.stack = p, []ui.Screen{pages[p].Screen}
+	}
+	return m
 }
+
+// Restart is set when gh-review quit to start its new version: the caller
+// runs update.Restart(Page()) once the terminal is restored.
+func (m *Model) Restart() bool { return m.restart }
+
+// Page is the page on screen.
+func (m *Model) Page() int { return m.page }
 
 func (m *Model) top() ui.Screen { return m.stack[len(m.stack)-1] }
 
