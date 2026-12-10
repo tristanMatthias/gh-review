@@ -106,6 +106,7 @@ type Model struct {
 	undo      []string
 	sel       int
 	hello     string // the greeting over the cards
+	sea       ui.Ocean
 	loading   bool
 	err       error
 	w, h      int
@@ -431,6 +432,7 @@ const Repo = "https://github.com/tristanMatthias/gh-review"
 
 func (m *Model) View() *lipgloss.Layer {
 	root := m.view()
+	root.AddLayers(lipgloss.NewLayer(m.sea.View(m.w, m.h)).Z(-1)) // behind everything
 	credit := ui.Hyperlink("gh-review", Repo, ui.Soft.Bold(true)) + ui.Hyperlink(" by Tristan Matthias", Repo, ui.Dim)
 	return root.AddLayers(lipgloss.NewLayer(credit).X(max(0, (m.w-lipgloss.Width(credit))/2)).Y(max(0, m.h-1)))
 }
@@ -447,21 +449,21 @@ func (m *Model) view() *lipgloss.Layer {
 	}
 	cw, c := m.cardW(), m.cols()
 	rows := (len(m.cards) + c - 1) / c
-	head := m.header(c*cw + (c-1)*gapX)
+	headL, headR := m.header()
+	gw := c*cw + (c-1)*gapX
 	gridH := rows*cardH + (rows-1)*gapY
-	total := lipgloss.Height(head) + 1 + gridH
+	total := 1 + 1 + gridH
 	top := max(0, (m.h-total)/2)
 	if total > m.h { // too tall: keep the selected card's row in view
 		selRow := m.sel / c
-		top = min(0, m.h-(lipgloss.Height(head)+1+(selRow+1)*(cardH+gapY)))
+		top = min(0, m.h-(1+1+(selRow+1)*(cardH+gapY)))
 	}
-	gw := c*cw + (c-1)*gapX
 	left := max(0, (m.w-gw)/2)
-	root.AddLayers(lipgloss.NewLayer(head).X(left).Y(top))
+	root.AddLayers(lipgloss.NewLayer(headL).X(left).Y(top), lipgloss.NewLayer(headR).X(left+gw-lipgloss.Width(headR)).Y(top))
 	if hello := m.greetingLine(); hello != "" && top >= 2 { // in the space above, the cards where they were
 		root.AddLayers(lipgloss.NewLayer(hello).X(max(0, (m.w-lipgloss.Width(hello))/2)).Y(greetY(top)))
 	}
-	y0 := top + lipgloss.Height(head) + 1
+	y0 := top + 1 + 1
 	for i, cd := range m.cards {
 		x, y := left+(i%c)*(cw+gapX), y0+(i/c)*(cardH+gapY)
 		if y+cardH <= 0 || y >= m.h {
@@ -488,7 +490,7 @@ func (m *Model) place(root *lipgloss.Layer, block string) *lipgloss.Layer {
 }
 
 // header is the line over the cards: how many need you, by kind.
-func (m *Model) header(w int) string {
+func (m *Model) header() (left, right string) {
 	n := map[kind]int{}
 	for _, c := range m.cards {
 		n[c.kind]++
@@ -514,7 +516,8 @@ func (m *Model) header(w int) string {
 		legend = append(legend, ui.Gap(2))
 		legend = append(legend, ui.Busy("refreshing")...)
 	}
-	return ui.Spread(title, legend, w, nil)
+	// two pieces, not one padded line, so the sea shows between them
+	return title.Render(title.Width(), nil), legend.Render(legend.Width(), nil)
 }
 
 // renderCard draws a card w wide: a tinted box, the kind across the top,
