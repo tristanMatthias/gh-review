@@ -249,3 +249,80 @@ func TestDescriptionRendered(t *testing.T) {
 	s.Contains("[✓] 100 req/min per API key", "r.Use(s.rateLimit)", "ℹ Note")
 	s.Lacks("```", "[!NOTE]", "What does this change")
 }
+
+// e edits the description where you read it: nothing but what you typed
+// changes, though it has Windows line endings.
+func TestEditDescription(t *testing.T) {
+	s := Start(t, t.TempDir())
+	p := s.World.PRs[0]
+	was := strings.ReplaceAll(p.Body, "\r\n", "\n")
+	s.Press("P", "enter", "e")
+	s.Contains("Edit the description of #412", "save")
+	s.Press("ctrl+s") // untouched: nothing to send
+	s.Contains("nothing changed")
+	if !strings.Contains(p.Body, "\r\n") {
+		t.Error("saved without a change")
+	}
+	s.Press("e")
+	s.Type(" Also #400.")
+	s.Press("ctrl+s")
+	s.Contains("description saved", "Also #400.")
+	if p.Body != was+" Also #400." {
+		t.Errorf("body = %q", p.Body)
+	}
+}
+
+func TestEditTitle(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Press("P", "enter", "E")
+	s.Type(" (v2)")
+	s.Press("ctrl+s")
+	s.Contains("title saved", "Add rate limiting to public endpoints (v2)")
+	if got := s.World.PRs[0].Title; got != "Add rate limiting to public endpoints (v2)" {
+		t.Errorf("title = %q", got)
+	}
+}
+
+// Your comments can be edited, other people's can't, from the conversation.
+func TestEditComment(t *testing.T) {
+	s := Start(t, t.TempDir())
+	p := s.World.PRs[0]
+	s.Press("P", "enter", "c")
+	s.Type("Frist!")
+	s.Press("ctrl+s")
+	s.Press("f", "f", "f", "g", "j") // Comments: the one just posted
+	s.Press("e")
+	s.Contains("Edit your comment")
+	s.Press("ctrl+u")
+	s.Type("First!")
+	s.Press("ctrl+s")
+	s.Contains("comment saved", "First!")
+	if got := p.Comments[len(p.Comments)-1].Body; got != "First!" {
+		t.Errorf("body = %q", got)
+	}
+	s.Press("G", "e") // codecov's
+	s.Lacks("Edit @codecov")
+}
+
+// A pending comment is edited here; a thread's is yours, not the last one.
+func TestEditInDiff(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Press("P", "enter", "2", "j", "j", "c")
+	s.Type("Frist")
+	s.Press("ctrl+s", "j")
+	s.Contains("1 pending")
+	s.Press("e")
+	s.Contains("Edit your pending comment")
+	s.Type(" draft")
+	s.Press("ctrl+s")
+	s.Contains("pending comment saved", "Frist draft")
+}
+
+func TestEditInInbox(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Press("I", "j", "e") // your own comment, shown over the reply to it
+	s.Contains("Edit your comment on acme/web#240")
+	s.Type(" Thanks!")
+	s.Press("ctrl+s")
+	s.Contains("comment saved", "Thanks!")
+}

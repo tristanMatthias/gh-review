@@ -34,6 +34,7 @@ func Compose(r ComposeRequest) tea.Cmd { return Emit(ComposeMsg(r)) }
 type Composer struct {
 	req  ComposeRequest
 	ta   textarea.Model
+	tabs tabs // of the text it started with
 	Open bool
 }
 
@@ -42,6 +43,9 @@ func (c *Composer) Start(r ComposeRequest, w, h int) tea.Cmd {
 	ta.ShowLineNumbers = false
 	ta.Placeholder = cmp.Or(r.Placeholder, "Leave a comment — markdown supported")
 	ta.Prompt = ""
+	ta.MaxHeight = 0 // no limit on how many lines you can write
+	r.Initial = plainLines(r.Initial)
+	c.tabs = tabsOf(r.Initial)
 	ta.SetValue(r.Initial)
 	c.req, c.ta, c.Open = r, ta, true
 	c.resize(w, h)
@@ -50,7 +54,11 @@ func (c *Composer) Start(r ComposeRequest, w, h int) tea.Cmd {
 
 func (c *Composer) resize(w, h int) {
 	c.ta.SetWidth(c.width(w) - 4 - 4) // the composer's padding, then the text box's
-	c.ta.SetHeight(max(4, min(12, h/3)))
+	most := min(12, h/3)
+	if strings.Count(c.req.Initial, "\n") >= most { // editing something long: more of it at once
+		most = h / 2
+	}
+	c.ta.SetHeight(max(4, most))
 }
 
 func (c *Composer) width(w int) int { return composerW(w) }
@@ -69,9 +77,9 @@ func (c *Composer) Update(msg tea.Msg) tea.Cmd {
 		default:
 			for _, a := range c.req.Actions {
 				if a.Key.Matches(k) {
-					body := strings.TrimSpace(c.ta.Value())
+					body := strings.TrimSpace(c.tabs.restore(c.ta.Value()))
 					if body == "" && !a.AllowEmpty {
-						return Toast("comment is empty")
+						return Toast(cmp.Or(c.req.Label, "comment") + " is empty")
 					}
 					c.Open = false
 					return a.Do(body)

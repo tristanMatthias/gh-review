@@ -71,7 +71,7 @@ func (p feedPR) inbox() []Inbox {
 	pr := p.prCore.toDomain()
 	var out []Inbox
 	for _, c := range p.Comments.Nodes {
-		out = append(out, Inbox{PR: pr, Kind: ActComment, ID: c.ID, Author: c.Author.login(), IsBot: c.Author.bot(), Body: c.Body, URL: c.URL, At: c.CreatedAt, Mine: c.ReactionGroups.mine()})
+		out = append(out, Inbox{Ownership: c.ownership.toDomain(), PR: pr, Kind: ActComment, ID: c.ID, Author: c.Author.login(), IsBot: c.Author.bot(), Body: c.Body, URL: c.URL, At: c.CreatedAt, Mine: c.ReactionGroups.mine()})
 	}
 	for _, r := range p.Reviews.Nodes {
 		if r.State == string(ReviewPending) || (r.State == string(ReviewCommented) && strings.TrimSpace(r.Body) == "") {
@@ -81,12 +81,12 @@ func (p feedPR) inbox() []Inbox {
 		if r.SubmittedAt != nil {
 			at = *r.SubmittedAt
 		}
-		out = append(out, Inbox{PR: pr, Kind: ActReview, ID: r.ID, Author: r.Author.login(), IsBot: r.Author.bot(), Body: r.Body, URL: pr.URL, At: at, Review: ReviewState(r.State), Mine: r.ReactionGroups.mine()})
+		out = append(out, Inbox{Ownership: r.ownership.toDomain(), PR: pr, Kind: ActReview, ID: r.ID, Author: r.Author.login(), IsBot: r.Author.bot(), Body: r.Body, URL: pr.URL, At: at, Review: ReviewState(r.State), Mine: r.ReactionGroups.mine()})
 	}
 	for _, n := range p.ReviewThreads.Nodes {
 		t := threadOf(n.ID, n.Path, n.DiffSide, n.Line, n.StartLine, n.IsResolved, n.IsOutdated, n.Comments.Nodes)
 		for i, c := range t.Comments {
-			out = append(out, Inbox{PR: pr, Kind: ActThread, ID: c.ID, Author: c.Author, IsBot: c.IsBot, Body: c.Body, URL: c.URL, At: c.CreatedAt, Thread: &t, Index: i, Mine: c.Mine})
+			out = append(out, Inbox{Ownership: c.Ownership, PR: pr, Kind: ActThread, ID: c.ID, Author: c.Author, IsBot: c.IsBot, Body: c.Body, URL: c.URL, At: c.CreatedAt, Thread: &t, Index: i, Mine: c.Mine})
 		}
 	}
 	return out

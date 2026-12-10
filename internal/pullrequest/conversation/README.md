@@ -38,6 +38,7 @@ below.
 | 🔍 | [Search](#conversation-search) | <kbd>/</kbd> |
 | 🧹 | [Clear search](#conversation-clear-search) | <kbd>esc</kbd> |
 | ↩️ | [Reply](#pr-reply) | <kbd>r</kbd> |
+| ✏️ | [Edit](#pr-edit) | <kbd>e</kbd> |
 | ✅ | [Resolve](#conversation-resolve) | <kbd>x</kbd> |
 | 👍 | [Done](#conversation-done) | <kbd>x</kbd> |
 | 👀 | [Viewed](#conversation-viewed) | <kbd>v</kbd> |
@@ -205,6 +206,18 @@ Replies to the selected thread, or comments on the pull request when a top-level
 ![Reply](screenshots/pr-reply.svg)
 
 <sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>r</kbd></sub>
+
+<a id="pr-edit"></a>
+
+### ✏️ Edit <kbd>e</kbd>
+
+<!-- featured: Fix a typo or tick a task: edit the description, comments and reviews in place. -->
+
+Edits what's selected: the description, a comment, a reply or a review's summary, if GitHub lets you (your own, or anyone's where you maintain the repository). While reading a thread, it's your latest comment in it. `ctrl+s` saves, `esc` cancels; if saving fails, what you wrote comes back. `E` edits the pull request's title.
+
+![Edit](screenshots/pr-edit.svg)
+
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>e</kbd></sub>
 
 <a id="conversation-resolve"></a>
 

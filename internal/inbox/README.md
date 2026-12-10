@@ -44,6 +44,7 @@ what you haven't looked at yet. Press `I` from anywhere to come here.
 | 🔎 | [Search](#inbox-search) | <kbd>/</kbd> |
 | 📂 | [Open](#inbox-open) | <kbd>⏎</kbd> |
 | ↩️ | [Reply](#inbox-reply) | <kbd>r</kbd> |
+| ✏️ | [Edit](#inbox-edit) | <kbd>e</kbd> |
 | 🔄 | [Refresh](#inbox-refresh) | <kbd>R</kbd> |
 | 🚪 | [Quit](#inbox-quit) | <kbd>q</kbd> |
 
@@ -192,6 +193,16 @@ Replies without leaving the list: in the thread for review comments, on the pull
 ![Reply](screenshots/inbox-reply.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>j</kbd> <kbd>r</kbd></sub>
+
+<a id="inbox-edit"></a>
+
+### ✏️ Edit <kbd>e</kbd>
+
+Edits the selected comment, if GitHub lets you: your own, or anyone's where you maintain the repository. `ctrl+s` saves, `esc` cancels.
+
+![Edit](screenshots/inbox-edit.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>j</kbd> <kbd>e</kbd></sub>
 
 <a id="inbox-refresh"></a>
 

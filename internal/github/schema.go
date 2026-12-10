@@ -80,6 +80,15 @@ type commentNode struct {
 	URL            string `graphql:"url"`
 	CreatedAt      time.Time
 	Author         *actor
+	ownership
+}
+
+// ownership is whether you wrote something, and whether you may edit it:
+// your own, or anyone's where you maintain the repository.
+type ownership struct{ ViewerDidAuthor, ViewerCanUpdate bool }
+
+func (o ownership) toDomain() Ownership {
+	return Ownership{Yours: o.ViewerDidAuthor, CanEdit: o.ViewerCanUpdate}
 }
 
 type reviewCommentNode struct {
@@ -97,6 +106,7 @@ type reviewNode struct {
 	SubmittedAt    *time.Time
 	CreatedAt      time.Time
 	Author         *actor
+	ownership
 }
 
 type threadNode struct {
@@ -202,6 +212,28 @@ type AddCommentInput struct {
 type AddPullRequestReviewThreadReplyInput struct {
 	ThreadID string `json:"pullRequestReviewThreadId"`
 	Body     string `json:"body"`
+}
+
+type UpdateIssueCommentInput struct {
+	ID   string `json:"id"`
+	Body string `json:"body"`
+}
+
+type UpdatePullRequestReviewCommentInput struct {
+	CommentID string `json:"pullRequestReviewCommentId"`
+	Body      string `json:"body"`
+}
+
+type UpdatePullRequestReviewInput struct {
+	ReviewID string `json:"pullRequestReviewId"`
+	Body     string `json:"body"`
+}
+
+// UpdatePullRequestInput changes what's set and leaves the rest.
+type UpdatePullRequestInput struct {
+	PullRequestID string  `json:"pullRequestId"`
+	Title         *string `json:"title,omitempty"`
+	Body          *string `json:"body,omitempty"`
 }
 
 type MarkFileAsViewedInput struct {

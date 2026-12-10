@@ -46,6 +46,7 @@ In vim mode (`:set vim`), digits are counts: `10j`, `3]c`, `42G`.
 | 💬 | [Comment](#pr-line-comment) | <kbd>c</kbd> |
 | 📏 | [Select range](#pr-select-range) | <kbd>v</kbd> |
 | ↩️ | [Reply](#pr-diff-reply) | <kbd>r</kbd> |
+| ✏️ | [Edit](#diff-edit) | <kbd>e</kbd> |
 | 👀 | [Viewed](#diff-viewed) | <kbd>v</kbd> |
 | ✅ | [Resolve](#diff-resolve) | <kbd>x</kbd> |
 | 📁 | [Fold](#diff-fold) | <kbd>space</kbd> |
@@ -186,6 +187,16 @@ Replies to the thread under the cursor, right in the diff.
 ![Reply](screenshots/pr-diff-reply.svg)
 
 <sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>r</kbd></sub>
+
+<a id="diff-edit"></a>
+
+### ✏️ Edit <kbd>e</kbd>
+
+Edits your latest comment in the thread under the cursor, or a pending comment you haven't submitted yet. `ctrl+s` saves, `esc` cancels.
+
+![Edit](screenshots/diff-edit.svg)
+
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd> <kbd>c</kbd> <kbd>N</kbd> <kbd>i</kbd> <kbd>t</kbd> <kbd>^s</kbd> <kbd>j</kbd> <kbd>e</kbd></sub>
 
 <a id="diff-viewed"></a>
 

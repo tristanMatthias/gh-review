@@ -166,6 +166,29 @@ func (c *Client) Reply(threadID, body string) error {
 	return c.mutate(AddPullRequestReviewThreadReplyInput{ThreadID: threadID, Body: body})
 }
 
+// EditComment changes a top-level comment, EditThreadComment one in a review
+// thread, and EditReview a review's summary.
+func (c *Client) EditComment(id, body string) error {
+	return c.mutate(UpdateIssueCommentInput{ID: id, Body: body})
+}
+
+func (c *Client) EditThreadComment(id, body string) error {
+	return c.mutate(UpdatePullRequestReviewCommentInput{CommentID: id, Body: body})
+}
+
+func (c *Client) EditReview(id, body string) error {
+	return c.mutate(UpdatePullRequestReviewInput{ReviewID: id, Body: body})
+}
+
+// EditTitle and EditDescription change the pull request itself.
+func (c *Client) EditTitle(prID, title string) error {
+	return c.mutate(UpdatePullRequestInput{PullRequestID: prID, Title: &title})
+}
+
+func (c *Client) EditDescription(prID, body string) error {
+	return c.mutate(UpdatePullRequestInput{PullRequestID: prID, Body: &body})
+}
+
 func (c *Client) SetResolved(threadID string, resolved bool) error {
 	if resolved {
 		return c.mutate(ResolveReviewThreadInput{ThreadID: threadID})
@@ -266,7 +289,7 @@ func (p prSummary) toDomain() PullRequest {
 }
 
 func (c commentNode) toDomain() Comment {
-	return Comment{ID: c.ID, Author: c.Author.login(), IsBot: c.Author.bot(), Body: c.Body, URL: c.URL, CreatedAt: c.CreatedAt, Mine: c.ReactionGroups.mine()}
+	return Comment{Ownership: c.ownership.toDomain(), ID: c.ID, Author: c.Author.login(), IsBot: c.Author.bot(), Body: c.Body, URL: c.URL, CreatedAt: c.CreatedAt, Mine: c.ReactionGroups.mine()}
 }
 
 // threadOf maps either thread shape (full or feed) onto the domain.
@@ -304,7 +327,7 @@ func (p prDetail) toDomain() *Detail {
 		if r.SubmittedAt != nil {
 			at = *r.SubmittedAt
 		}
-		d.Reviews = append(d.Reviews, Review{ID: r.ID, URL: r.URL, Author: r.Author.login(), Body: r.Body, State: ReviewState(r.State), CreatedAt: at, Mine: r.ReactionGroups.mine()})
+		d.Reviews = append(d.Reviews, Review{Ownership: r.ownership.toDomain(), ID: r.ID, URL: r.URL, Author: r.Author.login(), Body: r.Body, State: ReviewState(r.State), CreatedAt: at, Mine: r.ReactionGroups.mine()})
 	}
 	for _, t := range p.ReviewThreads.Nodes {
 		d.Threads = append(d.Threads, threadOf(t.ID, t.Path, t.DiffSide, t.Line, t.StartLine, t.IsResolved, t.IsOutdated, t.Comments.Nodes))
