@@ -59,7 +59,7 @@ func (z *zen) score(n int) {
 		if !z.lost { // one long skim is one
 			z.skims++
 		}
-		z.hand, z.flow, z.lost = 0, 0, true
+		z.hand, z.flow, z.lost, z.up = 0, 0, true, time.Time{}
 		z.points += n
 		return
 	}
@@ -284,7 +284,7 @@ func (m *Model) zenFoot(w, done, total int) string {
 	if z.lost {
 		r = ui.L(ui.S("skimming  ", ui.Dim))
 	}
-	r = append(append(r, z.pips().Line()...), ui.S(fmt.Sprintf(" ×%d", z.times()), ui.Dim), ui.S("   "+ui.Plural(z.points, "point")+" ", ui.Soft))
+	r = append(append(append(r, ui.S("Flow  ", ui.Dim)), z.pips().Line()...), ui.S(fmt.Sprintf(" ×%d", z.times()), ui.Dim), ui.S("   "+ui.Plural(z.points, "point")+" ", ui.Soft))
 	return ui.Spread3(l, mid, r, w, nil)
 }
 

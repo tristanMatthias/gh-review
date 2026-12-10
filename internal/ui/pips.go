@@ -2,6 +2,7 @@ package ui
 
 import (
 	"math"
+	"runtime"
 	"time"
 
 	"github.com/lucasb-eyer/go-colorful"
@@ -26,12 +27,16 @@ const (
 	pipStagger = 2                     // steps between one circle's turn and the next's
 )
 
+// pipSettling is between ⬤ and ●. Only macOS is sure to draw it as plain
+// text; elsewhere it may be an emoji, so the largest stays a step longer.
+var pipSettling = map[bool]string{true: "⏺", false: "⬤"}[runtime.GOOS == "darwin"]
+
 // pipSpring is a circle's turn in the wave: its size at each step, and how
 // white it is. It's full size before and after.
 var pipSpring = []struct {
 	glyph string
 	white float64
-}{{"●", 0}, {"•", 0}, {"·", 0}, {" ", 0}, {"•", 0.4}, {"⬤", 1}, {"⬤", 0.5}}
+}{{"●", 0}, {"•", 0}, {"·", 0}, {" ", 0}, {"•", 0.4}, {"⬤", 1}, {pipSettling, 0.5}}
 
 // pipBack is the step a circle comes back at, in its new colour.
 const pipBack = 4

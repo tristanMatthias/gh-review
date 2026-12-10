@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -50,15 +51,16 @@ func TestPipsWave(t *testing.T) {
 		"   •  ●  ◕  ○",
 		"•  ·  ●  ◕  ○",
 		"⬤     •  ◕  ○",
-		"⬤  •  ·  ◕  ○",
+		"⏺  •  ·  ◕  ○",
 		"●  ⬤     •  ○",
-		"●  ⬤  •  ·  ○",
+		"●  ⏺  •  ·  ○",
 		"●  ●  ⬤     ○",
-		"●  ●  ⬤  •  ○",
+		"●  ●  ⏺  •  ○",
 		"●  ●  ●  ⬤  ○",
-		"●  ●  ●  ⬤  ○",
+		"●  ●  ●  ⏺  ○",
 		"●  ●  ●  ●  ○",
 	} {
+		want = strings.ReplaceAll(want, "⏺", pipSettling)
 		BeginFrame()
 		if l := p.Line(); l.Text() != want || l.Width() != 13 || Animating() != (i < 13) {
 			t.Errorf("step %d: %q, want %q (%d wide, animating %v)", i, l.Text(), want, l.Width(), Animating())
