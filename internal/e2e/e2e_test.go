@@ -248,7 +248,7 @@ func TestDescriptionRendered(t *testing.T) {
 	s := Start(t, t.TempDir())
 	s.Press("P", "enter")
 	s.Contains("☑ 100 req/min per API key", "2 of 4 done", "r.Use(s.rateLimit)", "ℹ Note")
-	s.Lacks("```", "[!NOTE]", "What does this change", "Rollout")
+	s.Lacks("```", "[!NOTE]", "What does this change", "logging only")
 	s.Press("enter")
 	s.Contains("▸ Rollout", "in #401")
 	s.Lacks("logging only")
