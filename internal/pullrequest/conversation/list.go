@@ -222,7 +222,7 @@ func (m *Model) viewList() *lipgloss.Layer {
 	}
 	if len(m.rows) > 0 {
 		m.list.Resize(m.listH())
-		body = m.list.View(w, func(i int, _ bool) []string { return m.renderRow(i, w) })
+		body = m.list.View(w, func(i int, _ bool) []string { return paint(&m.search, m.renderRow(i, w)) })
 	}
 	root.AddLayers(lipgloss.NewLayer(body).X(1).Y(m.listTop()).ID(ui.Zone("clist", 0)))
 	return root
@@ -289,4 +289,11 @@ func (m *Model) filterChips() []*lipgloss.Layer {
 		t.Items = append(t.Items, ui.Tab{Title: f.Title, Count: n})
 	}
 	return t.Layers(1, 0)
+}
+
+func paint(s *ui.Search, lines []string) []string {
+	for i := range lines {
+		lines[i] = s.Paint(lines[i])
+	}
+	return lines
 }

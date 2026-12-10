@@ -7,7 +7,9 @@ import (
 )
 
 func TestNoDeadKeys(t *testing.T) {
-	for _, d := range keys.Dead(ui.Global()...) {
-		t.Error("never runs:", d)
+	for name, k := range map[string]ui.Keymap[*Model]{"list": keys, "log": logKeys} {
+		for _, d := range k.Dead(ui.Global()...) {
+			t.Errorf("%s: never runs: %s", name, d)
+		}
 	}
 }

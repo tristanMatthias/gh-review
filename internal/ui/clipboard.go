@@ -10,7 +10,8 @@ import (
 )
 
 // A Linker has a link to what's in focus: the selected pull request,
-// comment, thread or line. y copies it, on every screen.
+// comment, reply, thread, line, job or log line. On every screen y copies
+// it and o opens it: the same place, always.
 type Linker interface {
 	// Link is the URL and what it points at ("pull request", "comment"),
 	// or "" when nothing linkable is selected.
@@ -51,4 +52,17 @@ func CopyLink(url, what string) tea.Cmd {
 		_ = Clipboard(url) // OSC 52 may have done it; a missing tool isn't worth an error
 		return ToastMsg{Text: "🔗 copied link to " + what}
 	})
+}
+
+// OpenLink opens url in the browser, saying what it was.
+func OpenLink(url, what string) tea.Cmd {
+	if url == "" {
+		return Toast("nothing to open here")
+	}
+	return func() tea.Msg {
+		if err := openInBrowser(url); err != nil {
+			return ToastMsg{Text: err.Error(), Err: true}
+		}
+		return ToastMsg{Text: "🌐 opened " + what}
+	}
 }

@@ -119,7 +119,11 @@ func HelpView(title string, sections []HelpSection, w, h int, filter ...*Search)
 				key, desc = Dim, Dim
 			}
 			pad := strings.Repeat(" ", kw-lipgloss.Width(it.Key))
-			lines = append(lines, "  "+pad+key.Render(it.Key)+"  "+desc.Render(it.Desc))
+			line := "  " + pad + key.Render(it.Key) + "  " + desc.Render(it.Desc)
+			if len(filter) > 0 && filter[0] != nil {
+				line = filter[0].Paint(line)
+			}
+			lines = append(lines, line)
 		}
 		blocks = append(blocks, strings.Join(lines, "\n"))
 	}

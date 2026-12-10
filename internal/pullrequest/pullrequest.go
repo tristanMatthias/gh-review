@@ -6,6 +6,7 @@ package pullrequest
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 	"time"
 
@@ -30,14 +31,16 @@ type pane interface {
 
 // tabs declares the PR screen's tabs; the tab bar, number keys and click
 // targets are all derived from it.
-var tabs = []struct {
+type tab = struct {
 	Title string
 	Count func(*session.Session) int
 	Pane  func(*Model) pane
 	Shot  string // screenshot of the tab (see ui.Shot); the first is the screen's own
 	Doc   string // what the tab is for, in the docs
 	Icon  string // its emoji in the docs
-}{
+}
+
+var tabs = []tab{
 	{"Conversation", func(s *session.Session) int {
 		if s.Detail == nil {
 			return 0
@@ -76,7 +79,6 @@ var keys = append(ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, fun
 		Doc:      "Merges the pull request. Choose how as you confirm: `ctrl+s` squash and merge, `ctrl+g` a merge commit, `ctrl+r` rebase (only the ones the repository allows are offered). Type a commit message, first line the title, or leave it empty for GitHub's. Anything in the way, like failing checks, conflicts or missing approvals, is shown first."},
 	{Key: ui.K.PR.Draft, Help: "draft / ready", Icon: "📝", When: (*Model).canEdit, Do: func(m *Model) tea.Cmd { return m.s.SetDraft(!m.s.PR.IsDraft) },
 		Doc: "Marks a draft pull request ready for review, or turns an open one back into a draft."},
-	{Key: ui.K.List.Browser, Help: "browser", Icon: "🌐", Doc: "Opens the pull request on github.com.", Do: func(m *Model) tea.Cmd { return ui.Browse(m.s.PR.URL) }},
 	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the pull request.", Do: func(m *Model) tea.Cmd { return m.s.Load() }},
 	{Key: ui.K.App.Back, Help: "back", Icon: "🔙", Doc: "Goes back to where you opened it from.", Do: func(*Model) tea.Cmd { return ui.Pop() }},
 }...)
@@ -97,6 +99,12 @@ func (m *Model) Shots() []ui.Shot {
 	return out
 }
 
+// ShowChecks opens the screen on the Checks tab.
+func (m *Model) ShowChecks() *Model {
+	m.tab = slices.IndexFunc(tabs, func(t tab) bool { return t.Title == "Checks" })
+	return m
+}
+
 func (m *Model) Init() tea.Cmd { return tea.Batch(m.s.Load(), m.s.LoadChecks()) }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
@@ -115,10 +123,14 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		m.s.ApplyChecks(msg)
+		load, _ := m.checks.Update(msg) // the selected job's log
 		if checks.Running(m.s.Checks) { // follow them until they finish
-			return tea.Tick(checks.Poll, func(time.Time) tea.Msg { return m.s.LoadChecks()() })
+			return tea.Batch(load, tea.Tick(checks.Poll, func(time.Time) tea.Msg { return m.s.LoadChecks()() }))
 		}
-		return nil
+		return load
+	case checks.LogMsg, checks.JobsMsg:
+		cmd, _ := m.checks.Update(msg)
+		return cmd
 	case session.UndoMsg:
 		if msg.S != m.s {
 			return nil

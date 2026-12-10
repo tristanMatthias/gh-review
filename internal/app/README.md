@@ -21,6 +21,7 @@ comment or fold; scroll the pane under the pointer.
 |---|---|---|
 | ⌨️ | [Keyboard shortcuts](#help) | <kbd>?</kbd> |
 | 🔎 | [Filter shortcuts](#help-filter) | <kbd>/</kbd> |
+| 🌐 | [Open in browser](#open-in-browser) | <kbd>o</kbd> |
 | 🔗 | [Copy link](#copy-link) | <kbd>y</kbd> |
 | ⬆️ | [Updates](#update-available) |  |
 
@@ -43,6 +44,16 @@ In the shortcuts overlay, `/` filters it as you type, by key, description or sec
 ![Filter shortcuts](screenshots/help-filter.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>?</kbd> <kbd>/</kbd></sub>
+
+<a id="open-in-browser"></a>
+
+### 🌐 Open in browser <kbd>o</kbd>
+
+Opens whatever is selected on GitHub, on any screen: the same place `y` copies a link to. A pull request, a comment or reply, a thread, a line of the diff, a job, a step or a line of its log.
+
+![Open in browser](screenshots/open-in-browser.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>o</kbd></sub>
 
 <a id="copy-link"></a>
 
