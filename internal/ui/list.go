@@ -92,6 +92,13 @@ func (l *List) follow() {
 
 func (l *List) clamp() { l.off = max(0, min(l.off, l.total-l.h)) }
 
+// ScrollBy scrolls the window d lines and leaves the cursor where it is,
+// for a list whose selection lives elsewhere (the diff's file tree).
+func (l *List) ScrollBy(d int) { l.off += d; l.clamp() }
+
+// Top scrolls back to the start, cursor and all.
+func (l *List) Top() { l.Cursor, l.off = 0, 0 }
+
 // At is the row under line y of the window.
 func (l *List) At(y int) int {
 	i, ok := slices.BinarySearch(l.starts, l.off+y)

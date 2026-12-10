@@ -15,7 +15,10 @@ import (
 // Text fields in the palette's colours (bubbles' defaults pick their own).
 
 // TextInput is a one-line field.
-func TextInput() textinput.Model {
+// Input is a one-line text field (see TextInput).
+type Input = textinput.Model
+
+func TextInput() Input {
 	t := textinput.New()
 	st := textinput.Styles{Cursor: textinput.CursorStyle{Color: Blue, Shape: tea.CursorBar, Blink: true}}
 	for _, s := range []*textinput.StyleState{&st.Focused, &st.Blurred} {

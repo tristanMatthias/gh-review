@@ -108,6 +108,6 @@ func HelpView(title string, sections []HelpSection, w, h int) string {
 	head := L(S("⌨  ", FgS(Yellow)), S("Keyboard shortcuts", Title), S(" · "+title, Dim))
 	foot := L(S("dimmed: not available here", Dim), S("  ·  ", FgS(Border)), S("?", FgS(Blue).Bold(true)), S(" or ", Dim),
 		S("esc", FgS(Blue).Bold(true)), S(" close", Dim))
-	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(Blue).Padding(1, 2).MaxWidth(w)
-	return box.Render(head.Render(head.Width(), nil) + "\n\n" + body + "\n\n" + foot.Render(foot.Width(), nil))
+	inner := min(w-6, max(lipgloss.Width(body), head.Width(), foot.Width()))
+	return Panel{Edge: Blue, PadX: 2, PadY: 1}.Render([]string{head.Render(inner, nil), "", body, "", foot.Render(inner, nil)}, inner+6)
 }

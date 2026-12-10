@@ -378,7 +378,7 @@ var brand = ui.S(" ◆ gh-review ", ui.FgS(ui.Bg).Background(ui.Blue).Bold(true)
 // tab is one page's label in the header: emoji, title, key hint, badge.
 func (m *Model) tab(i int) ui.Line {
 	p := m.pages[i]
-	l := ui.L(ui.S(" "+p.Emoji+" ", lipgloss.NewStyle()), ui.S(p.Title, ui.Soft))
+	l := ui.L(ui.Raw(" "+p.Emoji+" "), ui.S(p.Title, ui.Soft))
 	if i == m.page {
 		l[1] = ui.S(p.Title, ui.Title)
 	}

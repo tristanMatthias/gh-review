@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -93,6 +92,7 @@ type row struct {
 	group, item int
 	conv        int  // the conversation the item is in
 	context     bool // hidden, but shown so the replies under it make sense
+	last        bool // the last reply shown under its comment
 }
 
 type Model struct {
@@ -114,7 +114,6 @@ type Model struct {
 
 	loading bool
 	err     error
-	spin    spinner.Model
 	w, h    int
 }
 
@@ -124,8 +123,7 @@ var showDoneSetting = statedir.Setting[bool]{Key: "activity.showDone"}
 func New(c *gh.Client) *Model {
 	return &Model{gh: c, loading: true, folded: map[string]bool{}, sel: map[string]bool{}, anchor: -1,
 		search:   ui.NewSearch("search", "comments, people, files and pull requests"),
-		showDone: showDoneSetting.Get(false),
-		spin:     spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(ui.FgS(ui.Blue)))}
+		showDone: showDoneSetting.Get(false)}
 }
 
 var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "list, pull requests and comments alike", (*Model).clearSel), ui.Keymap[*Model]{
@@ -165,19 +163,10 @@ var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "list,
 		Doc: "Opens the pull request, with the [conversation](@pullrequest/conversation) scrolled to the comment."},
 	{Keys: []string{"r"}, Help: "reply", Icon: "↩️", When: (*Model).onItem, Do: (*Model).reply, Shot: "activity-reply", ShotSetup: []string{"j"}, Featured: "Answer a comment straight from your list, without opening anything.", ShotType: "Thanks, that looks right to me.",
 		Doc: "Replies without leaving the list: in the thread for review comments, on the pull request otherwise. `ctrl+s` posts."},
-	{Keys: []string{"o"}, Help: "browser", Icon: "🌐", Doc: "Opens the comment, or the pull request, on github.com.", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd { u, _ := m.Link(); return browse(u) }},
+	{Keys: []string{"o"}, Help: "browser", Icon: "🌐", Doc: "Opens the comment, or the pull request, on github.com.", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd { u, _ := m.Link(); return ui.Browse(u) }},
 	{Keys: []string{"R"}, Help: "refresh", Icon: "🔄", Doc: "Reloads the list now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
 	{Keys: []string{"q"}, Help: "quit", Icon: "🚪", Doc: "Quits gh-review.", Do: func(*Model) tea.Cmd { return tea.Quit }},
 }...)
-
-func browse(u string) tea.Cmd {
-	return func() tea.Msg {
-		if err := gh.OpenInBrowser(u); err != nil {
-			return ui.ToastMsg{Text: err.Error(), Err: true}
-		}
-		return nil
-	}
-}
 
 // ---- lifecycle ----
 
@@ -185,7 +174,7 @@ func (m *Model) Init() tea.Cmd { return m.load() }
 
 func (m *Model) load() tea.Cmd {
 	m.loading = true
-	return tea.Batch(m.spin.Tick, func() tea.Msg {
+	return tea.Batch(func() tea.Msg {
 		me, _ := m.gh.Viewer()
 		acts, err := m.gh.Activity()
 		return loadedMsg{acts, me, err}
@@ -219,13 +208,6 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		msg.undo()
 		m.rebuild()
 		return ui.Fail(msg.err)
-	case spinner.TickMsg:
-		if !m.loading {
-			return nil
-		}
-		var cmd tea.Cmd
-		m.spin, cmd = m.spin.Update(msg)
-		return cmd
 	case tea.KeyPressMsg:
 		if m.search.Typing() {
 			cmd, changed := m.search.Update(msg)
@@ -375,6 +357,9 @@ func (m *Model) layout(keep string) {
 				continue
 			}
 			rows = append(rows, row{group: gi, item: c.root, conv: ci, context: !shown(c.root)})
+			if len(replies) > 0 {
+				replies[len(replies)-1].last = true
+			}
 			if !m.folded[g.items[c.root].ID] {
 				rows = append(rows, replies...)
 			}
@@ -620,10 +605,7 @@ func (m *Model) allDone() tea.Cmd {
 
 // plural is "3 comments done", or "1 comment done".
 func plural(n int, noun, rest string) string {
-	if n != 1 {
-		noun += "s"
-	}
-	return strings.TrimSpace(fmt.Sprintf("%d %s %s", n, noun, rest))
+	return strings.TrimSpace(ui.Plural(n, noun) + " " + rest)
 }
 
 // react changes a reaction here at once, and on GitHub in the background.
@@ -765,7 +747,7 @@ func (m *Model) listTop() int {
 }
 
 func (m *Model) View() *lipgloss.Layer {
-	root := lipgloss.NewLayer(strings.Repeat("\n", max(0, m.h-1)))
+	root := ui.Canvas(m.h)
 	w := m.w - 2
 	root.AddLayers(lipgloss.NewLayer(m.header(w)).X(1))
 	if m.search.Shown() {
@@ -816,15 +798,15 @@ func (m *Model) header(w int) string {
 		ui.S(fmt.Sprintf("   · %s across %s", plural(total, "comment", ""), plural(len(m.groups), "open PR", "")), ui.Dim))
 	right := ui.L(ui.S(map[bool]string{true: "H hide done", false: "H show done"}[m.showDone], ui.Dim))
 	if m.loading && len(m.groups) > 0 {
-		right = append(ui.L(ui.S(m.spin.View()+" refreshing  ", ui.Dim)), right...)
+		right = append(append(ui.Busy("refreshing"), ui.Gap(2)), right...)
 	}
 	if len(m.sel) > 0 {
 		right = ui.L(ui.S(plural(len(m.sel), "comment", "picked"), ui.FgS(ui.Magenta).Bold(true)), ui.S(" · v / x marks them", ui.Dim))
 	}
 	if m.loading && len(m.groups) == 0 { // the same panel, its contents still to come
 		block = [2]string{ui.SkelBar(mw, 1), ui.SkelBar(mw, 2)}
-		bar, label = ui.L(ui.S(ui.SkelBar(rw, 1), lipgloss.NewStyle())), nil
-		legend, right = ui.L(ui.S(ui.SkelText(rw*2/3, 2), lipgloss.NewStyle())), nil
+		bar, label = ui.L(ui.Raw(ui.SkelBar(rw, 1))), nil
+		legend, right = ui.L(ui.Raw(ui.SkelText(rw*2/3, 2))), nil
 	}
 	return panel.Render([]string{
 		block[0] + "  " + ui.Spread(bar, label, rw, nil),
@@ -834,7 +816,7 @@ func (m *Model) header(w int) string {
 
 var marks = map[status]ui.Seg{
 	todo:   ui.S("○ ", ui.FgS(ui.Blue)),
-	viewed: ui.S("👀", lipgloss.NewStyle()),
+	viewed: ui.Raw("👀"),
 	done:   ui.S("✓ ", ui.FgS(ui.Green)),
 }
 
@@ -868,15 +850,15 @@ func (m *Model) line(r row, cursor bool, w int) string {
 	if picked {
 		mark = ui.S("◆ ", ui.FgS(ui.Magenta))
 	}
-	indent := "   "
+	l := ui.L(bar, ui.Gap(3))
 	if reply {
-		indent = "     └ "
+		l = append(append(l, ui.Gap(2)), ui.TreeGuide(1, nil, r.last, true)...)
 	}
-	l := ui.L(bar, ui.S(indent, lipgloss.NewStyle()), mark, ui.S(" "+kindEmoji(it.Activity)+" ", lipgloss.NewStyle()), ui.S("@"+it.Author, who))
+	l = append(l, mark, ui.Raw(" "+kindEmoji(it.Activity)+" "), ui.S("@"+it.Author, who))
 	if it.why.Label != "" && !it.mine && it.status == todo {
 		l = append(l, ui.S(" "+it.why.Label, ui.Dim))
 	}
-	l = append(l, ui.S("  ", lipgloss.NewStyle()))
+	l = append(l, ui.Gap(2))
 	if t := it.Thread; t != nil && !reply {
 		l = append(l, ui.S(fmt.Sprintf("%s:%d ", t.Path[strings.LastIndex(t.Path, "/")+1:], t.Line), ui.FgS(ui.Teal)))
 	}
@@ -923,7 +905,7 @@ func (m *Model) prLine(g group, bar ui.Seg, bg color.Color, w int) string {
 	if len(right) == 0 {
 		right = ui.L(ui.S("✓ all done", ui.FgS(ui.Green)))
 	}
-	right = append(right, ui.S(" ", lipgloss.NewStyle()))
+	right = append(right, ui.Gap(1))
 	if bg == nil {
 		bg = ui.BgRaised
 	}

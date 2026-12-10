@@ -72,7 +72,7 @@ func (m *Model) updatePrompt(msg tea.Msg) tea.Cmd {
 		if files := m.listed(); len(files) > 0 && !containsInt(files, m.file) {
 			m.selectFile(files[0])
 		}
-		m.tree.Offset = 0
+		m.tree.Top()
 		m.revealFile()
 	}
 	return cmd

@@ -42,7 +42,7 @@ func (m *Model) renderReader(it item) ([]string, []int) {
 		title = append(title, ui.S(fmt.Sprintf("   ↩ %d replies", n), ui.Soft))
 	}
 	if n := len(it.kids); n > 0 {
-		title = append(title, ui.S(fmt.Sprintf("   🧵 %d thread%s", n, map[bool]string{true: "", false: "s"}[n == 1]), ui.Soft))
+		title = append(title, ui.S("   🧵 "+ui.Plural(n, "thread"), ui.Soft))
 	}
 	add(ui.Panel{Fill: ui.BgRaised}.Render([]string{title.Render(w-2, ui.BgRaised)}, w), "")
 
@@ -52,7 +52,7 @@ func (m *Model) renderReader(it item) ([]string, []int) {
 		// a review's threads follow, nested under it
 		for _, t := range it.kids {
 			child := item{kind: kindThread, thread: t}
-			head := ui.L(ui.S(emoji(child)+" ", lipgloss.NewStyle()))
+			head := ui.L(ui.Raw(emoji(child) + " "))
 			head = append(head, child.where()...)
 			add(ui.FgS(ui.Border).Render("  ├─ ") + head.Render(w-replyIndent-1, nil))
 			lines, _ := m.threadLines(t, child.accent(), w-replyIndent)
@@ -145,7 +145,7 @@ func hunkPreview(hunk string, w int) []string {
 }
 
 func (m *Model) viewReader() *lipgloss.Layer {
-	root := lipgloss.NewLayer(strings.Repeat("\n", max(0, m.h-1)))
+	root := ui.Canvas(m.h)
 	back := ui.L(ui.S(" ‹ list ", ui.FgS(ui.Blue).Bold(true))).Render(8, ui.BgRaised)
 	pos := ui.L(ui.S(fmt.Sprintf("  %d of %d · %s", m.position(), len(m.filtered), filters[m.filter].Title), ui.Dim))
 	if total := len(m.rlines); total > m.readerH() {

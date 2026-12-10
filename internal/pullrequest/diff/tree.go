@@ -94,7 +94,7 @@ func (m *Model) layout() treeLayout { return layouts[m.treeMode] }
 func (m *Model) cycleLayout() tea.Cmd {
 	m.treeMode = (m.treeMode + 1) % len(layouts)
 	treeModeSetting.Set(m.treeMode)
-	m.tree = ui.Scroll{}
+	m.tree.Top()
 	m.revealFile()
 	return ui.Toast("files: " + m.layout().Name + " view")
 }
@@ -194,21 +194,22 @@ func (m *Model) treeEntries() []treeEntry {
 // revealFile scrolls the sidebar so the selected file is visible.
 func (m *Model) revealFile() {
 	es := m.treeEntries()
+	m.tree.Resize(m.h)
+	m.tree.Layout(len(es), nil)
 	for j, e := range es {
 		if e.file == m.file {
-			ts := ui.Scroll{Cursor: j, Offset: m.tree.Offset}
-			ts.Follow(len(es), m.h)
-			m.tree.Offset = ts.Offset
+			m.tree.Set(j)
 		}
 	}
 }
 
 func (m *Model) renderTree(w int) string {
 	es := m.treeEntries()
-	m.tree.Clamp(len(es), m.h)
-	var lines []string
-	from, to := m.tree.Window(len(es), m.h)
-	for _, e := range es[from:to] {
+	if m.tree.Len() != len(es) || m.tree.Height() != m.h {
+		m.revealFile()
+	}
+	return m.tree.View(w, func(i int, _ bool) []string {
+		e := es[i]
 		var bg color.Color
 		if e.file == m.file {
 			bg = ui.BgRaised
@@ -221,9 +222,8 @@ func (m *Model) renderTree(w int) string {
 			label = ui.L(ui.S(leftTruncate(e.label[0].Text, w), e.label[0].Style))
 		}
 		sw := min(e.stats.Width(), w/2)
-		lines = append(lines, label.Render(w-sw, bg)+e.stats.RenderAligned(sw, bg, lipgloss.Right))
-	}
-	return ui.FitLines(lines, w, m.h)
+		return []string{label.Render(w-sw, bg) + e.stats.RenderAligned(sw, bg, lipgloss.Right)}
+	})
 }
 
 // leftTruncate keeps the end of a path, which is the informative part.

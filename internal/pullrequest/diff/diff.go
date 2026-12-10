@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
@@ -25,8 +24,8 @@ type Model struct {
 	file       int
 	rows       []row
 	scroll     ui.Scroll
-	tree       ui.Scroll // Offset only; the cursor is m.file
-	built      [6]int    // file, width, session version, fold version, theme version, split
+	tree       ui.List // the sidebar; its cursor follows m.file
+	built      [6]int  // file, width, session version, fold version, theme version, split
 	hl         map[*gitdiff.TextFragment][]ui.Line
 	expanded   map[string]bool // resolved threads opened by the user
 	collapsed  map[string]bool // unresolved threads folded by the user
@@ -45,7 +44,7 @@ type Model struct {
 	vim    bool // digits are counts ("10j"), not tab numbers
 
 	keys       ui.KeyState
-	prompt     textinput.Model
+	prompt     ui.Input
 	promptKind string // "/" or "?" (search), ":" (command), "filter" (file list); "" when closed
 	search     string // the last search, for n/N
 	searchBack bool   // it was a ? search
@@ -64,7 +63,7 @@ var (
 func (m *Model) toggleHideViewed() tea.Cmd {
 	m.hideViewed = !m.hideViewed
 	hideViewedSetting.Set(m.hideViewed)
-	m.tree = ui.Scroll{}
+	m.tree.Top()
 	m.revealFile()
 	return ui.Toast(map[bool]string{true: "viewed files hidden", false: "showing all files"}[m.hideViewed])
 }
@@ -242,7 +241,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 		switch msg.Kind {
 		case "tree":
 			m.inTree = true
-			if i := m.tree.Offset + msg.Y; i < len(m.treeEntries()) && m.treeEntries()[i].file >= 0 {
+			if i := m.tree.At(msg.Y); i < len(m.treeEntries()) && m.treeEntries()[i].file >= 0 {
 				e := m.treeEntries()[i]
 				if gx := ui.L(e.label[0]).Width(); msg.X >= gx && msg.X < gx+2 && m.s.Detail != nil {
 					return m.s.ToggleViewed(pathOf(m.s.Files[e.file])), true // clicked the ✓/kind glyph
@@ -271,7 +270,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 		return nil, true
 	case ui.WheelMsg:
 		if msg.Kind == "tree" {
-			m.tree.Wheel(msg.Delta, len(m.treeEntries()), m.h)
+			m.tree.ScrollBy(msg.Delta)
 			return nil, true
 		}
 		m.scroll.Wheel(msg.Delta, len(m.rows), m.paneH())
@@ -476,7 +475,7 @@ func b2i(b bool) int {
 
 func (m *Model) View() *lipgloss.Layer {
 	m.ensure()
-	root := lipgloss.NewLayer(strings.Repeat("\n", max(0, m.h-1)))
+	root := ui.Canvas(m.h)
 	if len(m.s.Files) == 0 {
 		if m.s.Loading { // the file tree beside the code, still to come
 			tw := min(32, m.w/4)
@@ -520,7 +519,7 @@ func (m *Model) fileHeader(w int) string {
 	if f.IsRename {
 		name = f.OldName + " → " + f.NewName
 	}
-	l := ui.L(ui.S(" ", lipgloss.NewStyle()), kindOf(f).Seg(), ui.S(" "+name+" ", ui.Title),
+	l := ui.L(ui.Gap(1), kindOf(f).Seg(), ui.S(" "+name+" ", ui.Title),
 		ui.S(fmt.Sprintf("+%d", add), ui.FgS(ui.Green)), ui.S(" ", ui.Dim), ui.S(fmt.Sprintf("-%d", del), ui.FgS(ui.Red)),
 		ui.S(fmt.Sprintf("   file %d/%d", slices.Index(m.order(), m.file)+1, len(m.s.Files)), ui.Dim))
 	if m.viewed(m.file) {

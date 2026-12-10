@@ -337,7 +337,7 @@ func (m *Model) threadCard(t gh.Thread, width, gw int) []string {
 	if t.Line == 0 {
 		where = "outdated · no longer in diff"
 	}
-	head := ui.L(badge.Long(), ui.S("  "+where, ui.Dim), ui.S(fmt.Sprintf("  %d comment%s", len(t.Comments), plural(len(t.Comments))), ui.Dim))
+	head := ui.L(badge.Long(), ui.S("  "+where, ui.Dim), ui.S("  "+ui.Plural(len(t.Comments), "comment"), ui.Dim))
 	expanded := m.expanded[t.ID] || (!t.IsResolved && !m.collapsed[t.ID])
 	if !expanded {
 		first := ""
@@ -365,13 +365,6 @@ func (m *Model) draftCard(d gh.DraftThread, width, gw int) []string {
 		ui.HelpLine([]ui.HelpItem{{Key: "d", Desc: "discard"}}, inner).Render(inner, nil),
 	}
 	return card(ui.Yellow, width, gw, body)
-}
-
-func plural(n int) string {
-	if n == 1 {
-		return ""
-	}
-	return "s"
 }
 
 func dirOf(p string) string {

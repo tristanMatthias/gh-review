@@ -1,5 +1,3 @@
-// Package ui is the design system: palette, status badges, styled text
-// segments, declarative keymaps, mouse zones and shared widgets.
 package ui
 
 import (

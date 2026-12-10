@@ -3,7 +3,6 @@ package conversation
 import (
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"charm.land/lipgloss/v2"
@@ -60,7 +59,7 @@ func emoji(it item) string {
 }
 
 // icons is the first column of a top-level row.
-func icons(it item) ui.Line { return ui.L(ui.S(" "+emoji(it), lipgloss.NewStyle())) }
+func icons(it item) ui.Line { return ui.L(ui.Raw(" " + emoji(it))) }
 
 // metaParts make up the first line of an entry, joined by " · ". Parts
 // returning nil are skipped.
@@ -119,7 +118,7 @@ func preview(it item, w int) ([]string, lipgloss.Style) {
 	text, st := ui.Excerpt(it.text()), ui.Soft
 	switch {
 	case text == "" && len(it.kids) > 0:
-		text, st = fmt.Sprintf("left %d line comment%s", len(it.kids), map[bool]string{true: "", false: "s"}[len(it.kids) == 1]), ui.Dim.Italic(true)
+		text, st = "left "+ui.Plural(len(it.kids), "line comment"), ui.Dim.Italic(true)
 	case text == "":
 		text, st = emptyText[it.kind], ui.Dim.Italic(true)
 	}
@@ -207,7 +206,7 @@ func (m *Model) listH() int   { return max(1, m.h-m.listTop()) }
 // ---- view ----
 
 func (m *Model) viewList() *lipgloss.Layer {
-	root := lipgloss.NewLayer(strings.Repeat("\n", max(0, m.h-1)))
+	root := ui.Canvas(m.h)
 	root.AddLayers(m.filterChips()...)
 
 	w := m.w - 2
@@ -231,7 +230,7 @@ func (m *Model) renderRow(i, w int) []string {
 		if r.depth == 0 {
 			return lead(icons(it)), nil
 		}
-		return lead(nil), append(r.tree(true), ui.S(emoji(it)+" ", lipgloss.NewStyle()))
+		return lead(nil), append(r.tree(true), ui.Raw(emoji(it)+" "))
 	}
 
 	var out []string

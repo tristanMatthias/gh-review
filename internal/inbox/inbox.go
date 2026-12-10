@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -39,7 +38,6 @@ type Model struct {
 	list    ui.List
 	loading bool
 	err     error
-	spin    spinner.Model
 	filter  ui.Search
 	w, h    int
 }
@@ -48,8 +46,7 @@ type Model struct {
 var tabSetting = state.Setting[int]{Key: "inbox.tab"}
 
 func New(c *gh.Client) *Model {
-	return &Model{gh: c, loading: true, filter: ui.NewSearch("filter", "filter by title, repo, author…"), folded: map[string]bool{}, tab: tabSetting.Get(0) % len(tabs),
-		spin: spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(ui.FgS(ui.Blue)))}
+	return &Model{gh: c, loading: true, filter: ui.NewSearch("filter", "filter by title, repo, author…"), folded: map[string]bool{}, tab: tabSetting.Get(0) % len(tabs)}
 }
 
 var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "pull requests"), ui.Keymap[*Model]{
@@ -66,26 +63,17 @@ var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "pull 
 	{Keys: []string{"esc"}, Help: "clear filter", Icon: "🧹", Doc: "Clears the filter and shows the whole tab again.", ShotSetup: []string{"/", "a", "u", "t", "h", "enter"}, When: func(m *Model) bool { return m.filter.Query() != "" },
 		Do: func(m *Model) tea.Cmd { m.filter.Clear(); m.resize(); m.apply(); return nil }},
 	{Keys: []string{"o"}, Help: "browser", Icon: "🌐", Doc: "Opens the selected pull request on github.com.", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd {
-		return openURL(m.selected().URL)
+		return ui.Browse(m.selected().URL)
 	}},
 	{Keys: []string{"r"}, Help: "refresh", Icon: "🔄", Doc: "Reloads the list now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
 	{Keys: []string{"q"}, Help: "quit", Icon: "🚪", Doc: "Quits gh-review. `ctrl+c` quits from anywhere.", Do: func(*Model) tea.Cmd { return tea.Quit }},
 }...)
 
-func openURL(u string) tea.Cmd {
-	return func() tea.Msg {
-		if err := gh.OpenInBrowser(u); err != nil {
-			return ui.ToastMsg{Text: err.Error(), Err: true}
-		}
-		return ui.ToastMsg{Text: "opened in browser"}
-	}
-}
-
-func (m *Model) Init() tea.Cmd { return tea.Batch(m.load(), m.spin.Tick) }
+func (m *Model) Init() tea.Cmd { return m.load() }
 
 func (m *Model) load() tea.Cmd {
 	m.loading = true
-	return tea.Batch(m.spin.Tick, func() tea.Msg {
+	return tea.Batch(func() tea.Msg {
 		prs, err := m.gh.PullRequests()
 		return loadedMsg{prs, err}
 	})
@@ -102,13 +90,6 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		return tea.Tick(refreshEvery, func(time.Time) tea.Msg { return tickMsg{} })
 	case tickMsg:
 		return m.load()
-	case spinner.TickMsg:
-		if !m.loading {
-			return nil
-		}
-		var cmd tea.Cmd
-		m.spin, cmd = m.spin.Update(msg)
-		return cmd
 	case tea.KeyPressMsg:
 		if m.filter.Typing() {
 			cmd, changed := m.filter.Update(msg)
@@ -271,7 +252,7 @@ func (m *Model) Help() []ui.HelpSection {
 
 func (m *Model) View() *lipgloss.Layer {
 	w := m.w - 2
-	root := lipgloss.NewLayer(strings.Repeat("\n", m.h-1))
+	root := ui.Canvas(m.h)
 	root.AddLayers(m.tabBar()...)
 	ws := table.Widths(w)
 	root.AddLayers(lipgloss.NewLayer(table.Header(ws)).X(1).Y(2))
@@ -316,7 +297,8 @@ func (m *Model) tabBar() []*lipgloss.Layer {
 	}
 	out := t.Layers(1, 0)
 	if m.loading && len(m.all) > 0 {
-		out = append(out, lipgloss.NewLayer(m.spin.View()+ui.Dim.Render(" refreshing")).X(1+t.Width()+1).Y(0))
+		busy := ui.Busy("refreshing")
+		out = append(out, lipgloss.NewLayer(busy.Render(busy.Width(), nil)).X(1+t.Width()+1).Y(0))
 	}
 	return out
 }

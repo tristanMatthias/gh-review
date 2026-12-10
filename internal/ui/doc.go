@@ -1,0 +1,42 @@
+// Package ui is the design system. Pages are built only from what's here,
+// so every screen looks and behaves alike; when a page needs something new,
+// it's added here first.
+//
+// # Foundations
+//
+//	theme.go     the palette, learned from the terminal (Blue, BgRaised, Dim…)
+//	segs.go      styled text: S/L build a Line; Render, Spread, FitLines lay it out
+//	helpers.go   Canvas (a screen's base layer), Raw, Gap, Plural, Browse
+//	keymap.go    Keymap: keys, help, docs and screenshots from one table
+//	badges.go    status badges: PR state, checks, review decisions
+//
+// # Components
+//
+//	List         a cursor over rows of any height, in a window   list.go
+//	ListKeys     j/k, ctrl+d/u, g/G for any List                 list.go
+//	Selected     a row's cursor look: background and ▌ bar       list.go
+//	Table        columns declared once: widths, header, rows     table.go
+//	Flatten      a tree laid out as list rows, with folding      tree.go
+//	TreeGuide    ├─ └─ │ guides; Fold, the ▾/▸ marker           tree.go
+//	Tabs         a row of tabs with counts, clickable            tabs.go
+//	Panel        a rounded box, filled or not                    panel.go
+//	Modal        a box in front of everything, with key Hints    panel.go
+//	Center       places a modal mid-screen                       panel.go
+//	Divider      a vertical rule between panes                   panel.go
+//	Empty, Failed  what a list shows with nothing, or an error   panel.go
+//	Search       a field that narrows a list as you type         search.go
+//	TextBox      the frame around every text field               textbox.go
+//	Composer     the box for writing comments and replies        composer.go
+//	Confirm      a yes/no question                               confirm.go
+//	Progress     a bar split between parts; Legend names them    progress.go
+//	Metric       a number in a coloured block                    progress.go
+//	Skel*        loading placeholders that shimmer               skeleton.go
+//	Busy         a spinner and what's going on                   skeleton.go
+//	Markdown     rendered markdown in the palette                markdown.go
+//	Help         the ? overlay and the footer's key bar          help.go
+//	Toast        a message in the footer                         screen.go
+//
+// A page is a Screen (screen.go): it lays its parts out on a Canvas as
+// layers, and takes keys through its Keymap and the mouse as ClickMsg and
+// WheelMsg in the zones it names.
+package ui

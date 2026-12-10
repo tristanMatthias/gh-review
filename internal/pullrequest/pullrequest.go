@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 
-	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -57,14 +56,12 @@ type Model struct {
 	tab  int
 	conv *conversation.Model
 	diff *diff.Model
-	spin spinner.Model
 	w, h int
 }
 
 func New(c *gh.Client, pr gh.PullRequest) *Model {
 	s := session.New(c, pr)
-	return &Model{s: s, conv: conversation.New(s), diff: diff.New(s),
-		spin: spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(ui.FgS(ui.Blue)))}
+	return &Model{s: s, conv: conversation.New(s), diff: diff.New(s)}
 }
 
 var keys = ui.Keymap[*Model]{
@@ -79,15 +76,8 @@ var keys = ui.Keymap[*Model]{
 		Doc:      "Merges the pull request. Choose how as you confirm: `ctrl+s` squash and merge, `ctrl+g` a merge commit, `ctrl+r` rebase (only the ones the repository allows are offered). Type a commit message, first line the title, or leave it empty for GitHub's. Anything in the way, like failing checks, conflicts or missing approvals, is shown first."},
 	{Keys: []string{"D"}, Help: "draft / ready", Icon: "📝", When: (*Model).canEdit, Do: func(m *Model) tea.Cmd { return m.s.SetDraft(!m.s.PR.IsDraft) },
 		Doc: "Marks a draft pull request ready for review, or turns an open one back into a draft."},
-	{Keys: []string{"o"}, Help: "browser", Icon: "🌐", Doc: "Opens the pull request on github.com.", Do: func(m *Model) tea.Cmd {
-		return func() tea.Msg {
-			if err := gh.OpenInBrowser(m.s.PR.URL); err != nil {
-				return ui.ToastMsg{Text: err.Error(), Err: true}
-			}
-			return nil
-		}
-	}},
-	{Keys: []string{"R"}, Help: "refresh", Icon: "🔄", Doc: "Reloads the pull request.", Do: func(m *Model) tea.Cmd { return tea.Batch(m.s.Load(), m.spin.Tick) }},
+	{Keys: []string{"o"}, Help: "browser", Icon: "🌐", Doc: "Opens the pull request on github.com.", Do: func(m *Model) tea.Cmd { return ui.Browse(m.s.PR.URL) }},
+	{Keys: []string{"R"}, Help: "refresh", Icon: "🔄", Doc: "Reloads the pull request.", Do: func(m *Model) tea.Cmd { return m.s.Load() }},
 	{Keys: []string{"esc", "q"}, Help: "back", Icon: "🔙", Doc: "Goes back to where you opened it from.", Do: func(*Model) tea.Cmd { return ui.Pop() }},
 }
 
@@ -107,7 +97,7 @@ func (m *Model) Shots() []ui.Shot {
 	return out
 }
 
-func (m *Model) Init() tea.Cmd { return tea.Batch(m.s.Load(), m.spin.Tick) }
+func (m *Model) Init() tea.Cmd { return m.s.Load() }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
@@ -133,18 +123,11 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if msg.ClearDrafts {
 			m.s.Drafts = nil
 		}
-		return tea.Batch(ui.Toast("✓ "+msg.Text), m.s.Load(), m.spin.Tick)
+		return tea.Batch(ui.Toast("✓ "+msg.Text), m.s.Load())
 	case session.JumpMsg:
 		m.tab = 1
 		m.diff.Focus(msg.Path, msg.Line, msg.Side)
 		return nil
-	case spinner.TickMsg:
-		if !m.s.Loading {
-			return nil
-		}
-		var cmd tea.Cmd
-		m.spin, cmd = m.spin.Update(msg)
-		return cmd
 	case tea.KeyPressMsg:
 		if cmd, ok := m.pane().Update(msg); ok {
 			return cmd
@@ -171,7 +154,7 @@ func (m *Model) submit() tea.Cmd {
 	n := len(m.s.Drafts)
 	title := "Submit review"
 	if n > 0 {
-		title = fmt.Sprintf("Submit review with %d pending comment%s", n, map[bool]string{true: "", false: "s"}[n == 1])
+		title = "Submit review with " + ui.Plural(n, "pending comment")
 	}
 	var ctx []string
 	cw := ui.ComposerInner(m.w)
@@ -218,7 +201,7 @@ func (m *Model) Help() []ui.HelpSection {
 
 func (m *Model) View() *lipgloss.Layer {
 	pr := m.s.PR
-	root := lipgloss.NewLayer(strings.Repeat("\n", max(0, m.h-1)))
+	root := ui.Canvas(m.h)
 
 	title := ui.L(ui.Gap(1), ui.PRBadge(pr).Pill(), ui.S("  "+pr.Title, ui.Title), ui.S(fmt.Sprintf("  #%d", pr.Number), ui.FgS(ui.Cyan)))
 	sep := ui.S("   ", ui.Dim)
@@ -250,7 +233,7 @@ func (m *Model) View() *lipgloss.Layer {
 	x := 1 + bar.Width()
 	var status ui.Line
 	if m.s.Loading {
-		status = append(status, ui.S(m.spin.View()+" syncing", ui.Dim))
+		status = append(status, ui.Busy("syncing")...)
 	}
 	if n := len(m.s.Drafts); n > 0 {
 		status = append(status, ui.S(fmt.Sprintf("   ✎ %d pending · S to submit", n), ui.FgS(ui.Yellow)))
