@@ -14,7 +14,7 @@ import (
 //	m.list.Layout(len(rows), nil)                 // rows one line each
 //	m.list.Layout(len(rows), func(i int) int {…}) // or of varying height
 //	m.list.Resize(h)                              // the window, on SetSize
-//	view := m.list.View(w, func(i int, sel bool) []string { … })
+//	view := m.list.View(w, func(i int, sel bool) []string { … }) // rows m.list.Inner(w) wide
 //
 // with ListKeys for j/k, ctrl+d/u and g/G, and Click/Wheel for the mouse.
 type List struct {
@@ -162,8 +162,21 @@ func (l *List) View(w int, render func(i int, selected bool) []string) string {
 	if from < len(l.starts) {
 		lines = lines[min(len(lines), l.off-l.starts[from]):]
 	}
-	return FitLines(lines, w, l.h)
+	return Scrolled(FitLines(lines, w, l.h), w, l.h, l.total, l.off)
 }
+
+// Inner is the width to render rows at in a window w wide: a column
+// less when there's a scrollbar.
+func (l *List) Inner(w int) int {
+	if l.total > l.h {
+		return w - 1
+	}
+	return w
+}
+
+// Bar puts the list's scrollbar beside view (w wide), for a list drawn
+// by hand rather than through View.
+func (l *List) Bar(view string, w int) string { return Scrolled(view, w, l.h, l.total, l.off) }
 
 // ListKeys are a list's movement keys, documented for the noun it lists
 // ("pull requests"). after, if given, runs after every move.

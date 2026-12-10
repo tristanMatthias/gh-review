@@ -59,9 +59,10 @@ func (p *Picker) View(w int) string {
 	m := Modal{Title: L(S(p.Title, Title)), Edge: Blue, Width: 72,
 		Keys: []Hint{{"j/k", "move"}, {K.Nav.Enter.Label(), "pick"}, {"esc", "cancel"}}}
 	inner := m.Inner(w)
+	rw := p.list.Inner(inner)
 	m.Body = []string{p.list.View(inner, func(i int, sel bool) []string {
 		bg, bar := Selected(sel)
-		return []string{append(L(bar, Gap(1)), p.Items[i]...).Render(inner, bg)}
+		return []string{append(L(bar, Gap(1)), p.Items[i]...).Render(rw, bg)}
 	})}
 	return m.Render(w)
 }

@@ -247,7 +247,7 @@ func (p *Pager) View(w int) string {
 		}
 		out = append(out, L(g).Render(2, nil)+line)
 	}
-	body := FitLines(out, w, p.body())
+	body := Scrolled(FitLines(out, w, p.body()), w, p.body(), len(p.lines), p.off)
 	if p.search.Shown() {
 		p.search.SetWidth(w)
 		body += "\n" + p.search.View(w)

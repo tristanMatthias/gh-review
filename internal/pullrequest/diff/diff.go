@@ -496,11 +496,12 @@ func (m *Model) View() *lipgloss.Layer {
 	dw := m.diffW()
 	root.AddLayers(lipgloss.NewLayer(m.fileHeader(dw)).X(x))
 	var lines []string
-	from, to := m.code().Visible()
+	code := m.code()
+	from, to := code.Visible()
 	for i := from; i < to; i++ {
-		lines = append(lines, m.renderRow(i, dw))
+		lines = append(lines, m.renderRow(i, code.Inner(dw)))
 	}
-	root.AddLayers(lipgloss.NewLayer(ui.FitLines(lines, dw, m.paneH())).X(x).Y(1).ID(ui.Zone("diff", 0)))
+	root.AddLayers(lipgloss.NewLayer(code.Bar(ui.FitLines(lines, dw, m.paneH()), dw)).X(x).Y(1).ID(ui.Zone("diff", 0)))
 	if m.statusShown() {
 		root.AddLayers(lipgloss.NewLayer(m.promptLine(dw)).X(x).Y(1 + m.paneH()))
 	}

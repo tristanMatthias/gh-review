@@ -208,7 +208,9 @@ func (m *Model) renderTree(w int) string {
 	if m.tree.Len() != len(es) || m.tree.Height() != m.h {
 		m.revealFile()
 	}
-	return m.tree.View(w, func(i int, _ bool) []string {
+	outer := w
+	w = m.tree.Inner(w)
+	return m.tree.View(outer, func(i int, _ bool) []string {
 		e := es[i]
 		var bg color.Color
 		if e.file == m.file {

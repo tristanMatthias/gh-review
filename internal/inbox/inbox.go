@@ -239,7 +239,7 @@ func (m *Model) View() *lipgloss.Layer {
 	w := m.w - 2
 	root := ui.Canvas(m.h)
 	root.AddLayers(m.tabBar()...)
-	ws := table.Widths(w)
+	ws := table.Widths(m.list.Inner(w)) // a column for the scrollbar, if any
 	root.AddLayers(lipgloss.NewLayer(table.Header(ws)).X(1).Y(2))
 
 	var body string
