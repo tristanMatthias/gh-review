@@ -121,6 +121,13 @@ func (w *World) query(op string, vars map[string]any) (any, error) {
 		return w.search(vars, func(p *PR) obj { return w.feed(p) }), nil
 	case "History":
 		return w.past(vars), nil
+	case "Description":
+		id, _ := vars["id"].(string)
+		p := w.pr(id)
+		if p == nil {
+			return nil, fmt.Errorf("could not resolve to a node with the global id of '%s'", id)
+		}
+		return obj{"node": obj{"body": p.Body, "viewerCanUpdate": true}}, nil
 	case "Body":
 		id, _ := vars["id"].(string)
 		if p := w.pr(id); p != nil {

@@ -50,6 +50,8 @@
 //	Markdown     GitHub's markdown as lines, at any width        markdown.go
 //	MarkdownView  one whose tasks tick and sections fold         markdown_view.go
 //	MarkdownPager  a Pager with texts in it; MarkdownKeys        markdown_view.go
+//	Reader       a markdown text in a modal                      reader.go
+//	TaskSaver    saves ticked tasks, one at a time               tasks.go
 //	Language     highlighted code, in the diff and in markdown   code.go
 //	Help         the ? overlay and the footer's key bar          help.go
 //	Toast        a message in the footer                         screen.go

@@ -30,6 +30,8 @@ func (r Root) Overlay() string {
 	switch {
 	case r.composer.Open:
 		return "composer"
+	case r.desc != nil:
+		return "description"
 	case r.update.open:
 		return "update"
 	case r.help.Open:
@@ -54,6 +56,9 @@ func (r Root) Shots() []ui.Shot {
 			Doc: "Copies the link to whatever is selected, on any screen: the pull request in the reviews, the comment in the inbox feed, the comment or thread in a conversation, the thread or line in a diff. Paste it into chat or an issue. It works over ssh too, through the terminal."},
 		{Name: "copy-branch", Title: "Copy branch name", Icon: "🌿", KeyLabel: ui.K.App.CopyBranch.Label(), Pkg: "app", Keys: ui.K.App.CopyBranch.Press(),
 			Doc: "Copies the branch name of the pull request you're on, ready for `git switch`: the one that's open, on any of its tabs, or the one selected in Updates, Reviews or the inbox, a comment's included."},
+		{Name: "description", Title: "Read the description", Icon: "📰", KeyLabel: ui.K.App.Describe.Label(), Pkg: "app", Keys: ui.K.App.Describe.Press(),
+			Featured: "Read any pull request's description from wherever you are, without losing your place.",
+			Doc:      "Opens the description of the pull request you're on, in front of whatever you're doing: the one that's open, on any of its tabs and in zen mode, or the one selected in Updates, Reviews or the inbox. It's the description as you'd read it in the [conversation](@pullrequest/conversation): `/` finds, `]` and `enter` tick tasks and open sections. `i` again, or `esc`, puts you back where you were."},
 		{Name: "update-available", Title: "Updates", Icon: "⬆️", Pkg: "app", Msg: updateFoundMsg{demoRelease},
 			Doc: "When a new version is released, its notes open on launch: `u` upgrades in place, `s` skips that version, `esc` asks again next time. `gh review update` does the same from the shell."},
 	}

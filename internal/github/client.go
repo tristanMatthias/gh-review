@@ -197,6 +197,14 @@ func historySearch(words string) string {
 	return q
 }
 
+// Description is a pull request's text as it is now, and whether you may
+// change it.
+func (c *Client) Description(id string) (body string, canEdit bool, err error) {
+	var q descriptionQuery
+	err = c.gql.Query("Description", &q, map[string]any{"id": graphql.ID(id)})
+	return q.Node.PullRequest.Body, q.Node.PullRequest.ViewerCanUpdate, err
+}
+
 func (c *Client) Detail(id string) (*Detail, error) {
 	var q detailQuery
 	if err := c.gql.Query("Detail", &q, map[string]any{"id": graphql.ID(id)}); err != nil {
