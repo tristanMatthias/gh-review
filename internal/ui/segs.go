@@ -208,3 +208,7 @@ func Highlight(line string, bg color.Color) string {
 
 // Truncate cuts plain text to w cells, with an ellipsis if it's cut.
 func Truncate(s string, w int) string { return ansi.Truncate(s, max(0, w), "…") }
+
+// Hyperlink is text that opens url when clicked, in terminals that know
+// OSC 8 links; elsewhere it's just the text.
+func Hyperlink(text, url string, st lipgloss.Style) string { return st.Hyperlink(url).Render(text) }

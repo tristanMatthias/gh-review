@@ -426,7 +426,16 @@ func (m *Model) Link() (string, string) {
 
 // ---- view ----
 
+// Repo is the project, linked from the credit under the cards.
+const Repo = "https://github.com/tristanMatthias/gh-review"
+
 func (m *Model) View() *lipgloss.Layer {
+	root := m.view()
+	credit := ui.Hyperlink("gh-review", Repo, ui.Soft.Bold(true)) + ui.Hyperlink(" by Tristan Matthias", Repo, ui.Dim)
+	return root.AddLayers(lipgloss.NewLayer(credit).X(max(0, (m.w-lipgloss.Width(credit))/2)).Y(max(0, m.h-1)))
+}
+
+func (m *Model) view() *lipgloss.Layer {
 	root := ui.Canvas(m.h)
 	switch {
 	case m.err != nil && len(m.all) == 0:
