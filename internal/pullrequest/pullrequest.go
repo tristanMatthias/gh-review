@@ -63,15 +63,7 @@ func New(c *gh.Client, pr gh.PullRequest) *Model {
 	return &Model{s: s, conv: conversation.New(s), diff: diff.New(s)}
 }
 
-var keys = ui.Keymap[*Model]{
-	{Key: ui.K.Tabs.Next, Label: "⇥/⇤", Help: "switch tab", Icon: "🔀", Doc: "Switches between Conversation and Files changed. `shift+tab` goes the other way.", Do: func(m *Model) tea.Cmd { m.tab = (m.tab + 1) % len(tabs); return nil }},
-	{Key: ui.K.Tabs.Prev, Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = (m.tab + len(tabs) - 1) % len(tabs); return nil }},
-	{Key: ui.K.Tabs.Jump, Label: "1/2", Help: "jump to tab", Icon: "🔢", Doc: "`1` opens Conversation, `2` Files changed.", Hidden: true, DoKey: func(m *Model, msg tea.KeyPressMsg) tea.Cmd {
-		if i := ui.Digit(msg); i < len(tabs) {
-			m.tab = i
-		}
-		return nil
-	}},
+var keys = append(ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, func(m *Model, i int) { m.tab = i }, "`1` Conversation, `2` Files changed"), ui.Keymap[*Model]{
 	{Key: ui.K.PR.Submit, Help: "submit review", Icon: "🚀", Do: (*Model).submit, Shot: "pr-submit-review", Featured: "Send your line comments as one review: approve, comment or request changes.", ShotType: "Looks good, just the two notes above.",
 		Doc: "Submits your review with any pending line comments. Choose the verdict when you send it: `ctrl+s` comment, `ctrl+y` approve, `ctrl+x` request changes. The summary is optional when approving or when there are pending comments."},
 	{Key: ui.K.PR.Merge, Help: "merge", Icon: "🔀", When: (*Model).canMerge, Do: (*Model).merge, Shot: "pr-merge",
@@ -82,7 +74,7 @@ var keys = ui.Keymap[*Model]{
 	{Key: ui.K.List.Browser, Help: "browser", Icon: "🌐", Doc: "Opens the pull request on github.com.", Do: func(m *Model) tea.Cmd { return ui.Browse(m.s.PR.URL) }},
 	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the pull request.", Do: func(m *Model) tea.Cmd { return m.s.Load() }},
 	{Key: ui.K.App.Back, Help: "back", Icon: "🔙", Doc: "Goes back to where you opened it from.", Do: func(*Model) tea.Cmd { return ui.Pop() }},
-}
+}...)
 
 // Shots: each tab and what it declares, reached by its number key, plus the
 // screen's own tagged keys.
@@ -245,7 +237,7 @@ func (m *Model) View() *lipgloss.Layer {
 		root.AddLayers(lipgloss.NewLayer(status.Render(status.Width(), ui.BgRaised)).X(x + 1).Y(barY).Z(1))
 	}
 
-	root.AddLayers(lipgloss.NewLayer(ui.FgS(ui.Border).Render(strings.Repeat("─", m.w))).Y(headerH - 1))
+	root.AddLayers(lipgloss.NewLayer(ui.Rule(m.w)).Y(headerH - 1))
 
 	body := m.pane().View()
 	return root.AddLayers(lipgloss.NewLayer("", body).Y(headerH))

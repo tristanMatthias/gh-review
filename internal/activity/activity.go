@@ -826,7 +826,7 @@ func (m *Model) line(r row, cursor bool, w int) string {
 	switch {
 	case cursor:
 	case picked:
-		bg, bar = ui.BgRaised, ui.S("▌", ui.FgS(ui.Magenta))
+		bg, bar = ui.BgRaised, ui.Mark(ui.Magenta)
 	}
 	g := m.groups[r.group]
 	if r.item < 0 {

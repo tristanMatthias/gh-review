@@ -21,7 +21,7 @@ then submit them together as one review with your verdict.
 | | Feature | Key |
 |---|---|---|
 | 🔀 | [Switch tab](#pullrequest-switch-tab) | <kbd>⇥/⇤</kbd> |
-| 🔢 | [Jump to tab](#pullrequest-jump-to-tab) | <kbd>1/2</kbd> |
+| 🔢 | [Jump to tab](#pullrequest-jump-to-tab) | <kbd>1-2</kbd> |
 | 🚀 | [Submit review](#pr-submit-review) | <kbd>S</kbd> |
 | 🔀 | [Merge](#pr-merge) | <kbd>M</kbd> |
 | 📝 | [Draft / ready](#pullrequest-draft-ready) | <kbd>D</kbd> |
@@ -34,7 +34,7 @@ then submit them together as one review with your verdict.
 
 ### 🔀 Switch tab <kbd>⇥/⇤</kbd>
 
-Switches between Conversation and Files changed. `shift+tab` goes the other way.
+Moves to the next tab; `shift+tab` goes back one.
 
 ![Switch tab](screenshots/pullrequest-switch-tab.svg)
 
@@ -42,9 +42,9 @@ Switches between Conversation and Files changed. `shift+tab` goes the other way.
 
 <a id="pullrequest-jump-to-tab"></a>
 
-### 🔢 Jump to tab <kbd>1/2</kbd>
+### 🔢 Jump to tab <kbd>1-2</kbd>
 
-`1` opens Conversation, `2` Files changed.
+Jumps straight to a tab by its number: `1` Conversation, `2` Files changed.
 
 ![Jump to tab](screenshots/pullrequest-jump-to-tab.svg)
 

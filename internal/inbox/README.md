@@ -35,12 +35,11 @@ here.
 | ↕️ | [Move](#inbox-move) | <kbd>j/k</kbd> |
 | ⏬ | [Half page](#inbox-half-page) | <kbd>^d/^u</kbd> |
 | ⏫ | [Top / bottom](#inbox-top-bottom) | <kbd>g/G</kbd> |
+| 🔀 | [Switch tab](#inbox-switch-tab) | <kbd>⇥/⇤</kbd> |
+| 🔢 | [Jump to tab](#inbox-jump-to-tab) | <kbd>1-5</kbd> |
 | 📂 | [Open](#pr) | <kbd>⏎</kbd> |
 | 🥞 | [Fold stack](#inbox-stack-folded) | <kbd>space</kbd> |
 | 🗜️ | [Fold all](#inbox-fold-all) | <kbd>z</kbd> |
-| 🔢 | [Jump to tab](#inbox-jump-to-tab) | <kbd>1-5</kbd> |
-| ➡️ | [Next tab](#inbox-next-tab) | <kbd>⇥/]</kbd> |
-| ⬅️ | [Prev tab](#inbox-prev-tab) | <kbd>⇤/[</kbd> |
 | 🔍 | [Filter](#inbox-filter) | <kbd>/</kbd> |
 | 🧹 | [Clear filter](#inbox-clear-filter) | <kbd>esc</kbd> |
 | 🌐 | [Browser](#inbox-browser) | <kbd>o</kbd> |
@@ -127,6 +126,26 @@ Jumps to the top of the pull requests with `g`, or the bottom with `G`.
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>g</kbd></sub>
 
+<a id="inbox-switch-tab"></a>
+
+### 🔀 Switch tab <kbd>⇥/⇤</kbd>
+
+Moves to the next tab; `shift+tab` goes back one.
+
+![Switch tab](screenshots/inbox-switch-tab.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⇥</kbd></sub>
+
+<a id="inbox-jump-to-tab"></a>
+
+### 🔢 Jump to tab <kbd>1-5</kbd>
+
+Jumps straight to a tab by its number: `1` Mine, `2` Review requested, `3` Involved, `4` Needs attention, `5` All.
+
+![Jump to tab](screenshots/inbox-jump-to-tab.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>1</kbd></sub>
+
 <a id="pr"></a>
 
 ### 📂 Open <kbd>⏎</kbd>
@@ -158,36 +177,6 @@ Folds every stack to a single row, or unfolds them all again.
 ![Fold all](screenshots/inbox-fold-all.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>z</kbd></sub>
-
-<a id="inbox-jump-to-tab"></a>
-
-### 🔢 Jump to tab <kbd>1-5</kbd>
-
-Jumps straight to a tab by its number: `1` Mine, `2` Review requested, `3` Involved, `4` Needs attention, `5` All.
-
-![Jump to tab](screenshots/inbox-jump-to-tab.svg)
-
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>1</kbd></sub>
-
-<a id="inbox-next-tab"></a>
-
-### ➡️ Next tab <kbd>⇥/]</kbd>
-
-Moves to the next tab. `shift+tab` or `[` goes back one.
-
-![Next tab](screenshots/inbox-next-tab.svg)
-
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⇥</kbd></sub>
-
-<a id="inbox-prev-tab"></a>
-
-### ⬅️ Prev tab <kbd>⇤/[</kbd>
-
-Moves to the previous tab.
-
-![Prev tab](screenshots/inbox-prev-tab.svg)
-
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⇤</kbd></sub>
 
 <a id="inbox-filter"></a>
 

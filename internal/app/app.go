@@ -322,7 +322,7 @@ func (m *Model) View() tea.View {
 	layers := []*lipgloss.Layer{
 		lipgloss.NewLayer(m.header()),
 		lipgloss.NewLayer("", m.top().View()).Y(1),
-		lipgloss.NewLayer(ui.FgS(ui.Border).Render(strings.Repeat("─", m.w))).Y(m.h - 2),
+		lipgloss.NewLayer(ui.Rule(m.w)).Y(m.h - 2),
 		lipgloss.NewLayer(m.footer()).Y(m.h - 1),
 	}
 	layers = append(layers, m.pageTabs()...)

@@ -5,6 +5,7 @@ package inbox
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -49,31 +50,24 @@ func New(c *gh.Client) *Model {
 	return &Model{gh: c, loading: true, filter: ui.NewSearch("filter", "filter by title, repo, author…"), folded: map[string]bool{}, tab: tabSetting.Get(0) % len(tabs)}
 }
 
-var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "pull requests"), ui.Keymap[*Model]{
-	{Key: ui.K.Nav.Open, Help: "open", Icon: "📂", Label: "⏎", When: (*Model).hasSelection, Do: (*Model).open, Shot: "pr",
-		Doc: "Opens the pull request on its [conversation](@pullrequest/conversation). `l` works too, and so does double-clicking a row."},
-	{Key: ui.K.Inbox.FoldStack, Help: "fold stack", Icon: "🥞", Label: "space", When: (*Model).inStack, Do: (*Model).toggleFold, Shot: "inbox-stack-folded", Featured: "Stacked PRs are grouped and summarised: worst CI, approvals, threads and size of the whole stack in one row.",
-		Doc: "Stacked pull requests (each one based on the previous one's branch) are grouped under a stack row that summarises the whole stack: worst CI, approvals, threads and total size. Fold it to a single row with `space`; `z` folds every stack."},
-	{Key: ui.K.List.FoldAll, Help: "fold all", Icon: "🗜️", Doc: "Folds every stack to a single row, or unfolds them all again.", When: func(m *Model) bool { return m.stacks() > 0 }, Do: (*Model).toggleAll},
-	{Key: ui.K.Tabs.Jump, Label: "1-5", Help: "jump to tab", Icon: "🔢", Doc: "Jumps straight to a tab by its number: `1` Mine, `2` Review requested, `3` Involved, `4` Needs attention, `5` All.",
-		DoKey: func(m *Model, msg tea.KeyPressMsg) tea.Cmd {
-			if i := ui.Digit(msg); i < len(tabs) {
-				m.setTab(i)
-			}
-			return nil
+var keys = slices.Concat(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "pull requests"),
+	ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, (*Model).setTab, "`1` Mine, `2` Review requested, `3` Involved, `4` Needs attention, `5` All"),
+	ui.Keymap[*Model]{
+		{Key: ui.K.Nav.Open, Help: "open", Icon: "📂", Label: "⏎", When: (*Model).hasSelection, Do: (*Model).open, Shot: "pr",
+			Doc: "Opens the pull request on its [conversation](@pullrequest/conversation). `l` works too, and so does double-clicking a row."},
+		{Key: ui.K.Inbox.FoldStack, Help: "fold stack", Icon: "🥞", Label: "space", When: (*Model).inStack, Do: (*Model).toggleFold, Shot: "inbox-stack-folded", Featured: "Stacked PRs are grouped and summarised: worst CI, approvals, threads and size of the whole stack in one row.",
+			Doc: "Stacked pull requests (each one based on the previous one's branch) are grouped under a stack row that summarises the whole stack: worst CI, approvals, threads and total size. Fold it to a single row with `space`; `z` folds every stack."},
+		{Key: ui.K.List.FoldAll, Help: "fold all", Icon: "🗜️", Doc: "Folds every stack to a single row, or unfolds them all again.", When: func(m *Model) bool { return m.stacks() > 0 }, Do: (*Model).toggleAll},
+		{Key: ui.K.List.Search, Help: "filter", Icon: "🔍", Do: func(m *Model) tea.Cmd { cmd := m.filter.Open(); m.resize(); return cmd }, Shot: "inbox-filter", Featured: "Find any PR as you type, across titles, repos, authors and branches.", ShotType: "auth",
+			Doc: "Narrows the list as you type, matching titles, repositories, authors and branch names. `enter` keeps the filter and returns to the list; `esc` clears it."},
+		{Key: ui.K.Nav.Cancel, Help: "clear filter", Icon: "🧹", Doc: "Clears the filter and shows the whole tab again.", ShotSetup: []string{"/", "a", "u", "t", "h", "enter"}, When: func(m *Model) bool { return m.filter.Query() != "" },
+			Do: func(m *Model) tea.Cmd { m.filter.Clear(); m.resize(); m.apply(); return nil }},
+		{Key: ui.K.List.Browser, Help: "browser", Icon: "🌐", Doc: "Opens the selected pull request on github.com.", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd {
+			return ui.Browse(m.selected().URL)
 		}},
-	{Key: ui.K.Tabs.Next, Label: "⇥/]", Help: "next tab", Icon: "➡️", Doc: "Moves to the next tab. `shift+tab` or `[` goes back one.", Do: func(m *Model) tea.Cmd { m.setTab(m.tab + 1); return nil }},
-	{Key: ui.K.Tabs.Prev, Label: "⇤/[", Help: "prev tab", Icon: "⬅️", Doc: "Moves to the previous tab.", Hidden: true, Do: func(m *Model) tea.Cmd { m.setTab(m.tab - 1); return nil }},
-	{Key: ui.K.List.Search, Help: "filter", Icon: "🔍", Do: func(m *Model) tea.Cmd { cmd := m.filter.Open(); m.resize(); return cmd }, Shot: "inbox-filter", Featured: "Find any PR as you type, across titles, repos, authors and branches.", ShotType: "auth",
-		Doc: "Narrows the list as you type, matching titles, repositories, authors and branch names. `enter` keeps the filter and returns to the list; `esc` clears it."},
-	{Key: ui.K.Nav.Cancel, Help: "clear filter", Icon: "🧹", Doc: "Clears the filter and shows the whole tab again.", ShotSetup: []string{"/", "a", "u", "t", "h", "enter"}, When: func(m *Model) bool { return m.filter.Query() != "" },
-		Do: func(m *Model) tea.Cmd { m.filter.Clear(); m.resize(); m.apply(); return nil }},
-	{Key: ui.K.List.Browser, Help: "browser", Icon: "🌐", Doc: "Opens the selected pull request on github.com.", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd {
-		return ui.Browse(m.selected().URL)
-	}},
-	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the list now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
-	{Key: ui.K.App.Quit, Help: "quit", Icon: "🚪", Doc: "Quits gh-review. `ctrl+c` quits from anywhere.", Do: func(*Model) tea.Cmd { return tea.Quit }},
-}...)
+		{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the list now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
+		{Key: ui.K.App.Quit, Help: "quit", Icon: "🚪", Doc: "Quits gh-review. `ctrl+c` quits from anywhere.", Do: func(*Model) tea.Cmd { return tea.Quit }},
+	})
 
 func (m *Model) Init() tea.Cmd { return m.load() }
 

@@ -89,3 +89,17 @@ func Failed(err error, w int) string { return L(S("  ✗ "+err.Error(), FgS(Red)
 func Divider(h int) string {
 	return strings.TrimSuffix(strings.Repeat(FgS(Border).Render("│")+"\n", max(0, h)), "\n")
 }
+
+// Rule is a horizontal line across w columns, between a header or footer
+// and the page.
+func Rule(w int) string { return FgS(Border).Render(strings.Repeat("─", max(0, w))) }
+
+// Split lays out two panes side by side, h high, with a Divider between:
+// left is lw wide and right starts after the divider. It returns the left
+// pane, the divider and the right pane, for the caller to ID or offset.
+func Split(left string, lw int, right string, h int) (l, div, r *lipgloss.Layer) {
+	return lipgloss.NewLayer(left), lipgloss.NewLayer(Divider(h)).X(lw), lipgloss.NewLayer(right).X(lw + 1)
+}
+
+// Indent is depth levels of tree indentation, two columns each.
+func Indent(depth int) string { return strings.Repeat("  ", max(0, depth)) }

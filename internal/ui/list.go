@@ -96,6 +96,23 @@ func (l *List) clamp() { l.off = max(0, min(l.off, l.total-l.h)) }
 // for a list whose selection lives elsewhere (the diff's file tree).
 func (l *List) ScrollBy(d int) { l.off += d; l.clamp() }
 
+// Offset is the first line in the window; ScrollTo moves the window to
+// start at line off, leaving the cursor (vim's zt, zb and zz).
+func (l *List) Offset() int      { return l.off }
+func (l *List) ScrollTo(off int) { l.off = off; l.clamp() }
+
+// Sync lays out n one-line rows in a window h high, only when either
+// changed, so a scroll set by ScrollTo isn't undone.
+func (l *List) Sync(n, h int) *List {
+	if len(l.starts) != n || l.total != n {
+		l.Layout(n, nil)
+	}
+	if l.h != max(1, h) {
+		l.Resize(h)
+	}
+	return l
+}
+
 // Top scrolls back to the start, cursor and all.
 func (l *List) Top() { l.Cursor, l.off = 0, 0 }
 
@@ -173,9 +190,12 @@ func ListKeys[T any](list func(T) *List, noun string, after ...func(T)) Keymap[T
 
 // Selected is how a list row shows the cursor: its background, and the
 // bar at its left edge ("▌" when selected, blank otherwise).
+// Mark is the "▌" that marks a row: the cursor's (blue), or a picked one.
+func Mark(c color.Color) Seg { return S("▌", FgS(c)) }
+
 func Selected(sel bool) (color.Color, Seg) {
 	if sel {
-		return BgSelect, S("▌", FgS(Blue))
+		return BgSelect, Mark(Blue)
 	}
 	return nil, Gap(1)
 }

@@ -170,12 +170,12 @@ func (m *Model) treeEntries() []treeEntry {
 			same++
 		}
 		for d := same; d < len(segs); d++ {
-			out = append(out, treeEntry{file: -1, label: ui.L(ui.S(" "+strings.Repeat("  ", d)+segs[d]+"/", ui.FgS(ui.Blue)))})
+			out = append(out, treeEntry{file: -1, label: ui.L(ui.S(" "+ui.Indent(d)+segs[d]+"/", ui.FgS(ui.Blue)))})
 		}
 		prev = segs
 		add, del := stats(f)
 		name := path.Base(p)
-		indent := ui.S(" "+strings.Repeat("  ", len(segs)), ui.Dim)
+		indent := ui.S(" "+ui.Indent(len(segs)), ui.Dim)
 		lbl := ui.L(indent, kindOf(f).Seg(), ui.S(" "+name, ui.Plain))
 		var st ui.Line
 		if n := len(m.s.Threads(p)); n > 0 {

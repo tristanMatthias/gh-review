@@ -23,7 +23,7 @@ type Model struct {
 	s          *session.Session
 	file       int
 	rows       []row
-	scroll     ui.Scroll
+	scroll     ui.List // the code view
 	tree       ui.List // the sidebar; its cursor follows m.file
 	built      [6]int  // file, width, session version, fold version, theme version, split
 	hl         map[*gitdiff.TextFragment][]ui.Line
@@ -250,14 +250,14 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 			}
 		case "diff":
 			m.inTree = false
-			i := m.scroll.Offset + msg.Y
+			i := m.scroll.Offset() + msg.Y
 			if i >= len(m.rows) {
 				return nil, true
 			}
 			if !m.rows[i].selectable() {
 				i = m.rows[i].block
 			}
-			m.scroll.Set(i, len(m.rows), m.paneH())
+			m.code().Set(i)
 			if msg.Double {
 				switch {
 				case m.onCode():
@@ -273,10 +273,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 			m.tree.ScrollBy(msg.Delta)
 			return nil, true
 		}
-		m.scroll.Wheel(msg.Delta, len(m.rows), m.paneH())
-		from, to := m.scroll.Window(len(m.rows), m.paneH())
-		if c := m.scroll.Cursor; c < from || c >= to {
-			m.scroll.Cursor = max(from, min(c, to-1))
+		before := m.scroll.Cursor
+		if m.code().Wheel(msg.Delta); m.scroll.Cursor != before {
 			m.snap(1)
 		}
 		return nil, true
@@ -297,9 +295,8 @@ func (m *Model) Focus(path string, line int, side gh.Side) {
 	m.ensure()
 	for i, r := range m.rows {
 		if r.kind == rowCode && r.at(side, line) {
-			m.scroll.Set(i, len(m.rows), m.paneH())
-			m.scroll.Offset = max(0, i-m.paneH()/3)
-			m.scroll.Clamp(len(m.rows), m.paneH())
+			m.code().Set(i)
+			m.code().ScrollTo(max(0, i-m.paneH()/3))
 			return
 		}
 	}
@@ -327,7 +324,7 @@ func (m *Model) ensure() {
 	}
 	m.built = key
 	m.rows = m.build(m.s.Files[m.file], m.diffW(), m.splitOn())
-	m.scroll.Set(m.scroll.Cursor, len(m.rows), m.paneH())
+	m.code().Set(m.scroll.Cursor)
 	m.snap(1)
 }
 
@@ -339,7 +336,7 @@ func (m *Model) selectFile(i int) {
 	if i == m.file && m.built[0] == i {
 		return
 	}
-	m.file, m.scroll, m.visual, m.xoff, m.picked = i, ui.Scroll{}, -1, 0, true
+	m.file, m.scroll, m.visual, m.xoff, m.picked = i, ui.List{}, -1, 0, true
 	m.ensure()
 	m.snap(1)
 	m.revealFile()
@@ -450,6 +447,9 @@ func (m *Model) diffW() int { return m.w - m.treeW() - (min(1, m.treeW())) }
 
 // paneH is the diff's height: the screen less its header, and less the
 // prompt line while one is open.
+// code is the code view's list, laid out for the current rows and pane.
+func (m *Model) code() *ui.List { return m.scroll.Sync(len(m.rows), m.paneH()) }
+
 func (m *Model) paneH() int { return max(1, m.h-1-b2i(m.statusShown())) }
 
 // splitMinW is the narrowest diff that's shown side by side.
@@ -479,29 +479,25 @@ func (m *Model) View() *lipgloss.Layer {
 	if len(m.s.Files) == 0 {
 		if m.s.Loading { // the file tree beside the code, still to come
 			tw := min(32, m.w/4)
-			sep := ui.Divider(m.h)
 			var code []string
 			for y := 1; y < m.h-1; y += 5 {
 				code = append(append(code, ""), ui.SkelLines(min(m.w-tw-4, 80), 4, y)...)
 			}
-			return root.AddLayers(
-				lipgloss.NewLayer(ui.FitLines(append([]string{""}, ui.SkelTree(tw-1, min(m.h-2, 14), 1)...), tw, m.h)),
-				lipgloss.NewLayer(sep).X(tw),
-				lipgloss.NewLayer(ui.FitLines(code, m.w-tw-2, m.h)).X(tw+2))
+			l, div, r := ui.Split(ui.FitLines(append([]string{""}, ui.SkelTree(tw-1, min(m.h-2, 14), 1)...), tw, m.h), tw, ui.FitLines(code, m.w-tw-2, m.h), m.h)
+			return root.AddLayers(l, div, r.X(tw+2))
 		}
 		return root.AddLayers(lipgloss.NewLayer(ui.Dim.Render("  no changes")).Y(1))
 	}
 	x := 0
 	if tw := m.treeW(); tw > 0 {
-		root.AddLayers(lipgloss.NewLayer(m.renderTree(tw)).ID(ui.Zone("tree", 0)))
-		sep := ui.Divider(m.h)
-		root.AddLayers(lipgloss.NewLayer(sep).X(tw))
+		tree, div, _ := ui.Split(m.renderTree(tw), tw, "", m.h)
+		root.AddLayers(tree.ID(ui.Zone("tree", 0)), div)
 		x = tw + 1
 	}
 	dw := m.diffW()
 	root.AddLayers(lipgloss.NewLayer(m.fileHeader(dw)).X(x))
 	var lines []string
-	from, to := m.scroll.Window(len(m.rows), m.paneH())
+	from, to := m.code().Visible()
 	for i := from; i < to; i++ {
 		lines = append(lines, m.renderRow(i, dw))
 	}
@@ -582,7 +578,7 @@ func (m *Model) renderCode(r row, w int, hot bool) string {
 	if hot {
 		numStyle = ui.FgS(ui.Blue).Bold(true)
 		if r.marks == nil {
-			mark = ui.L(ui.S("▌", ui.FgS(ui.Blue)))
+			mark = ui.L(ui.Mark(ui.Blue))
 		}
 	}
 	// half is one side: its number, its +/- and its code, painted as its

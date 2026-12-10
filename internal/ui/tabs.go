@@ -1,8 +1,12 @@
 package ui
 
 import (
+	"strconv"
+
 	"fmt"
 	"image/color"
+
+	tea "charm.land/bubbletea/v2"
 
 	"charm.land/lipgloss/v2"
 )
@@ -62,4 +66,24 @@ func (t Tabs) Width() int {
 		w += tab.line(i == t.Active).Width() + 1
 	}
 	return w
+}
+
+// TabKeys is the keys every tabbed page shares: ⇥ and ⇤ cycle the tabs,
+// 1-9 jump to one. n is how many tabs there are; at and set read and move
+// the active one; names says what each number opens, for the docs.
+func TabKeys[T any](n int, at func(T) int, set func(T, int), names string) Keymap[T] {
+	step := func(d int) func(T) tea.Cmd {
+		return func(t T) tea.Cmd { set(t, (at(t)+d+n)%n); return nil }
+	}
+	return Keymap[T]{
+		{Key: K.Tabs.Next, Label: K.Tabs.Next.Label() + "/" + K.Tabs.Prev.Label(), Help: "switch tab", Icon: "🔀", Doc: "Moves to the next tab; `shift+tab` goes back one.", Do: step(1)},
+		{Key: K.Tabs.Prev, Hidden: true, Do: step(-1)},
+		{Key: K.Tabs.Jump, Label: "1-" + strconv.Itoa(n), Help: "jump to tab", Icon: "🔢", Doc: "Jumps straight to a tab by its number: " + names + ".", Hidden: true,
+			DoKey: func(t T, msg tea.KeyPressMsg) tea.Cmd {
+				if i := Digit(msg); i >= 0 && i < n {
+					set(t, i)
+				}
+				return nil
+			}},
+	}
 }
