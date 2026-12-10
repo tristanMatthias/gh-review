@@ -57,6 +57,7 @@ In vim mode (`:set vim`), digits are counts: `10j`, `3]c`, `42G`.
 | 🗂️ | [Any file](#diff-any-file) | <kbd>J/K</kbd> |
 | ☑️ | [Viewed](#pr-file-viewed) | <kbd>m</kbd> |
 | 🪞 | [Side by side](#pr-files-split) | <kbd>s</kbd> |
+| 🔭 | [Whole file](#pr-files-whole) | <kbd>f</kbd> |
 | 🌲 | [Tree view](#pr-files-tree-view) | <kbd>`</kbd> |
 | 🙈 | [Hide viewed](#diff-hide-viewed) | <kbd>H</kbd> |
 | 🫥 | [Tree](#pr-files-no-tree) | <kbd>t</kbd> |
@@ -301,6 +302,18 @@ Shows the old and new file side by side instead of one above the other. Press `s
 ![Side by side](screenshots/pr-files-split.svg)
 
 <sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>s</kbd></sub>
+
+<a id="pr-files-whole"></a>
+
+### 🔭 Whole file <kbd>f</kbd>
+
+<!-- featured: See the whole file around a change, not just the few lines GitHub shows. -->
+
+Shows the whole file, with its changes in place, instead of only the lines around each change. The line you're on stays put. `]c` and `[c` jump between the changes, and `/` searches all of it. Press `f` again to go back; gh-review remembers this choice. GitHub only takes comments on lines that are in the diff.
+
+![Whole file](screenshots/pr-files-whole.svg)
+
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>J</kbd> <kbd>J</kbd> <kbd>f</kbd></sub>
 
 <a id="pr-files-tree-view"></a>
 

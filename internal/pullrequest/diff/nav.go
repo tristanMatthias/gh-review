@@ -123,6 +123,9 @@ func (m *Model) nextChange(d int) tea.Cmd {
 
 // nextHunk moves to the first line of the next hunk (vim's ]] and [[).
 func (m *Model) nextHunk(d int) tea.Cmd {
+	if m.built[6] == 1 { // the whole file has no hunks
+		return m.nextChange(d)
+	}
 	for i := m.scroll.Cursor + d; i >= 0 && i < len(m.rows); i += d {
 		if m.rows[i].kind == rowHunk && (d > 0 || i+1 < m.scroll.Cursor) {
 			m.moveTo(i + 1)

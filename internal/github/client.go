@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"net/url"
 	"os/exec"
 	"reflect"
 	"slices"
@@ -20,6 +21,7 @@ type Client struct {
 	gql    *api.GraphQLClient
 	diff   *api.RESTClient
 	rest   *api.RESTClient // JSON, and job logs
+	raw    *api.RESTClient // files
 	viewer func() (string, error)
 	name   func() (string, error)
 }
@@ -48,7 +50,12 @@ func NewWithOptions(opts api.ClientOptions) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Client{gql: gql, diff: diff, rest: rest}
+	opts.Headers = map[string]string{"Accept": "application/vnd.github.raw+json"}
+	raw, err := api.NewRESTClient(opts)
+	if err != nil {
+		return nil, err
+	}
+	c := &Client{gql: gql, diff: diff, rest: rest, raw: raw}
 	who := sync.OnceValues(func() (viewerQuery, error) {
 		var q viewerQuery
 		err := c.gql.Query("Viewer", &q, nil)
@@ -148,7 +155,20 @@ func (c *Client) Detail(id string) (*Detail, error) {
 
 // Diff returns the unified diff of the pull request.
 func (c *Client) Diff(repo string, number int) (string, error) {
-	resp, err := c.diff.Request("GET", fmt.Sprintf("repos/%s/pulls/%d", repo, number), nil)
+	return read(c.diff, fmt.Sprintf("repos/%s/pulls/%d", repo, number))
+}
+
+// File is a file's contents at a commit.
+func (c *Client) File(repo, sha, path string) (string, error) {
+	parts := strings.Split(path, "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	return read(c.raw, fmt.Sprintf("repos/%s/contents/%s?ref=%s", repo, strings.Join(parts, "/"), sha))
+}
+
+func read(c *api.RESTClient, path string) (string, error) {
+	resp, err := c.Request("GET", path, nil)
 	if err != nil {
 		return "", err
 	}

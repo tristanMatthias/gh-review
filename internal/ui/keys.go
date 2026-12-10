@@ -80,6 +80,7 @@ var K = struct {
 		Range, FileViewed, HideViewed                  Key
 		NextUnviewed, PrevUnviewed, NextFile, PrevFile Key
 		Split, Layout, Tree, FoldThread, Command       Key
+		WholeFile                                      Key
 		SearchBack, NextMatch, PrevMatch               Key
 		LineStart, LineEnd, BlockUp, BlockDown         Key
 		NextHunk, PrevHunk, NextChange, PrevChange     Key
@@ -142,6 +143,7 @@ var K = struct {
 		Range, FileViewed, HideViewed                  Key
 		NextUnviewed, PrevUnviewed, NextFile, PrevFile Key
 		Split, Layout, Tree, FoldThread, Command       Key
+		WholeFile                                      Key
 		SearchBack, NextMatch, PrevMatch               Key
 		LineStart, LineEnd, BlockUp, BlockDown         Key
 		NextHunk, PrevHunk, NextChange, PrevChange     Key
@@ -151,7 +153,7 @@ var K = struct {
 		Range:      key("v", "V"),
 		FileViewed: key("m"), HideViewed: key("H"),
 		NextUnviewed: key("n"), PrevUnviewed: key("p"), NextFile: key("J"), PrevFile: key("K"),
-		Split: key("s"), Layout: key("`"), Tree: key("t"), FoldThread: key("space", "enter"), Command: key(":"),
+		Split: key("s"), Layout: key("`"), Tree: key("t"), FoldThread: key("space", "enter"), Command: key(":"), WholeFile: key("f"),
 
 		LineStart: key("0"), LineEnd: key("$"), BlockUp: key("{"), BlockDown: key("}"),
 		NextHunk: key("] ]"), PrevHunk: key("[ ["), NextChange: key("] c"), PrevChange: key("[ c"),
