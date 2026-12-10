@@ -43,8 +43,8 @@ func Start(t uitest.TB, stateDir string) *Session {
 	ui.Clipboard = func(string) error { return nil }
 	c := w.Client()
 	root := app.Root{Model: app.New(c,
-		app.Page{Title: "Inbox", Emoji: "📥", Key: "I", Screen: inbox.New(c)},
-		app.Page{Title: "Activity", Emoji: "💬", Key: "A", Screen: activity.New(c)},
+		app.Page{Title: "Inbox", Emoji: "📥", Key: ui.K.App.Inbox, Screen: inbox.New(c)},
+		app.Page{Title: "Activity", Emoji: "💬", Key: ui.K.App.Activity, Screen: activity.New(c)},
 	)}
 	return &Session{Driver: uitest.NewRoot(t, root, Width, Height), World: w, App: root}
 }

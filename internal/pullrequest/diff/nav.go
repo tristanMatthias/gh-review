@@ -18,20 +18,20 @@ import (
 func (m *Model) step(d int) {
 	for i := m.scroll.Cursor + d; i >= 0 && i < len(m.rows); i += d {
 		if m.rows[i].selectable() {
-			m.scroll.Set(i, len(m.rows), m.paneH())
+			m.code().Set(i)
 			return
 		}
 	}
 }
 
 func (m *Model) jump(d int) {
-	m.scroll.Set(m.scroll.Cursor+d, len(m.rows), m.paneH())
+	m.code().Set(m.scroll.Cursor + d)
 	m.snap(sign(d))
 }
 
 // moveTo puts the cursor on row i (or the nearest selectable row after it).
 func (m *Model) moveTo(i int) {
-	m.scroll.Set(i, len(m.rows), m.paneH())
+	m.code().Set(i)
 	m.snap(1)
 }
 
@@ -49,10 +49,9 @@ func (m *Model) snap(d int) {
 // scrollBy scrolls the view without moving the cursor, unless it would
 // leave the screen (vim's ctrl+e and ctrl+y).
 func (m *Model) scrollBy(d int) {
-	h := m.paneH()
-	m.scroll.Offset = max(0, min(m.scroll.Offset+d, len(m.rows)-h))
-	if c := m.scroll.Cursor; c < m.scroll.Offset || c >= m.scroll.Offset+h {
-		m.scroll.Cursor = max(m.scroll.Offset, min(c, m.scroll.Offset+h-1))
+	before := m.scroll.Cursor
+	m.code().Wheel(d)
+	if m.scroll.Cursor != before {
 		m.snap(sign(d))
 	}
 }
@@ -61,8 +60,7 @@ func (m *Model) scrollBy(d int) {
 // of the screen: vim's zt, zb and zz.
 func (m *Model) place(where int) {
 	h, c := m.paneH(), m.scroll.Cursor
-	m.scroll.Offset = []int{c, c - h + 1, c - h/2}[where]
-	m.scroll.Clamp(len(m.rows), h)
+	m.code().ScrollTo([]int{c, c - h + 1, c - h/2}[where])
 }
 
 // blank is a row vim would treat as an empty line: a blank line of code,
@@ -80,7 +78,7 @@ func (m *Model) paragraph(d int) {
 	}
 	for i += d; i >= 0 && i < len(m.rows); i += d {
 		if m.rows[i].blank() {
-			m.scroll.Set(i, len(m.rows), m.paneH())
+			m.code().Set(i)
 			m.snap(d)
 			return
 		}
@@ -128,8 +126,7 @@ func (m *Model) nextHunk(d int) tea.Cmd {
 	for i := m.scroll.Cursor + d; i >= 0 && i < len(m.rows); i += d {
 		if m.rows[i].kind == rowHunk && (d > 0 || i+1 < m.scroll.Cursor) {
 			m.moveTo(i + 1)
-			m.scroll.Offset = max(0, i-1) // the header in view, just above
-			m.scroll.Clamp(len(m.rows), m.paneH())
+			m.code().ScrollTo(i - 1) // the header in view, just above
 			return nil
 		}
 	}
@@ -139,9 +136,8 @@ func (m *Model) nextHunk(d int) tea.Cmd {
 // keep scrolls row i into view with some context above it.
 func (m *Model) keep(i int) {
 	h := m.paneH()
-	if i < m.scroll.Offset+2 || i >= m.scroll.Offset+h-2 {
-		m.scroll.Offset = max(0, i-h/3)
-		m.scroll.Clamp(len(m.rows), h)
+	if i < m.scroll.Offset()+2 || i >= m.scroll.Offset()+h-2 {
+		m.code().ScrollTo(max(0, i-h/3))
 	}
 }
 

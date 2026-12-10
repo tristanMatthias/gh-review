@@ -42,10 +42,9 @@ func (m *Model) renderReader(it item) ([]string, []int) {
 		title = append(title, ui.S(fmt.Sprintf("   ↩ %d replies", n), ui.Soft))
 	}
 	if n := len(it.kids); n > 0 {
-		title = append(title, ui.S(fmt.Sprintf("   🧵 %d thread%s", n, map[bool]string{true: "", false: "s"}[n == 1]), ui.Soft))
+		title = append(title, ui.S("   🧵 "+ui.Plural(n, "thread"), ui.Soft))
 	}
-	add(lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ui.Border).
-		BorderBackground(ui.BgRaised).Render(title.Render(w-2, ui.BgRaised)), "")
+	add(ui.Panel{Fill: ui.BgRaised}.Render([]string{title.Render(w-2, ui.BgRaised)}, w), "")
 
 	if it.thread == nil {
 		starts := []int{len(out)}
@@ -53,7 +52,7 @@ func (m *Model) renderReader(it item) ([]string, []int) {
 		// a review's threads follow, nested under it
 		for _, t := range it.kids {
 			child := item{kind: kindThread, thread: t}
-			head := ui.L(ui.S(emoji(child)+" ", lipgloss.NewStyle()))
+			head := ui.L(ui.Raw(emoji(child) + " "))
 			head = append(head, child.where()...)
 			add(ui.FgS(ui.Border).Render("  ├─ ") + head.Render(w-replyIndent-1, nil))
 			lines, _ := m.threadLines(t, child.accent(), w-replyIndent)
@@ -146,18 +145,16 @@ func hunkPreview(hunk string, w int) []string {
 }
 
 func (m *Model) viewReader() *lipgloss.Layer {
-	root := lipgloss.NewLayer(strings.Repeat("\n", max(0, m.h-1)))
+	root := ui.Canvas(m.h)
 	back := ui.L(ui.S(" ‹ list ", ui.FgS(ui.Blue).Bold(true))).Render(8, ui.BgRaised)
 	pos := ui.L(ui.S(fmt.Sprintf("  %d of %d · %s", m.position(), len(m.filtered), filters[m.filter].Title), ui.Dim))
-	if total := len(m.rlines); total > m.readerH() {
-		pct := 100 * min(m.roffset+m.readerH(), total) / total
-		pos = append(pos, ui.S(fmt.Sprintf("   ↓ %d%%", pct), ui.Dim))
+	if st := m.reader.Status(); len(st) > 0 {
+		pos = append(append(pos, ui.Gap(3)), st...)
 	}
 	root.AddLayers(
 		lipgloss.NewLayer(back).X(1).ID(ui.Zone("cback", 0)),
 		lipgloss.NewLayer(pos.Render(m.w-10, nil)).X(9),
 	)
-	end := min(len(m.rlines), m.roffset+m.readerH())
-	body := ui.FitLines(m.rlines[min(m.roffset, end):end], m.w-2, m.readerH())
-	return root.AddLayers(lipgloss.NewLayer(body).X(2).Y(1).ID(ui.Zone("creader", 0)))
+	m.reader.Resize(m.readerH())
+	return root.AddLayers(lipgloss.NewLayer(m.reader.View(m.w - 1)).X(1).Y(1).ID(ui.Zone("creader", 0)))
 }

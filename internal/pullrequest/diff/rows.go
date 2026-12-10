@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v2"
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
 
@@ -312,8 +311,7 @@ func (m *Model) gutterWidth(f *gitdiff.File) int {
 
 func card(colour color.Color, width, indent int, body []string) []string {
 	inner := max(20, width-indent-4)
-	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(colour).
-		Padding(0, 1).Width(inner + 4).Render(strings.Join(body, "\n"))
+	box := ui.Panel{Edge: colour, PadX: 1}.Render(body, inner+4)
 	lines := strings.Split(box, "\n")
 	for i, l := range lines {
 		lines[i] = strings.Repeat(" ", indent) + l
@@ -339,7 +337,7 @@ func (m *Model) threadCard(t gh.Thread, width, gw int) []string {
 	if t.Line == 0 {
 		where = "outdated · no longer in diff"
 	}
-	head := ui.L(badge.Long(), ui.S("  "+where, ui.Dim), ui.S(fmt.Sprintf("  %d comment%s", len(t.Comments), plural(len(t.Comments))), ui.Dim))
+	head := ui.L(badge.Long(), ui.S("  "+where, ui.Dim), ui.S("  "+ui.Plural(len(t.Comments), "comment"), ui.Dim))
 	expanded := m.expanded[t.ID] || (!t.IsResolved && !m.collapsed[t.ID])
 	if !expanded {
 		first := ""
@@ -355,7 +353,7 @@ func (m *Model) threadCard(t gh.Thread, width, gw int) []string {
 		body = append(body, "", ui.Byline(c.Author, c.CreatedAt).Render(inner, nil))
 		body = append(body, ui.Markdown(c.Body, inner))
 	}
-	body = append(body, "", ui.HelpLine([]ui.HelpItem{{Key: "r", Desc: "reply"}, {Key: "x", Desc: map[bool]string{true: "reopen", false: "resolve"}[t.IsResolved]}, {Key: "space", Desc: "collapse"}}, inner).Render(inner, nil))
+	body = append(body, "", ui.HelpLine([]ui.HelpItem{{Key: ui.K.Write.Reply.Label(), Desc: "reply"}, {Key: ui.K.Mark.Done.Label(), Desc: map[bool]string{true: "reopen", false: "resolve"}[t.IsResolved]}, {Key: ui.K.Diff.FoldThread.Label(), Desc: "collapse"}}, inner).Render(inner, nil))
 	return card(badge.Color, width, gw, body)
 }
 
@@ -364,16 +362,9 @@ func (m *Model) draftCard(d gh.DraftThread, width, gw int) []string {
 	body := []string{
 		ui.L(ui.PendingBadge.Long(), ui.S("  submitted with your review (S)", ui.Dim)).Render(inner, nil),
 		ui.Markdown(d.Body, inner),
-		ui.HelpLine([]ui.HelpItem{{Key: "d", Desc: "discard"}}, inner).Render(inner, nil),
+		ui.HelpLine([]ui.HelpItem{{Key: ui.K.Write.Discard.Label(), Desc: "discard"}}, inner).Render(inner, nil),
 	}
 	return card(ui.Yellow, width, gw, body)
-}
-
-func plural(n int) string {
-	if n == 1 {
-		return ""
-	}
-	return "s"
 }
 
 func dirOf(p string) string {

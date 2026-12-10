@@ -6,10 +6,8 @@ package pullrequest
 import (
 	"fmt"
 	"image/color"
-	"strconv"
 	"strings"
 
-	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -57,46 +55,33 @@ type Model struct {
 	tab  int
 	conv *conversation.Model
 	diff *diff.Model
-	spin spinner.Model
 	w, h int
 }
 
 func New(c *gh.Client, pr gh.PullRequest) *Model {
 	s := session.New(c, pr)
-	return &Model{s: s, conv: conversation.New(s), diff: diff.New(s),
-		spin: spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(ui.FgS(ui.Blue)))}
+	return &Model{s: s, conv: conversation.New(s), diff: diff.New(s)}
 }
 
-var keys = ui.Keymap[*Model]{
-	{Keys: []string{"tab"}, Label: "⇥/⇤", Help: "switch tab", Icon: "🔀", Doc: "Switches between Conversation and Files changed. `shift+tab` goes the other way.", Do: func(m *Model) tea.Cmd { m.tab = (m.tab + 1) % len(tabs); return nil }},
-	{Keys: []string{"shift+tab"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = (m.tab + len(tabs) - 1) % len(tabs); return nil }},
-	{Keys: []string{"1"}, Label: "1/2", Help: "jump to tab", Icon: "🔢", Doc: "`1` opens Conversation, `2` Files changed.", Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = 0; return nil }},
-	{Keys: []string{"2"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.tab = 1; return nil }},
-	{Keys: []string{"S"}, Help: "submit review", Icon: "🚀", Do: (*Model).submit, Shot: "pr-submit-review", Featured: "Send your line comments as one review: approve, comment or request changes.", ShotType: "Looks good, just the two notes above.",
+var keys = append(ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, func(m *Model, i int) { m.tab = i }, "`1` Conversation, `2` Files changed"), ui.Keymap[*Model]{
+	{Key: ui.K.PR.Submit, Help: "submit review", Icon: "🚀", Do: (*Model).submit, Shot: "pr-submit-review", Featured: "Send your line comments as one review: approve, comment or request changes.", ShotType: "Looks good, just the two notes above.",
 		Doc: "Submits your review with any pending line comments. Choose the verdict when you send it: `ctrl+s` comment, `ctrl+y` approve, `ctrl+x` request changes. The summary is optional when approving or when there are pending comments."},
-	{Keys: []string{"M"}, Help: "merge", Icon: "🔀", When: (*Model).canMerge, Do: (*Model).merge, Shot: "pr-merge",
+	{Key: ui.K.PR.Merge, Help: "merge", Icon: "🔀", When: (*Model).canMerge, Do: (*Model).merge, Shot: "pr-merge",
 		Featured: "Merge when it's ready: squash, merge commit or rebase, with your own commit message.",
 		Doc:      "Merges the pull request. Choose how as you confirm: `ctrl+s` squash and merge, `ctrl+g` a merge commit, `ctrl+r` rebase (only the ones the repository allows are offered). Type a commit message, first line the title, or leave it empty for GitHub's. Anything in the way, like failing checks, conflicts or missing approvals, is shown first."},
-	{Keys: []string{"D"}, Help: "draft / ready", Icon: "📝", When: (*Model).canEdit, Do: func(m *Model) tea.Cmd { return m.s.SetDraft(!m.s.PR.IsDraft) },
+	{Key: ui.K.PR.Draft, Help: "draft / ready", Icon: "📝", When: (*Model).canEdit, Do: func(m *Model) tea.Cmd { return m.s.SetDraft(!m.s.PR.IsDraft) },
 		Doc: "Marks a draft pull request ready for review, or turns an open one back into a draft."},
-	{Keys: []string{"o"}, Help: "browser", Icon: "🌐", Doc: "Opens the pull request on github.com.", Do: func(m *Model) tea.Cmd {
-		return func() tea.Msg {
-			if err := gh.OpenInBrowser(m.s.PR.URL); err != nil {
-				return ui.ToastMsg{Text: err.Error(), Err: true}
-			}
-			return nil
-		}
-	}},
-	{Keys: []string{"R"}, Help: "refresh", Icon: "🔄", Doc: "Reloads the pull request.", Do: func(m *Model) tea.Cmd { return tea.Batch(m.s.Load(), m.spin.Tick) }},
-	{Keys: []string{"esc", "q"}, Help: "back", Icon: "🔙", Doc: "Goes back to where you opened it from.", Do: func(*Model) tea.Cmd { return ui.Pop() }},
-}
+	{Key: ui.K.List.Browser, Help: "browser", Icon: "🌐", Doc: "Opens the pull request on github.com.", Do: func(m *Model) tea.Cmd { return ui.Browse(m.s.PR.URL) }},
+	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the pull request.", Do: func(m *Model) tea.Cmd { return m.s.Load() }},
+	{Key: ui.K.App.Back, Help: "back", Icon: "🔙", Doc: "Goes back to where you opened it from.", Do: func(*Model) tea.Cmd { return ui.Pop() }},
+}...)
 
 // Shots: each tab and what it declares, reached by its number key, plus the
 // screen's own tagged keys.
 func (m *Model) Shots() []ui.Shot {
 	out := keys.Shots(m)
 	for i, t := range tabs {
-		key := strconv.Itoa(i + 1)
+		key := ui.K.Tabs.Jump[i]
 		if t.Shot != "" {
 			out = append(out, ui.Shot{Name: t.Shot, Title: t.Title, Doc: t.Doc, Icon: t.Icon, KeyLabel: key, Pkg: ui.PkgOf(m), Keys: []string{key}})
 		}
@@ -107,7 +92,7 @@ func (m *Model) Shots() []ui.Shot {
 	return out
 }
 
-func (m *Model) Init() tea.Cmd { return tea.Batch(m.s.Load(), m.spin.Tick) }
+func (m *Model) Init() tea.Cmd { return m.s.Load() }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
@@ -133,18 +118,11 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if msg.ClearDrafts {
 			m.s.Drafts = nil
 		}
-		return tea.Batch(ui.Toast("✓ "+msg.Text), m.s.Load(), m.spin.Tick)
+		return tea.Batch(ui.Toast("✓ "+msg.Text), m.s.Load())
 	case session.JumpMsg:
 		m.tab = 1
 		m.diff.Focus(msg.Path, msg.Line, msg.Side)
 		return nil
-	case spinner.TickMsg:
-		if !m.s.Loading {
-			return nil
-		}
-		var cmd tea.Cmd
-		m.spin, cmd = m.spin.Update(msg)
-		return cmd
 	case tea.KeyPressMsg:
 		if cmd, ok := m.pane().Update(msg); ok {
 			return cmd
@@ -171,7 +149,7 @@ func (m *Model) submit() tea.Cmd {
 	n := len(m.s.Drafts)
 	title := "Submit review"
 	if n > 0 {
-		title = fmt.Sprintf("Submit review with %d pending comment%s", n, map[bool]string{true: "", false: "s"}[n == 1])
+		title = "Submit review with " + ui.Plural(n, "pending comment")
 	}
 	var ctx []string
 	cw := ui.ComposerInner(m.w)
@@ -186,9 +164,9 @@ func (m *Model) submit() tea.Cmd {
 		Title:   title,
 		Context: ctx,
 		Actions: []ui.ComposeAction{
-			{Key: "ctrl+s", Label: "comment", AllowEmpty: n > 0, Do: act(gh.EventComment)},
-			{Key: "ctrl+y", Label: "approve", AllowEmpty: true, Do: act(gh.EventApprove)},
-			{Key: "ctrl+x", Label: "request changes", Do: act(gh.EventRequestChanges)},
+			{Key: ui.K.Write.Send, Label: "comment", AllowEmpty: n > 0, Do: act(gh.EventComment)},
+			{Key: ui.K.PR.Approve, Label: "approve", AllowEmpty: true, Do: act(gh.EventApprove)},
+			{Key: ui.K.PR.RequestChanges, Label: "request changes", Do: act(gh.EventRequestChanges)},
 		},
 	})
 }
@@ -218,7 +196,7 @@ func (m *Model) Help() []ui.HelpSection {
 
 func (m *Model) View() *lipgloss.Layer {
 	pr := m.s.PR
-	root := lipgloss.NewLayer(strings.Repeat("\n", max(0, m.h-1)))
+	root := ui.Canvas(m.h)
 
 	title := ui.L(ui.Gap(1), ui.PRBadge(pr).Pill(), ui.S("  "+pr.Title, ui.Title), ui.S(fmt.Sprintf("  #%d", pr.Number), ui.FgS(ui.Cyan)))
 	sep := ui.S("   ", ui.Dim)
@@ -230,32 +208,26 @@ func (m *Model) View() *lipgloss.Layer {
 	if pr.Mergeable == gh.MergeableConflict {
 		meta = append(meta, ui.ConflictBadge.Long(), sep)
 	}
-	meta = append(meta, ui.S(fmt.Sprintf("+%d", pr.Additions), ui.FgS(ui.Green)), ui.S(" ", ui.Dim),
-		ui.S(fmt.Sprintf("-%d", pr.Deletions), ui.FgS(ui.Red)), sep,
-		ui.S("@"+pr.Author, ui.FgS(ui.Magenta)), ui.S(" · ", ui.Dim), ui.S(pr.HeadRef, ui.FgS(ui.Teal)), ui.S(" → ", ui.Dim), ui.S(pr.BaseRef, ui.FgS(ui.Teal)))
+	meta = append(append(meta, ui.Diffstat(pr.Additions, pr.Deletions)...), sep,
+		ui.User(pr.Author), ui.S(" · ", ui.Dim), ui.S(pr.HeadRef, ui.FgS(ui.Teal)), ui.S(" → ", ui.Dim), ui.S(pr.BaseRef, ui.FgS(ui.Teal)))
 	// title card: shaded, with a soft border. The border cells share the
 	// card's background so there's no seam between frame and fill.
-	card := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ui.Border).BorderBackground(ui.BgRaised).
-		Render(title.Render(m.w-2, ui.BgRaised) + "\n" + meta.Render(m.w-2, ui.BgRaised))
+	panel := ui.Panel{Fill: ui.BgRaised}
+	card := panel.Render([]string{title.Render(panel.Inner(m.w), ui.BgRaised), meta.Render(panel.Inner(m.w), ui.BgRaised)}, m.w)
 	root.AddLayers(lipgloss.NewLayer(card))
 
 	// tab bar: a full-width shaded strip (z 0) with the tabs and status on it (z 1)
 	const barY = 4
 	root.AddLayers(lipgloss.NewLayer(ui.L().Render(m.w, ui.BgRaised)).Y(barY))
-	x := 1
-	for i, t := range tabs {
-		label := ui.L(ui.S(" "+t.Title+" ", ui.Soft), ui.S(fmt.Sprintf("%d ", t.Count(m.s)), ui.Dim))
-		var bg color.Color = ui.BgRaised
-		if i == m.tab {
-			label = ui.L(ui.S(" "+t.Title+" ", ui.FgS(ui.Bg).Bold(true)), ui.S(fmt.Sprintf("%d ", t.Count(m.s)), ui.FgS(ui.BgRaised)))
-			bg = ui.Blue
-		}
-		root.AddLayers(lipgloss.NewLayer(label.Render(label.Width(), bg)).X(x).Y(barY).Z(1).ID(ui.Zone("prtab", i)))
-		x += label.Width() + 1
+	bar := ui.Tabs{Zone: "prtab", Active: m.tab}
+	for _, t := range tabs {
+		bar.Items = append(bar.Items, ui.Tab{Title: t.Title, Count: t.Count(m.s)})
 	}
+	root.AddLayers(bar.Layers(1, barY)...)
+	x := 1 + bar.Width()
 	var status ui.Line
 	if m.s.Loading {
-		status = append(status, ui.S(m.spin.View()+" syncing", ui.Dim))
+		status = append(status, ui.Busy("syncing")...)
 	}
 	if n := len(m.s.Drafts); n > 0 {
 		status = append(status, ui.S(fmt.Sprintf("   ✎ %d pending · S to submit", n), ui.FgS(ui.Yellow)))
@@ -264,7 +236,7 @@ func (m *Model) View() *lipgloss.Layer {
 		root.AddLayers(lipgloss.NewLayer(status.Render(status.Width(), ui.BgRaised)).X(x + 1).Y(barY).Z(1))
 	}
 
-	root.AddLayers(lipgloss.NewLayer(ui.FgS(ui.Border).Render(strings.Repeat("─", m.w))).Y(headerH - 1))
+	root.AddLayers(lipgloss.NewLayer(ui.Rule(m.w)).Y(headerH - 1))
 
 	body := m.pane().View()
 	return root.AddLayers(lipgloss.NewLayer("", body).Y(headerH))
@@ -316,9 +288,9 @@ func (m *Model) merge() tea.Cmd {
 		ctx = append(ctx, ui.L(ui.S("⚠ "+why, ui.FgS(ui.Yellow))).Render(cw, nil))
 	}
 	how := map[gh.MergeMethod]ui.ComposeAction{
-		gh.MergeSquash: {Key: "ctrl+s", Label: "squash and merge"},
-		gh.MergeCommit: {Key: "ctrl+g", Label: "merge commit"},
-		gh.MergeRebase: {Key: "ctrl+r", Label: "rebase"},
+		gh.MergeSquash: {Key: ui.K.PR.Squash, Label: "squash and merge"},
+		gh.MergeCommit: {Key: ui.K.PR.MergeCommit, Label: "merge commit"},
+		gh.MergeRebase: {Key: ui.K.PR.Rebase, Label: "rebase"},
 	}
 	var acts []ui.ComposeAction
 	for _, mm := range d.MergeMethods {

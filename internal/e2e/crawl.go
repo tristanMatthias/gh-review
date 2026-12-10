@@ -44,7 +44,7 @@ func Crawl(t uitest.TB, visit func(Visit)) {
 	c := &crawler{t: t, dir: dir, visit: visit, seen: map[string]bool{}, taken: map[string]bool{}}
 	s := c.start(nil)
 	for _, p := range s.App.Pages() {
-		c.crawl([]string{p.Key})
+		c.crawl(p.Key.Press())
 	}
 }
 

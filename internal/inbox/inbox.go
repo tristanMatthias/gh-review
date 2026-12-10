@@ -5,12 +5,11 @@ package inbox
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"charm.land/bubbles/v2/spinner"
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -35,13 +34,12 @@ type Model struct {
 	all     []gh.PullRequest
 	visible []gh.PullRequest
 	rows    []entry
-	folded  map[string]bool // stack key → folded
+	folded  ui.Folds // stack key → folded
 	tab     int
-	scroll  ui.Scroll
+	list    ui.List
 	loading bool
 	err     error
-	spin    spinner.Model
-	filter  textinput.Model
+	filter  ui.Search
 	w, h    int
 }
 
@@ -49,53 +47,33 @@ type Model struct {
 var tabSetting = state.Setting[int]{Key: "inbox.tab"}
 
 func New(c *gh.Client) *Model {
-	f := ui.TextInput()
-	f.Prompt = ""
-	f.Placeholder = "filter by title, repo, author…"
-	return &Model{gh: c, loading: true, filter: f, folded: map[string]bool{}, tab: tabSetting.Get(0) % len(tabs),
-		spin: spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(ui.FgS(ui.Blue)))}
+	return &Model{gh: c, loading: true, filter: ui.NewSearch("filter", "filter by title, repo, author…"), folded: ui.Folds{}, tab: tabSetting.Get(0) % len(tabs)}
 }
 
-var keys = ui.Keymap[*Model]{
-	{Keys: []string{"j", "down"}, Label: "j/k", Help: "move", Icon: "↕️", Doc: "Moves the selection up and down the list. The arrow keys work too.", Do: func(m *Model) tea.Cmd { m.move(1); return nil }},
-	{Keys: []string{"k", "up"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1); return nil }},
-	{Keys: []string{"ctrl+d", "pgdown"}, Label: "^d/^u", Help: "half page", Icon: "⏬", Doc: "Moves half a screen at a time, for long lists. `ctrl+u` goes back up.", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(m.listH() / 2); return nil }},
-	{Keys: []string{"ctrl+u", "pgup"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-m.listH() / 2); return nil }},
-	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Icon: "⏫", Doc: "Jumps to the first pull request with `g`, or the last with `G`.", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1 << 20); return nil }},
-	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(1 << 20); return nil }},
-	{Keys: []string{"enter", "l"}, Help: "open", Icon: "📂", Label: "⏎", When: (*Model).hasSelection, Do: (*Model).open, Shot: "pr",
-		Doc: "Opens the pull request on its [conversation](@pullrequest/conversation). `l` works too, and so does double-clicking a row."},
-	{Keys: []string{"enter", "l", "space"}, Help: "fold stack", Icon: "🥞", Label: "space", When: (*Model).inStack, Do: (*Model).toggleFold, Shot: "inbox-stack-folded", Featured: "Stacked PRs are grouped and summarised: worst CI, approvals, threads and size of the whole stack in one row.",
-		Doc: "Stacked pull requests (each one based on the previous one's branch) are grouped under a stack row that summarises the whole stack: worst CI, approvals, threads and total size. Fold it to a single row with `space`; `z` folds every stack."},
-	{Keys: []string{"z"}, Help: "fold all", Icon: "🗜️", Doc: "Folds every stack to a single row, or unfolds them all again.", When: func(m *Model) bool { return m.stacks() > 0 }, Do: (*Model).toggleAll},
-	{Keys: []string{"1"}, Label: "1-5", Help: "jump to tab", Icon: "🔢", Doc: "Jumps straight to a tab by its number: `1` Mine, `2` Review requested, `3` Involved, `4` Needs attention, `5` All."}, // handled in Update
-	{Keys: []string{"tab", "]"}, Label: "⇥/]", Help: "next tab", Icon: "➡️", Doc: "Moves to the next tab. `shift+tab` or `[` goes back one.", Do: func(m *Model) tea.Cmd { m.setTab(m.tab + 1); return nil }},
-	{Keys: []string{"shift+tab", "["}, Label: "⇤/[", Help: "prev tab", Icon: "⬅️", Doc: "Moves to the previous tab.", Hidden: true, Do: func(m *Model) tea.Cmd { m.setTab(m.tab - 1); return nil }},
-	{Keys: []string{"/"}, Help: "filter", Icon: "🔍", Do: func(m *Model) tea.Cmd { return m.filter.Focus() }, Shot: "inbox-filter", Featured: "Find any PR as you type, across titles, repos, authors and branches.", ShotType: "auth",
-		Doc: "Narrows the list as you type, matching titles, repositories, authors and branch names. `enter` keeps the filter and returns to the list; `esc` clears it."},
-	{Keys: []string{"esc"}, Help: "clear filter", Icon: "🧹", Doc: "Clears the filter and shows the whole tab again.", ShotSetup: []string{"/", "a", "u", "t", "h", "enter"}, When: func(m *Model) bool { return m.filter.Value() != "" },
-		Do: func(m *Model) tea.Cmd { m.filter.SetValue(""); m.apply(); return nil }},
-	{Keys: []string{"o"}, Help: "browser", Icon: "🌐", Doc: "Opens the selected pull request on github.com.", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd {
-		return openURL(m.selected().URL)
-	}},
-	{Keys: []string{"r"}, Help: "refresh", Icon: "🔄", Doc: "Reloads the list now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
-	{Keys: []string{"q"}, Help: "quit", Icon: "🚪", Doc: "Quits gh-review. `ctrl+c` quits from anywhere.", Do: func(*Model) tea.Cmd { return tea.Quit }},
-}
+var keys = slices.Concat(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "pull requests"),
+	ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, (*Model).setTab, "`1` Mine, `2` Review requested, `3` Involved, `4` Needs attention, `5` All"),
+	ui.Keymap[*Model]{
+		{Key: ui.K.Nav.Open, Help: "open", Icon: "📂", Label: "⏎", When: (*Model).hasSelection, Do: (*Model).open, Shot: "pr",
+			Doc: "Opens the pull request on its [conversation](@pullrequest/conversation). `l` works too, and so does double-clicking a row."},
+		{Key: ui.K.Inbox.FoldStack, Help: "fold stack", Icon: "🥞", Label: "space", When: (*Model).inStack, Do: (*Model).toggleFold, Shot: "inbox-stack-folded", Featured: "Stacked PRs are grouped and summarised: worst CI, approvals, threads and size of the whole stack in one row.",
+			Doc: "Stacked pull requests (each one based on the previous one's branch) are grouped under a stack row that summarises the whole stack: worst CI, approvals, threads and total size. Fold it to a single row with `space`; `z` folds every stack."},
+		{Key: ui.K.List.FoldAll, Help: "fold all", Icon: "🗜️", Doc: "Folds every stack to a single row, or unfolds them all again.", When: func(m *Model) bool { return m.stacks() > 0 }, Do: (*Model).toggleAll},
+		{Key: ui.K.List.Search, Help: "filter", Icon: "🔍", Do: func(m *Model) tea.Cmd { cmd := m.filter.Open(); m.resize(); return cmd }, Shot: "inbox-filter", Featured: "Find any PR as you type, across titles, repos, authors and branches.", ShotType: "auth",
+			Doc: "Narrows the list as you type, matching titles, repositories, authors and branch names. `enter` keeps the filter and returns to the list; `esc` clears it."},
+		{Key: ui.K.Nav.Cancel, Help: "clear filter", Icon: "🧹", Doc: "Clears the filter and shows the whole tab again.", ShotSetup: []string{"/", "a", "u", "t", "h", "enter"}, When: func(m *Model) bool { return m.filter.Query() != "" },
+			Do: func(m *Model) tea.Cmd { m.filter.Clear(); m.resize(); m.apply(); return nil }},
+		{Key: ui.K.List.Browser, Help: "browser", Icon: "🌐", Doc: "Opens the selected pull request on github.com.", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd {
+			return ui.Browse(m.selected().URL)
+		}},
+		{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the list now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
+		{Key: ui.K.App.Quit, Help: "quit", Icon: "🚪", Doc: "Quits gh-review. `ctrl+c` quits from anywhere.", Do: func(*Model) tea.Cmd { return tea.Quit }},
+	})
 
-func openURL(u string) tea.Cmd {
-	return func() tea.Msg {
-		if err := gh.OpenInBrowser(u); err != nil {
-			return ui.ToastMsg{Text: err.Error(), Err: true}
-		}
-		return ui.ToastMsg{Text: "opened in browser"}
-	}
-}
-
-func (m *Model) Init() tea.Cmd { return tea.Batch(m.load(), m.spin.Tick) }
+func (m *Model) Init() tea.Cmd { return m.load() }
 
 func (m *Model) load() tea.Cmd {
 	m.loading = true
-	return tea.Batch(m.spin.Tick, func() tea.Msg {
+	return tea.Batch(func() tea.Msg {
 		prs, err := m.gh.PullRequests()
 		return loadedMsg{prs, err}
 	})
@@ -112,20 +90,14 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		return tea.Tick(refreshEvery, func(time.Time) tea.Msg { return tickMsg{} })
 	case tickMsg:
 		return m.load()
-	case spinner.TickMsg:
-		if !m.loading {
-			return nil
-		}
-		var cmd tea.Cmd
-		m.spin, cmd = m.spin.Update(msg)
-		return cmd
 	case tea.KeyPressMsg:
-		if m.filter.Focused() {
-			return m.updateFilter(msg)
-		}
-		if k := msg.String(); len(k) == 1 && k[0] >= '1' && int(k[0]-'1') < len(tabs) {
-			m.setTab(int(k[0] - '1'))
-			return nil
+		if m.filter.Typing() {
+			cmd, changed := m.filter.Update(msg)
+			m.resize()
+			if changed {
+				m.apply()
+			}
+			return cmd
 		}
 		cmd, _ := keys.Handle(m, msg)
 		return cmd
@@ -134,7 +106,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		case "tab":
 			m.setTab(msg.Index)
 		case "rows":
-			m.scroll.Set(m.scroll.Offset+msg.Y, len(m.rows), m.listH())
+			m.list.Click(msg.Y)
 			e := m.cur()
 			switch {
 			case e == nil:
@@ -145,27 +117,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			}
 		}
 	case ui.WheelMsg:
-		m.scroll.Wheel(msg.Delta, len(m.rows), m.listH())
-		m.scroll.Cursor = max(m.scroll.Offset, min(m.scroll.Cursor, m.scroll.Offset+m.listH()-1))
+		m.list.Wheel(msg.Delta)
 	}
 	return nil
-}
-
-func (m *Model) updateFilter(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "esc":
-		m.filter.SetValue("")
-		m.filter.Blur()
-		m.apply()
-		return nil
-	case "enter", "down", "up":
-		m.filter.Blur()
-		return nil
-	}
-	var cmd tea.Cmd
-	m.filter, cmd = m.filter.Update(msg)
-	m.apply()
-	return cmd
 }
 
 func (m *Model) apply() {
@@ -174,36 +128,32 @@ func (m *Model) apply() {
 	if e := m.cur(); e != nil {
 		keep = e.id()
 	}
-	q := strings.ToLower(m.filter.Value())
 	m.visible = m.visible[:0]
 	for _, p := range m.all {
-		hay := strings.ToLower(fmt.Sprintf("%s %s #%d @%s %s", p.Title, p.Repo, p.Number, p.Author, p.HeadRef))
-		if tabs[m.tab].Match(p) && strings.Contains(hay, q) {
+		if tabs[m.tab].Match(p) && m.filter.Match(p.Title, p.Repo, fmt.Sprintf("#%d", p.Number), "@"+p.Author, p.HeadRef) {
 			m.visible = append(m.visible, p)
 		}
 	}
 	m.rows = group(m.visible, m.folded)
-	cursor := m.scroll.Cursor
+	m.list.Layout(len(m.rows), nil)
 	for i, e := range m.rows {
 		if e.id() == keep {
-			cursor = i
+			m.list.Set(i)
 		}
 	}
-	m.scroll.Set(cursor, len(m.rows), m.listH())
 }
 
 func (m *Model) setTab(i int) {
 	m.tab = (i + len(tabs)) % len(tabs)
 	tabSetting.Set(m.tab)
-	m.scroll = ui.Scroll{}
+	m.list = ui.List{}
+	m.resize()
 	m.apply()
 }
 
-func (m *Model) move(d int) { m.scroll.Move(d, len(m.rows), m.listH()) }
-
 func (m *Model) cur() *entry {
-	if m.scroll.Cursor < len(m.rows) {
-		return &m.rows[m.scroll.Cursor]
+	if m.list.Cursor < len(m.rows) {
+		return &m.rows[m.list.Cursor]
 	}
 	return nil
 }
@@ -222,41 +172,31 @@ func (m *Model) stacks() (n int) {
 }
 
 func (m *Model) toggleFold() tea.Cmd {
-	e := m.cur()
-	k := e.stack.Key
-	m.folded[k] = !m.folded[k]
-	if m.folded[k] { // collapse onto the header
-		for i, r := range m.rows {
-			if r.header() && r.stack.Key == k {
-				m.scroll.Cursor = i
-			}
-		}
+	k := m.cur().stack.Key
+	if m.folded.Toggle(k) { // collapse onto the header
+		m.landOn(k)
 	}
 	m.apply()
 	return nil
 }
 
 func (m *Model) toggleAll() tea.Cmd {
-	fold := false
-	for _, e := range m.rows {
-		if e.header() && !e.stack.Folded {
-			fold = true
-		}
-	}
+	var keys []string
 	for _, e := range m.rows {
 		if e.header() {
-			m.folded[e.stack.Key] = fold
+			keys = append(keys, e.stack.Key)
 		}
 	}
-	if e := m.cur(); fold && e != nil && e.nested() {
-		for i, r := range m.rows {
-			if r.header() && r.stack.Key == e.stack.Key {
-				m.scroll.Cursor = i
-			}
-		}
+	if e := m.cur(); m.folded.All(keys) && e != nil && e.nested() {
+		m.landOn(e.stack.Key)
 	}
 	m.apply()
 	return nil
+}
+
+// landOn puts the cursor on stack k's header row.
+func (m *Model) landOn(k string) {
+	m.list.Land(func(i int) bool { return m.rows[i].header() && m.rows[i].stack.Key == k })
 }
 
 func (m *Model) open() tea.Cmd {
@@ -266,13 +206,15 @@ func (m *Model) open() tea.Cmd {
 	return ui.Push(pullrequest.New(m.gh, m.selected()))
 }
 
-func (m *Model) SetSize(w, h int) { m.w, m.h = w, h; m.filter.SetWidth(w - 6) }
-func (m *Model) listH() int {
+func (m *Model) SetSize(w, h int) { m.w, m.h = w, h; m.filter.SetWidth(w - 2); m.resize() }
+
+// resize fits the list between the column header and the filter, if shown.
+func (m *Model) resize() {
 	h := m.h - 3 // tabs, blank, header
-	if m.filter.Focused() || m.filter.Value() != "" {
-		h -= 1 + ui.TextBoxH
+	if m.filter.Shown() {
+		h -= m.filter.Height()
 	}
-	return max(1, h)
+	m.list.Resize(h)
 }
 func (m *Model) Crumb() string { return "inbox" }
 
@@ -280,14 +222,14 @@ func (m *Model) Crumb() string { return "inbox" }
 func (m *Model) Shots() []ui.Shot {
 	var out []ui.Shot
 	for i, t := range tabs {
-		out = append(out, ui.Shot{Name: t.Shot, Title: t.Title, Doc: t.Doc, Icon: t.Icon, KeyLabel: strconv.Itoa(i + 1), Pkg: ui.PkgOf(m), Keys: []string{strconv.Itoa(i + 1)}})
+		out = append(out, ui.Shot{Name: t.Shot, Title: t.Title, Doc: t.Doc, Icon: t.Icon, KeyLabel: strconv.Itoa(i + 1), Pkg: ui.PkgOf(m), Keys: []string{ui.K.Tabs.Jump[i]}})
 	}
-	return append(out, ui.Prefixed(keys.Shots(m), "5")...) // on All, so every row is there
+	return append(out, ui.Prefixed(keys.Shots(m), ui.K.Tabs.Jump[len(tabs)-1])...) // on All, so every row is there
 }
-func (m *Model) Typing() bool { return m.filter.Focused() }
+func (m *Model) Typing() bool { return m.filter.Typing() }
 func (m *Model) Help() []ui.HelpSection {
-	if m.filter.Focused() {
-		return []ui.HelpSection{{Title: "Filter", Items: []ui.HelpItem{{Key: "⏎", Desc: "apply", Bar: true}, {Key: "esc", Desc: "clear", Bar: true}}}}
+	if m.filter.Typing() {
+		return []ui.HelpSection{{Title: "Filter", Items: []ui.HelpItem{{Key: ui.K.Field.Accept.Label(), Desc: "apply", Bar: true}, {Key: ui.K.Field.Cancel.Label(), Desc: "clear", Bar: true}}}}
 	}
 	return []ui.HelpSection{keys.Section(m, "Inbox")}
 }
@@ -295,94 +237,54 @@ func (m *Model) Help() []ui.HelpSection {
 // ---- view ----
 
 func (m *Model) View() *lipgloss.Layer {
-	root := lipgloss.NewLayer(strings.Repeat("\n", m.h-1))
+	w := m.w - 2
+	root := ui.Canvas(m.h)
 	root.AddLayers(m.tabBar()...)
-	ws := widths(m.w - 2)
-	header := m.row(ws, func(c Column) ui.Line { return ui.L(ui.S(c.Title, ui.Dim.Bold(true))) }, nil)
-	root.AddLayers(lipgloss.NewLayer(header).X(1).Y(2))
+	ws := table.Widths(w)
+	root.AddLayers(lipgloss.NewLayer(table.Header(ws)).X(1).Y(2))
 
-	lh := m.listH()
-	var lines []string
+	var body string
 	switch {
 	case m.err != nil:
-		lines = append(lines, "", ui.L(ui.S("  ✗ "+m.err.Error(), ui.FgS(ui.Red))).Render(m.w-2, nil))
+		body = "\n" + ui.Failed(m.err, w)
 	case m.loading && len(m.all) == 0:
-		lines = ui.SkelTable(ws, 2, min(lh, 12), 3)
+		body = strings.Join(table.Skeleton(ws, min(m.list.Height(), 12), 3), "\n")
 	case len(m.rows) == 0:
-		lines = append(lines, "", ui.L(ui.S("  nothing here ✨", ui.Dim)).Render(m.w-2, nil))
+		body = "\n" + ui.Empty("nothing here ✨", w)
+	default:
+		body = m.list.View(w, func(i int, sel bool) []string {
+			var bg color.Color
+			switch {
+			case sel:
+				bg = ui.BgSelect
+			case m.rows[i].header():
+				bg = ui.BgRaised
+			}
+			return []string{table.Row(ws, m.rows[i], bg)}
+		})
 	}
-	from, to := m.scroll.Window(len(m.rows), lh)
-	for i := from; i < to; i++ {
-		lines = append(lines, m.entryRow(ws, m.rows[i], i == m.scroll.Cursor))
-	}
-	root.AddLayers(lipgloss.NewLayer(ui.FitLines(lines, m.w-2, lh)).X(1).Y(3).ID(ui.Zone("rows", 0)))
-	if m.filter.Focused() || m.filter.Value() != "" {
-		box := ui.TextBox(m.filter.View(), m.w-2, m.filter.Focused(), "filter")
-		root.AddLayers(lipgloss.NewLayer(box).X(1).Y(m.h - 1 - ui.TextBoxH))
+	root.AddLayers(lipgloss.NewLayer(body).X(1).Y(3).ID(ui.Zone("rows", 0)))
+	if m.filter.Shown() {
+		root.AddLayers(lipgloss.NewLayer(m.filter.View(w)).X(1).Y(m.h - m.filter.Height()))
 	}
 	return root
 }
 
-// entryRow renders a list row from the column table: stack headers use each
-// column's Stack summary, nested PRs get a tree glyph in the Tree column.
-func (m *Model) entryRow(ws []int, e entry, selected bool) string {
-	var bg color.Color
-	switch {
-	case selected:
-		bg = ui.BgSelect
-	case e.header():
-		bg = ui.BgRaised
-	}
-	return m.row(ws, func(c Column) ui.Line {
-		switch {
-		case e.header() && c.Stack == nil:
-			return nil
-		case e.header():
-			return c.Stack(e.stack)
-		case e.nested() && c.Tree:
-			return append(ui.L(treeGlyph(e)), c.Cell(*e.pr)...)
-		}
-		return c.Cell(*e.pr)
-	}, bg)
-}
-
-func (m *Model) row(ws []int, cell func(Column) ui.Line, bgc color.Color) string {
-	var b strings.Builder
-	gap := ui.L(ui.Gap(2)).Render(2, bgc)
-	for i, c := range columns {
-		if ws[i] < 0 {
-			continue
-		}
-		if b.Len() > 0 {
-			b.WriteString(gap)
-		}
-		b.WriteString(cell(c).RenderAligned(ws[i], bgc, c.Align))
-	}
-	return b.String()
-}
-
 func (m *Model) tabBar() []*lipgloss.Layer {
-	var out []*lipgloss.Layer
-	x := 1
-	for i, t := range tabs {
+	t := ui.Tabs{Zone: "tab", Active: m.tab}
+	for _, tab := range tabs {
 		n := 0
 		for _, p := range m.all {
-			if t.Match(p) {
+			if tab.Match(p) {
 				n++
 			}
 		}
-		label := ui.L(ui.S(" "+t.Title+" ", ui.Soft), ui.S(fmt.Sprintf("%d ", n), ui.Dim))
-		var bg color.Color
-		if i == m.tab {
-			label = ui.L(ui.S(" "+t.Title+" ", ui.FgS(ui.Bg).Bold(true)), ui.S(fmt.Sprintf("%d ", n), ui.FgS(ui.BgRaised)))
-			bg = ui.Blue
-		}
-		s := label.Render(label.Width(), bg)
-		out = append(out, lipgloss.NewLayer(s).X(x).Y(0).ID(ui.Zone("tab", i)))
-		x += label.Width() + 1
+		t.Items = append(t.Items, ui.Tab{Title: tab.Title, Count: n})
 	}
+	out := t.Layers(1, 0)
 	if m.loading && len(m.all) > 0 {
-		out = append(out, lipgloss.NewLayer(m.spin.View()+ui.Dim.Render(" refreshing")).X(x+1).Y(0))
+		busy := ui.Busy("refreshing")
+		out = append(out, lipgloss.NewLayer(busy.Render(busy.Width(), nil)).X(1+t.Width()+1).Y(0))
 	}
 	return out
 }

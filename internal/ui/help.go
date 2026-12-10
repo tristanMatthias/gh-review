@@ -3,6 +3,8 @@ package ui
 import (
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
+
 	"charm.land/lipgloss/v2"
 )
 
@@ -54,7 +56,55 @@ func merge(sections []HelpSection) []HelpSection {
 
 // HelpView renders the ? overlay: sections packed into as many columns as
 // fit, in a box. Keys that don't apply right now are dimmed.
-func HelpView(title string, sections []HelpSection, w, h int) string {
+// Help is the ? overlay: every key the screen knows. "/" filters it as
+// you type; esc clears the filter, then closes.
+type Help struct {
+	Open   bool
+	filter Search
+}
+
+func NewHelp() Help { return Help{filter: NewSearch("filter", "filter keys…")} }
+
+// Show opens it, unfiltered.
+func (h *Help) Show() { h.Open = true; h.filter.Clear() }
+
+// Update takes a key while it's open. It's modal: every key is its own.
+func (h *Help) Update(msg tea.KeyPressMsg) tea.Cmd {
+	switch {
+	case h.filter.Typing():
+		cmd, _ := h.filter.Update(msg)
+		return cmd
+	case K.List.Search.Matches(msg):
+		return h.filter.Open()
+	case K.Nav.Cancel.Matches(msg) && h.filter.Query() != "":
+		h.filter.Clear()
+	case K.Help.Close.Matches(msg):
+		h.Open = false
+	}
+	return nil
+}
+
+// View is the overlay for the screen called title.
+func (h *Help) View(title string, sections []HelpSection, w, ht int) string {
+	if q := h.filter.Query(); q != "" {
+		var kept []HelpSection
+		for _, s := range sections {
+			var items []HelpItem
+			for _, it := range s.Items {
+				if h.filter.Match(it.Key, it.Desc, s.Title) {
+					items = append(items, it)
+				}
+			}
+			if len(items) > 0 {
+				kept = append(kept, HelpSection{Title: s.Title, Items: items})
+			}
+		}
+		sections = kept
+	}
+	return HelpView(title, sections, w, ht, &h.filter)
+}
+
+func HelpView(title string, sections []HelpSection, w, h int, filter ...*Search) string {
 	const gap = 4
 	var blocks []string
 	for _, s := range merge(sections) {
@@ -106,8 +156,17 @@ func HelpView(title string, sections []HelpSection, w, h int) string {
 	}
 	body := lipgloss.JoinHorizontal(lipgloss.Top, rendered...)
 	head := L(S("⌨  ", FgS(Yellow)), S("Keyboard shortcuts", Title), S(" · "+title, Dim))
-	foot := L(S("dimmed: not available here", Dim), S("  ·  ", FgS(Border)), S("?", FgS(Blue).Bold(true)), S(" or ", Dim),
-		S("esc", FgS(Blue).Bold(true)), S(" close", Dim))
-	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(Blue).Padding(1, 2).MaxWidth(w)
-	return box.Render(head.Render(head.Width(), nil) + "\n\n" + body + "\n\n" + foot.Render(foot.Width(), nil))
+	if len(blocks) == 0 {
+		body = Dim.Render("no keys match")
+	}
+	key := FgS(Blue).Bold(true)
+	foot := L(S("dimmed: not available here", Dim), S("  ·  ", FgS(Border)), S(K.List.Search.Label(), key), S(" filter", Dim), S("  ·  ", FgS(Border)),
+		S(K.App.Help.Label(), key), S(" or ", Dim), S(K.Nav.Cancel.Label(), key), S(" close", Dim))
+	inner := min(w-6, max(lipgloss.Width(body), head.Width(), foot.Width()))
+	lines := []string{head.Render(inner, nil), "", body, ""}
+	if len(filter) > 0 && filter[0].Shown() {
+		filter[0].SetWidth(inner)
+		lines = append(lines, filter[0].View(inner))
+	}
+	return Panel{Edge: Blue, PadX: 2, PadY: 1}.Render(append(lines, foot.Render(inner, nil)), inner+6)
 }

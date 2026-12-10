@@ -216,3 +216,13 @@ func SkelTable(ws []int, gap, n, y int) []string {
 	}
 	return out
 }
+
+var spinFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+// Busy is a spinner and what's going on ("refreshing"), for a page that's
+// fetching what it already shows. Like the skeletons, it keeps itself
+// turning while it's on screen.
+func Busy(label string) Line {
+	animating.Store(true)
+	return L(S(spinFrames[int(frame.Load()/2)%len(spinFrames)]+" ", FgS(Blue)), S(label, Dim))
+}

@@ -31,6 +31,8 @@ below.
 | 🌳 | [Fold · unfold](#conversation-fold-unfold) | <kbd>h/l</kbd> |
 | 🗜️ | [Fold all](#pr-folded) | <kbd>z</kbd> |
 | 🎚️ | [Filter](#conversation-filter) | <kbd>f/F</kbd> |
+| 🔍 | [Search](#conversation-search) | <kbd>/</kbd> |
+| 🧹 | [Clear search](#conversation-clear-search) | <kbd>esc</kbd> |
 | ↩️ | [Reply](#pr-reply) | <kbd>r</kbd> |
 | ✅ | [Resolve](#conversation-resolve) | <kbd>x</kbd> |
 | 👍 | [Done](#conversation-done) | <kbd>x</kbd> |
@@ -38,8 +40,10 @@ below.
 | 🎯 | [Show in diff](#pr-show-in-diff) | <kbd>d</kbd> |
 | 💬 | [Comment](#pr-comment) | <kbd>c</kbd> |
 | 📜 | [Scroll](#conversation-reader-scroll) | <kbd>j/k</kbd> |
-| ⏬ | [Page](#conversation-reader-page) | <kbd>space/^d/^u</kbd> |
+| ⏬ | [Page](#conversation-reader-page) | <kbd>^d/^u</kbd> |
 | ⏫ | [Top / bottom](#conversation-reader-top-bottom) | <kbd>g/G</kbd> |
+| 🔎 | [Find](#conversation-reader-find) | <kbd>/</kbd> |
+| ⏭️ | [Next match](#conversation-reader-next-match) | <kbd>n/N</kbd> |
 | ⏭️ | [Next](#conversation-reader-next) | <kbd>n/p</kbd> |
 | 🔙 | [List](#conversation-reader-list) | <kbd>esc</kbd> |
 | ✅ | [Resolve](#conversation-reader-resolve) | <kbd>x</kbd> |
@@ -90,7 +94,7 @@ Submitted reviews, each with its verdict and summary, and the threads it started
 
 ### ↕️ Move <kbd>j/k</kbd>
 
-Moves through the list, into threads and replies too.
+Moves through the list, into threads and replies too. The arrow keys work too.
 
 ![Move](screenshots/conversation-move.svg)
 
@@ -110,7 +114,7 @@ Moves half a screen at a time. `ctrl+u` goes back up.
 
 ### ⏫ Top / bottom <kbd>g/G</kbd>
 
-Jumps to the first item with `g`, or the last with `G`.
+Jumps to the top of the list, into threads and replies too with `g`, or the bottom with `G`.
 
 ![Top / bottom](screenshots/conversation-top-bottom.svg)
 
@@ -167,6 +171,26 @@ Cycles the filters: All, Unresolved, Threads, Comments and Reviews. `F` goes bac
 ![Filter](screenshots/conversation-filter.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>f</kbd></sub>
+
+<a id="conversation-search"></a>
+
+### 🔍 Search <kbd>/</kbd>
+
+Narrows the list as you type, matching authors, comment text, replies and file paths, inside the current filter. `enter` keeps the search; `esc` clears it.
+
+![Search](screenshots/conversation-search.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>/</kbd></sub>
+
+<a id="conversation-clear-search"></a>
+
+### 🧹 Clear search <kbd>esc</kbd>
+
+Clears the search and shows the whole list again.
+
+![Clear search](screenshots/conversation-clear-search.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>/</kbd> <kbd>l</kbd> <kbd>i</kbd> <kbd>m</kbd> <kbd>i</kbd> <kbd>t</kbd> <kbd>⏎</kbd> <kbd>esc</kbd></sub>
 
 <a id="pr-reply"></a>
 
@@ -234,7 +258,7 @@ Adds a top-level comment to the pull request. Markdown works; `ctrl+s` posts, `e
 
 ### 📜 Scroll <kbd>j/k</kbd>
 
-Scrolls the reader a line at a time.
+Scrolls a line at a time.
 
 ![Scroll](screenshots/conversation-reader-scroll.svg)
 
@@ -242,9 +266,9 @@ Scrolls the reader a line at a time.
 
 <a id="conversation-reader-page"></a>
 
-### ⏬ Page <kbd>space/^d/^u</kbd>
+### ⏬ Page <kbd>^d/^u</kbd>
 
-Scrolls the reader a page at a time: `space` or `ctrl+d` down, `ctrl+u` up.
+Scrolls half a screen: `space` or `ctrl+d` down, `ctrl+u` up.
 
 ![Page](screenshots/conversation-reader-page.svg)
 
@@ -254,11 +278,31 @@ Scrolls the reader a page at a time: `space` or `ctrl+d` down, `ctrl+u` up.
 
 ### ⏫ Top / bottom <kbd>g/G</kbd>
 
-Jumps to the top or the end of what you're reading.
+Jumps to the start or the end.
 
 ![Top / bottom](screenshots/conversation-reader-top-bottom.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>⏎</kbd> <kbd>g</kbd></sub>
+
+<a id="conversation-reader-find"></a>
+
+### 🔎 Find <kbd>/</kbd>
+
+Searches the text as you type, jumping to the first match and marking every one. `n` and `N` step through them; `esc` drops the search.
+
+![Find](screenshots/conversation-reader-find.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>⏎</kbd> <kbd>/</kbd></sub>
+
+<a id="conversation-reader-next-match"></a>
+
+### ⏭️ Next match <kbd>n/N</kbd>
+
+Goes to the next match, or with `N` the previous one.
+
+![Next match](screenshots/conversation-reader-next-match.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>⏎</kbd> <kbd>n</kbd></sub>
 
 <a id="conversation-reader-next"></a>
 

@@ -21,8 +21,8 @@ func start(t *testing.T) (*uitest.Driver, *Model) {
 	t.Setenv("GH_REVIEW_NO_UPDATE_CHECK", "1")
 	c, _ := githubtest.New(t)
 	m := New(c,
-		Page{Title: "Inbox", Emoji: "📥", Key: "I", Screen: inbox.New(c)},
-		Page{Title: "Activity", Emoji: "💬", Key: "A", Screen: activity.New(c)},
+		Page{Title: "Inbox", Emoji: "📥", Key: ui.K.App.Inbox, Screen: inbox.New(c)},
+		Page{Title: "Activity", Emoji: "💬", Key: ui.K.App.Activity, Screen: activity.New(c)},
 	)
 	return uitest.NewRoot(t, Root{m}, 160, 40), m
 }
@@ -47,13 +47,13 @@ func TestAppSwitchPages(t *testing.T) {
 func TestAppHelpOverlay(t *testing.T) {
 	d, m := start(t)
 	d.Press("?")
-	if !m.help {
+	if !m.help.Open {
 		t.Fatal("? should open help")
 	}
 	d.Contains("Keyboard shortcuts", "Everywhere", "Mouse")
 	d.Press("j") // swallowed while help is open
 	d.Press("esc")
-	if m.help {
+	if m.help.Open {
 		t.Fatal("esc should close help")
 	}
 	d.Lacks("Keyboard shortcuts")

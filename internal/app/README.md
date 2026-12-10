@@ -20,6 +20,7 @@ comment or fold; scroll the pane under the pointer.
 | | Feature | Key |
 |---|---|---|
 | ⌨️ | [Keyboard shortcuts](#help) | <kbd>?</kbd> |
+| 🔎 | [Filter shortcuts](#help-filter) | <kbd>/</kbd> |
 | 🔗 | [Copy link](#copy-link) | <kbd>y</kbd> |
 | ⬆️ | [Updates](#update-available) |  |
 
@@ -32,6 +33,16 @@ Every key the current screen understands, plus the ones that work everywhere. Ke
 ![Keyboard shortcuts](screenshots/help.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>?</kbd></sub>
+
+<a id="help-filter"></a>
+
+### 🔎 Filter shortcuts <kbd>/</kbd>
+
+In the shortcuts overlay, `/` filters it as you type, by key, description or section. `esc` clears the filter; `esc` again closes the overlay.
+
+![Filter shortcuts](screenshots/help-filter.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>?</kbd> <kbd>/</kbd></sub>
 
 <a id="copy-link"></a>
 

@@ -94,7 +94,7 @@ func (m *Model) layout() treeLayout { return layouts[m.treeMode] }
 func (m *Model) cycleLayout() tea.Cmd {
 	m.treeMode = (m.treeMode + 1) % len(layouts)
 	treeModeSetting.Set(m.treeMode)
-	m.tree = ui.Scroll{}
+	m.tree.Top()
 	m.revealFile()
 	return ui.Toast("files: " + m.layout().Name + " view")
 }
@@ -170,21 +170,21 @@ func (m *Model) treeEntries() []treeEntry {
 			same++
 		}
 		for d := same; d < len(segs); d++ {
-			out = append(out, treeEntry{file: -1, label: ui.L(ui.S(" "+strings.Repeat("  ", d)+segs[d]+"/", ui.FgS(ui.Blue)))})
+			out = append(out, treeEntry{file: -1, label: ui.L(ui.S(" "+ui.Indent(d)+segs[d]+"/", ui.FgS(ui.Blue)))})
 		}
 		prev = segs
 		add, del := stats(f)
 		name := path.Base(p)
-		indent := ui.S(" "+strings.Repeat("  ", len(segs)), ui.Dim)
+		indent := ui.S(" "+ui.Indent(len(segs)), ui.Dim)
 		lbl := ui.L(indent, kindOf(f).Seg(), ui.S(" "+name, ui.Plain))
 		var st ui.Line
 		if n := len(m.s.Threads(p)); n > 0 {
 			st = append(st, ui.S(fmt.Sprintf("●%d ", n), ui.FgS(ui.Yellow)))
 		}
-		st = append(st, ui.S(fmt.Sprintf("+%d", add), ui.FgS(ui.Green)), ui.S(fmt.Sprintf(" -%d ", del), ui.FgS(ui.Red)))
+		st = append(append(st, ui.Diffstat(add, del)...), ui.Gap(1))
 		if m.viewed(i) { // checked off: a tick, and everything else greyed out
 			lbl = ui.L(indent, ui.S("✓", ui.FgS(ui.Green).Bold(true)), ui.S(" "+name, ui.Dim))
-			st = ui.L(ui.S(fmt.Sprintf("+%d -%d ", add, del), ui.Dim))
+			st = append(ui.Diffstat(add, del, true), ui.Gap(1))
 		}
 		out = append(out, treeEntry{file: i, label: lbl, stats: st})
 	}
@@ -194,21 +194,22 @@ func (m *Model) treeEntries() []treeEntry {
 // revealFile scrolls the sidebar so the selected file is visible.
 func (m *Model) revealFile() {
 	es := m.treeEntries()
+	m.tree.Resize(m.h)
+	m.tree.Layout(len(es), nil)
 	for j, e := range es {
 		if e.file == m.file {
-			ts := ui.Scroll{Cursor: j, Offset: m.tree.Offset}
-			ts.Follow(len(es), m.h)
-			m.tree.Offset = ts.Offset
+			m.tree.Set(j)
 		}
 	}
 }
 
 func (m *Model) renderTree(w int) string {
 	es := m.treeEntries()
-	m.tree.Clamp(len(es), m.h)
-	var lines []string
-	from, to := m.tree.Window(len(es), m.h)
-	for _, e := range es[from:to] {
+	if m.tree.Len() != len(es) || m.tree.Height() != m.h {
+		m.revealFile()
+	}
+	return m.tree.View(w, func(i int, _ bool) []string {
+		e := es[i]
 		var bg color.Color
 		if e.file == m.file {
 			bg = ui.BgRaised
@@ -221,9 +222,8 @@ func (m *Model) renderTree(w int) string {
 			label = ui.L(ui.S(leftTruncate(e.label[0].Text, w), e.label[0].Style))
 		}
 		sw := min(e.stats.Width(), w/2)
-		lines = append(lines, label.Render(w-sw, bg)+e.stats.RenderAligned(sw, bg, lipgloss.Right))
-	}
-	return ui.FitLines(lines, w, m.h)
+		return []string{label.Render(w-sw, bg) + e.stats.RenderAligned(sw, bg, lipgloss.Right)}
+	})
 }
 
 // leftTruncate keeps the end of a path, which is the informative part.

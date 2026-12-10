@@ -31,15 +31,15 @@ func (m *Model) closePrompt() {
 
 func (m *Model) updatePrompt(msg tea.Msg) tea.Cmd {
 	if k, ok := msg.(tea.KeyPressMsg); ok {
-		switch k.String() {
-		case "esc":
+		switch {
+		case ui.K.Field.Cancel.Matches(k):
 			if m.promptKind == "filter" {
 				m.filter = ""
 				m.revealFile()
 			}
 			m.closePrompt()
 			return nil
-		case "enter":
+		case ui.K.Field.Accept.Matches(k):
 			kind, v := m.promptKind, m.prompt.Value()
 			m.closePrompt()
 			switch kind {
@@ -53,7 +53,7 @@ func (m *Model) updatePrompt(msg tea.Msg) tea.Cmd {
 				return m.command(v)
 			}
 			return nil
-		case "backspace":
+		case ui.K.Field.Erase.Matches(k):
 			if m.prompt.Value() == "" { // like vim: backspace on nothing closes it
 				m.closePrompt()
 				return nil
@@ -72,7 +72,7 @@ func (m *Model) updatePrompt(msg tea.Msg) tea.Cmd {
 		if files := m.listed(); len(files) > 0 && !containsInt(files, m.file) {
 			m.selectFile(files[0])
 		}
-		m.tree.Offset = 0
+		m.tree.Top()
 		m.revealFile()
 	}
 	return cmd
