@@ -177,10 +177,16 @@ func (m *Model) build(f *gitdiff.File, width int, split bool) []row {
 	}
 
 	lang := ui.LanguageOf(p)
-	for _, frag := range f.TextFragments {
+	frags, all := f.TextFragments, m.wholeHunk(f)
+	if all != nil {
+		frags = []*gitdiff.TextFragment{all}
+	}
+	for _, frag := range frags {
 		code := m.highlighted(lang, frag)
 		header := fmt.Sprintf("@@ -%d,%d +%d,%d @@ %s", frag.OldPosition, frag.OldLines, frag.NewPosition, frag.NewLines, strings.TrimSpace(frag.Comment))
-		rows = append(rows, row{kind: rowHunk, text: header, draft: -1})
+		if all == nil {
+			rows = append(rows, row{kind: rowHunk, text: header, draft: -1})
+		}
 		under := func(r row, locs ...location) { // a code row, then the cards anchored to it
 			var ts []gh.Thread
 			var ds []int
@@ -301,6 +307,9 @@ func (m *Model) gutterWidth(f *gitdiff.File) int {
 	maxLine := int64(1)
 	for _, fr := range f.TextFragments {
 		maxLine = max(maxLine, fr.OldPosition+fr.OldLines, fr.NewPosition+fr.NewLines)
+	}
+	if all := m.wholeHunk(f); all != nil {
+		maxLine = max(all.OldLines, all.NewLines)
 	}
 	m.numW = len(strconv.FormatInt(maxLine, 10))
 	if m.zen.on {

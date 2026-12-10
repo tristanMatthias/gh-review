@@ -218,7 +218,7 @@ func (w *World) seed() {
 				"\treturn true",
 				"}",
 			)},
-			{Path: "internal/server/routes.go", Patch: hunk(18, 18, "func (s *Server) routes() http.Handler {",
+			{Path: "internal/server/routes.go", Around: routesGo, Patch: hunk(18, 18, "func (s *Server) routes() http.Handler {",
 				" \tr := chi.NewRouter()",
 				" \tr.Use(middleware.RequestID)",
 				"-\tr.Use(middleware.Logger)",
@@ -462,3 +462,65 @@ func (w *World) seed() {
 	w.comment(ci, alex, 1*d, "Our Docker images are amd64-only. Does the integration suite still pass?")
 	w.comment(ci, devon, 7*h, "It does now: I added multi-arch builds in #84.")
 }
+
+// routesGo is the rest of acme/api's routes.go, around what #412 changes.
+var routesGo = strings.Split(`package server
+
+import (
+	"log/slog"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+)
+
+type Server struct {
+	db  *db.DB
+	log *slog.Logger
+}
+
+// routes is every route, behind the middleware they share.
+func (s *Server) routes() http.Handler {
+		r.Get("/orders/{id}", s.getOrder)
+		r.Post("/orders/{id}/cancel", s.cancelOrder)
+
+		r.Get("/customers", s.listCustomers)
+		r.Post("/customers", s.createCustomer)
+		r.Get("/customers/{id}", s.getCustomer)
+		r.Delete("/customers/{id}", s.deleteCustomer)
+
+		r.Route("/webhooks", func(r chi.Router) {
+			r.Get("/", s.listWebhooks)
+			r.Post("/", s.createWebhook)
+			r.Get("/{id}", s.getWebhook)
+			r.Delete("/{id}", s.deleteWebhook)
+		})
+	})
+
+	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	return r
+}
+
+// fail logs err and answers with a 500 that says nothing about it.
+func (s *Server) fail(w http.ResponseWriter, err error) {
+	s.log.Error("request failed", "err", err)
+	http.Error(w, "something went wrong", http.StatusInternalServerError)
+}
+
+// page reads the page asked for, the first if it's missing or no number.
+func page(r *http.Request) int {
+	n, err := strconv.Atoi(r.URL.Query().Get("page"))
+	if err != nil || n < 1 {
+		return 1
+	}
+	return n
+	page := page(r)
+	orders, err := s.db.Orders(r.Context(), page*50, 50)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	writeJSON(w, orders)
+}`, "\n")

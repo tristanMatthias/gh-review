@@ -34,6 +34,7 @@ type request struct {
 var (
 	opName   = regexp.MustCompile(`^(query|mutation)\s+(\w+)`)
 	pullPath = regexp.MustCompile(`/repos/([^/]+/[^/]+)/pulls/(\d+)$`)
+	filePath = regexp.MustCompile(`/repos/([^/]+/[^/]+)/contents/(.+)$`)
 	ciPath   = regexp.MustCompile(`/repos/([^/]+/[^/]+)/(actions/runs|actions/runs/(\d+)/jobs|actions/runs/(\d+)/rerun-failed-jobs|actions/jobs/(\d+)/logs|commits/(\w+)/check-runs|commits/(\w+)/statuses)$`)
 )
 
@@ -49,6 +50,19 @@ func (w *World) RoundTrip(r *http.Request) (*http.Response, error) {
 		n, _ := strconv.Atoi(m[2])
 		if p := w.prByNumber(m[1], n); p != nil {
 			return reply(r, 200, p.Diff()), nil
+		}
+		return reply(r, 404, `{"message":"Not Found"}`), nil
+	}
+	if m := filePath.FindStringSubmatch(r.URL.Path); m != nil {
+		for _, p := range w.PRs {
+			if p.Repo != m[1] || p.sha() != r.URL.Query().Get("ref") {
+				continue
+			}
+			for _, f := range p.Files {
+				if f.Path == m[2] {
+					return reply(r, 200, f.whole()), nil
+				}
+			}
 		}
 		return reply(r, 404, `{"message":"Not Found"}`), nil
 	}

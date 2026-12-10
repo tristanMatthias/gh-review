@@ -119,6 +119,14 @@ func (m *Model) ShowFiles() *Model {
 func (m *Model) Init() tea.Cmd { return tea.Batch(m.s.Load(), m.s.LoadChecks()) }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
+	cmd := m.update(msg)
+	if m.pane() == pane(m.diff) {
+		cmd = tea.Batch(cmd, m.diff.Fetch()) // the file it's now on, if all of it is wanted
+	}
+	return cmd
+}
+
+func (m *Model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case session.LoadedMsg:
 		if msg.S != m.s {
@@ -141,6 +149,12 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		return load
 	case checks.LogMsg, checks.JobsMsg:
 		cmd, _ := m.checks.Update(msg)
+		return cmd
+	case diff.WholeMsg:
+		if msg.S != m.s {
+			return nil
+		}
+		cmd, _ := m.diff.Update(msg)
 		return cmd
 	case session.UndoMsg:
 		if msg.S != m.s {
