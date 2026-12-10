@@ -19,7 +19,21 @@ func clocked(t *testing.T, show string) (*Backdrop, func(time.Duration) string) 
 	ui.Now = func() time.Time { return at }
 	ui.SetBackground(color.Black)
 	b := &Backdrop{Show: show}
-	return b, func(d time.Duration) string { at = at.Add(d); return b.View(40, 10) }
+	return b, func(d time.Duration) string {
+		at = at.Add(d)
+		v := b.View(40, 10)
+		for range 1000 { // a scene's painter is made in the background
+			b.mu.Lock()
+			made := b.scene.ID == Off || b.painter != nil
+			b.mu.Unlock()
+			if made {
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+			b.View(40, 10) // the last scene may have been busy
+		}
+		return v
+	}
 }
 
 // TestFades: shown, it fades in over fadeFor, from nothing, even after a
@@ -76,6 +90,26 @@ func TestUnknown(t *testing.T) {
 	}
 }
 
+// TestAuto: Auto has a scene for every hour, and shows each at some time.
+func TestAuto(t *testing.T) {
+	shown := map[string]bool{}
+	for hour := range 24 {
+		id := At(Auto, hour)
+		if _, ok := Find(id); !ok {
+			t.Errorf("%d:00 shows %q", hour, id)
+		}
+		shown[id] = true
+	}
+	for _, s := range Scenes {
+		if !shown[s.ID] {
+			t.Errorf("never shows %s", s.ID)
+		}
+		if At(s.ID, 3) != s.ID {
+			t.Errorf("%s isn't itself", s.ID)
+		}
+	}
+}
+
 // TestScenes: every scene fills screens of any size with real colours, and
 // moves.
 func TestScenes(t *testing.T) {
@@ -89,8 +123,16 @@ func TestScenes(t *testing.T) {
 			w, h := size[0], size[1]
 			p := s.new(w, h*2)
 			a, b := make([]colorful.Color, w*h*2), make([]colorful.Color, w*h*2)
-			p.paint(a, 1000, 12)
-			p.paint(b, 1001, 12)
+			p.paint(a, moment{1000, 12, longAgo, longAgo})
+			for hour := 0.5; hour < 24 && w == 120; hour += 3.5 { // each time of day, and both kinds of news
+				p.paint(b, moment{1000 + hour, hour, hour / 10, hour / 5})
+				for i := range b {
+					if !b[i].IsValid() {
+						t.Fatalf("%s at %v: pixel %d is %v", s.ID, hour, i, b[i])
+					}
+				}
+			}
+			p.paint(b, moment{1001, 12, 0.5, 0.5})
 			moved := false
 			for i := range a {
 				if !a[i].IsValid() {

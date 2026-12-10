@@ -137,13 +137,16 @@ func newOcean(pw, ph int) painter {
 }
 
 // paint is the sea at time t, lit for the hour.
-func (r *rays) paint(px []colorful.Color, t float64, hour int) {
+func (r *rays) paint(px []colorful.Color, m moment) {
+	t := m.t
 	pw, ph := r.pw, r.ph
-	light := seaAt(hour)
+	light := seaAt(int(m.hour))
+	light.sunPower *= 1 + 1.5*swell(m.cheer, 0.6, 4)
+	tall := waveDepth * (1 + 0.5*swell(m.nudge, 0.8, 4)) // a card went: a swell
 	sx, sy, sz := norm3(light.sunDir[0], light.sunDir[1], light.sunDir[2])
 	parallel(ph, func(j int) {
 		for k := j * pw; k < (j+1)*pw; k++ {
-			r.ht[k] = seaHeight(r.x[k], r.z[k], t, r.iters[k]) * waveDepth
+			r.ht[k] = seaHeight(r.x[k], r.z[k], t, r.iters[k]) * tall
 		}
 	})
 	wx, wz, ht := r.x, r.z, r.ht
@@ -175,7 +178,7 @@ func (r *rays) paint(px []colorful.Color, t float64, hour int) {
 		rx, ry, rz := 2*cv*nx-vx, 2*cv*ny-vy, 2*cv*nz-vz
 		sky := light.horizon.BlendRgb(light.zenith, math.Sqrt(max(0, ry)))
 		// the water itself: deep, lighter at the crests where light passes through
-		hc := max(0, ht[k]/waveDepth)
+		hc := max(0, ht[k]/tall)
 		water := light.deep.BlendRgb(light.crest, hc*hc*0.9)
 		// lit from the side: slopes facing the light brighter, away darker
 		diffuse := max(0, nx*sx+ny*sy+nz*sz)

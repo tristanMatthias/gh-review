@@ -13,7 +13,11 @@ func TestPickBackdrop(t *testing.T) {
 	frame := func() string { return s.App.Model.View().Content }
 	ocean := frame()
 	s.Press("w")
-	s.Contains("Background", "Ocean", "Canopy", "None")
+	s.Contains("Background", "Ocean", "Canopy", "Rain", "Aurora", "Reef", "Clouds", "Campfire", "Auto", "None")
+	s.Press("j")
+	if got := saved.Get("?"); got != "?" {
+		t.Fatalf("looking at one saved %q", got)
+	}
 	s.Press("esc")
 	if frame() != ocean {
 		t.Fatal("cancelling changed it")
@@ -23,7 +27,7 @@ func TestPickBackdrop(t *testing.T) {
 	if got := saved.Get("?"); got != "canopy" || canopy == ocean {
 		t.Fatalf("picked the canopy: saved %q, changed %v", got, canopy != ocean)
 	}
-	s.Press("w", "j", "enter") // from where it is: none
+	s.Press("w", "G", "enter") // the last: none
 	if got := saved.Get("?"); got != "" || len(frame()) >= len(ocean)/2 {
 		t.Fatalf("picked none: saved %q, %d bytes drawn", got, len(frame()))
 	}

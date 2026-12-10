@@ -11,7 +11,7 @@ func BenchmarkScenes(b *testing.B) {
 		b.Run(s.ID, func(b *testing.B) {
 			p, px := s.new(200, 100), make([]colorful.Color, 200*100)
 			for i := range b.N {
-				p.paint(px, float64(i)*0.05, 12)
+				p.paint(px, moment{float64(i) * 0.05, 12, longAgo, longAgo})
 				_ = encode(px, 200, 50, colorful.Color{}, s.Strength)
 			}
 		})

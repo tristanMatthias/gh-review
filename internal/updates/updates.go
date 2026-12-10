@@ -126,6 +126,7 @@ type Model struct {
 	sel       int
 	hello     string // the greeting over the cards
 	backdrop  backdrop.Backdrop
+	peek      *string // the scene being looked at in the picker
 	loading   bool
 	err       error
 	w, h      int
@@ -151,7 +152,7 @@ var keys = ui.Keymap[*Model]{
 	{Key: ui.K.Mark.Done, Help: "dismiss", Icon: "✅", When: (*Model).hasCard, Do: (*Model).dismiss,
 		Doc: "Dismisses the card: you've seen it and there's nothing to do. It stays gone until something new happens on that pull request. `u` brings it back."},
 	{Key: ui.K.Updates.Backdrop, Help: "background", Icon: "🏞️", Do: (*Model).pickBackdrop, ShotThen: []string{"j", "enter"},
-		Doc: "Picks what moves behind the cards, and remembers: an ocean that follows the time of day, summer sun through a canopy of leaves in a breeze, or nothing, which saves a little battery."},
+		Doc: "Picks what moves behind the cards, and remembers; each shows as you move to it. An ocean, a sunlit canopy, rain on a city window, the aurora, a coral reef, a sea of clouds or a campfire. Auto changes with the time of day, and None saves a little battery. They notice things, too: try dismissing a card, or getting an approval."},
 	{Key: ui.K.Updates.Undo, Help: "undo", Icon: "↩️", When: func(m *Model) bool { return len(m.undo) > 0 }, Do: (*Model).undoDismiss, ShotSetup: []string{"x"},
 		Doc: "Brings back the last card you dismissed."},
 	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
@@ -182,7 +183,11 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.loading, m.err = false, msg.err
 		var cmd tea.Cmd
 		if msg.err == nil {
-			m.me, m.all = msg.me, build(msg.me, msg.prs, msg.feed)
+			all := build(msg.me, msg.prs, msg.feed)
+			if m.me != "" && newlyApproved(m.all, all) {
+				m.backdrop.Cheer()
+			}
+			m.me, m.all = msg.me, all
 			cmd = m.apply()
 			if m.hello == "" { // one per launch, so it doesn't change under you
 				m.hello = greeting(msg.name, ui.Now(), m.cards)
@@ -207,6 +212,13 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+// newlyApproved is whether one of your pull requests was approved since was.
+func newlyApproved(was, now []card) bool {
+	return slices.ContainsFunc(now, func(c card) bool {
+		return c.kind == approved && !slices.ContainsFunc(was, func(o card) bool { return o.key() == c.key() })
+	})
 }
 
 // build makes the cards from your pull requests and the comments on them,
@@ -391,6 +403,7 @@ func (m *Model) dismiss() tea.Cmd {
 	m.undo = append(m.undo, k)
 	dismissedSetting.Set(m.dismissed)
 	m.apply()
+	m.backdrop.Nudge()
 	return ui.Toast("✅ dismissed · u to undo")
 }
 
@@ -475,6 +488,9 @@ const Repo = "https://github.com/tristanMatthias/gh-review"
 func (m *Model) View() *lipgloss.Layer {
 	root := m.view()
 	m.backdrop.Show = showing() // it fades from one to the next
+	if m.peek != nil {
+		m.backdrop.Show = *m.peek
+	}
 	if scene := m.backdrop.View(m.w, m.h); scene != "" {
 		root.AddLayers(lipgloss.NewLayer(scene).Z(-1)) // behind everything
 	}
@@ -702,14 +718,23 @@ func greetY(top int) int {
 
 // pickBackdrop lists the scenes to choose from, and none.
 func (m *Model) pickBackdrop() tea.Cmd {
-	scenes := append(slices.Clone(backdrop.Scenes), backdrop.Scene{ID: backdrop.Off, Name: "None", Icon: "🚫", About: "saves a little battery"})
+	scenes := append(slices.Clone(backdrop.Scenes),
+		backdrop.Scene{ID: backdrop.Auto, Name: "Auto", Icon: "🕐", About: "a different one through the day"},
+		backdrop.Scene{ID: backdrop.Off, Name: "None", Icon: "🚫", About: "saves a little battery"})
 	items := make([]ui.Line, len(scenes))
 	for i, s := range scenes {
-		items[i] = ui.L(ui.S(s.Icon+" ", ui.Plain), ui.S(fmt.Sprintf("%-9s", s.Name), ui.Bold), ui.S(s.About, ui.Dim))
+		items[i] = ui.L(ui.S(s.Icon+" ", ui.Plain), ui.S(fmt.Sprintf("%-10s", s.Name), ui.Bold), ui.S(s.About, ui.Dim))
 	}
 	at := slices.IndexFunc(scenes, func(s backdrop.Scene) bool { return s.ID == showing() })
-	return ui.Pick("Background", items, max(0, at), func(i int) tea.Cmd {
-		backdropSetting.Set(scenes[i].ID)
-		return nil
-	})
+	return ui.Emit(ui.PickMsg{Title: "Background", Items: items, At: max(0, at),
+		Peek: func(i int) {
+			if m.peek = nil; i >= 0 {
+				m.peek = &scenes[i].ID
+			}
+		},
+		Do: func(i int) tea.Cmd {
+			m.peek = nil
+			backdropSetting.Set(scenes[i].ID)
+			return nil
+		}})
 }
