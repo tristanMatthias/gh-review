@@ -1,7 +1,6 @@
 package sim
 
 import (
-	"fmt"
 	"strings"
 	"testing"
 
@@ -11,13 +10,16 @@ import (
 func TestChecks(t *testing.T) {
 	w := New()
 	c := w.Client()
-	sha := fmt.Sprintf("%040x", 412)
-	checks, err := c.Checks("acme/api", sha)
+	sha := SHA("acme/api", 412)
+	checks, err := c.Checks("acme/api", sha, "rate-limit")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(checks.Workflows) != 2 || checks.Workflows[0].Name != "ci" || checks.Workflows[0].Outcome != gh.OutcomeFailure {
 		t.Fatalf("workflows: %+v", checks.Workflows)
+	}
+	if runs := checks.Workflows[0].Runs; len(runs) != 3 || runs[0].ID != checks.Workflows[0].ID || runs[1].Outcome != gh.OutcomeFailure {
+		t.Fatalf("ci's runs: %+v", runs)
 	}
 	job := checks.Workflows[0].Jobs[0]
 	if job.Name != "test (ubuntu-latest)" || job.Outcome != gh.OutcomeFailure || job.FailedStep() != 3 {
@@ -34,7 +36,7 @@ func TestChecks(t *testing.T) {
 	if err := c.RerunFailed("acme/api", checks.Workflows[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	checks, _ = c.Checks("acme/api", sha)
+	checks, _ = c.Checks("acme/api", sha, "rate-limit")
 	if o := checks.Workflows[0].Outcome; o != gh.OutcomeRunning {
 		t.Fatalf("after re-run: %s", o)
 	}
@@ -42,7 +44,7 @@ func TestChecks(t *testing.T) {
 
 func TestPendingChecks(t *testing.T) {
 	c := New().Client()
-	checks, err := c.Checks("acme/api", fmt.Sprintf("%040x", 415))
+	checks, err := c.Checks("acme/api", SHA("acme/api", 415), "orders-cursor")
 	if err != nil {
 		t.Fatal(err)
 	}

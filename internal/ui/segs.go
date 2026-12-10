@@ -196,3 +196,12 @@ func (l Line) Drop(n int) Line {
 	}
 	return out
 }
+
+// Highlight paints bg behind an already-styled line, through its resets,
+// so a row of mixed colours reads as selected.
+func Highlight(line string, bg color.Color) string {
+	on := lipgloss.NewStyle().Background(bg).Render("·")
+	on = on[:strings.Index(on, "·")]
+	line = strings.ReplaceAll(strings.ReplaceAll(line, "\x1b[0m", "\x1b[0m"+on), "\x1b[m", "\x1b[m"+on)
+	return on + line + "\x1b[0m"
+}

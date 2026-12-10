@@ -167,7 +167,7 @@ func (w *World) core(p *PR) obj {
 		"state": p.State, "isDraft": p.Draft, "reviewDecision": p.Decision, "mergeable": p.Mergeable,
 		"additions": p.additions(), "deletions": p.deletions(), "changedFiles": len(p.Files),
 		"createdAt": p.Created, "updatedAt": p.Updated,
-		"headRefName": p.Head, "baseRefName": p.Base, "headRefOid": fmt.Sprintf("%040x", p.Number),
+		"headRefName": p.Head, "baseRefName": p.Base, "headRefOid": p.sha(),
 		"author": actor(p.Author), "repository": obj{"nameWithOwner": p.Repo},
 		"commits": obj{"nodes": []obj{{"commit": obj{"statusCheckRollup": rollup}}}},
 	}
@@ -429,7 +429,7 @@ func (w *World) actions(r *http.Request, repo string, m []string) *http.Response
 	id := func(s string) int64 { n, _ := strconv.ParseInt(s, 10, 64); return n }
 	bySHA := func(sha string) *PR {
 		for _, p := range w.PRs {
-			if p.Repo == repo && fmt.Sprintf("%040x", p.Number) == sha {
+			if p.Repo == repo && p.sha() == sha {
 				return p
 			}
 		}
@@ -460,16 +460,20 @@ func (w *World) actions(r *http.Request, repo string, m []string) *http.Response
 	}
 	switch {
 	case m[2] == "actions/runs":
-		p := bySHA(r.URL.Query().Get("head_sha"))
+		branch := r.URL.Query().Get("branch")
 		out := []obj{}
-		if p != nil {
-			for _, run := range p.Runs {
+		for _, p := range w.PRs {
+			if p.Repo != repo || p.Head != branch {
+				continue
+			}
+			for _, run := range slices.Backward(p.Runs) {
 				st, c := run.status()
 				started := w.Now
 				if len(run.Jobs) > 0 && !run.Jobs[0].started().IsZero() {
 					started = run.Jobs[0].started()
 				}
 				out = append(out, obj{"id": run.ID, "name": run.Workflow, "status": st, "conclusion": c,
+					"run_number": run.Number, "run_attempt": 1, "head_sha": run.SHA, "created_at": run.Created,
 					"html_url": fmt.Sprintf("https://github.com/%s/actions/runs/%d", repo, run.ID), "run_started_at": started, "updated_at": w.Now})
 			}
 		}

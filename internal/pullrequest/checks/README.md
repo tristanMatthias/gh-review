@@ -1,20 +1,25 @@
 <!-- docs: order=3 hero=pr-checks -->
 # 🚦 Checks
 
-What ran on the pull request's latest commit: each GitHub Actions workflow
-with its jobs, then checks from other apps (coverage, deploy previews). A
-bar across the top shows how many passed, failed and are still running,
-and how long it all took.
+What ran on the pull request's latest commit, as one tree: each GitHub
+Actions workflow, its jobs, and their steps, then checks from other apps
+(coverage, deploy previews). A bar across the top shows how many passed,
+failed and are still running, and how long it all took.
 
-The tab opens on the first failure, with that job's steps beside it and
-the step that broke marked in red. `]` and `[` jump from failure to
-failure. While anything is still running the tab follows along, reloading
-every ten seconds until it's done.
+Beside the tree is the log of whatever you're on. The tab opens on the
+step that failed, its log scrolled to the first error, every error marked
+in red. Move through the tree and the log follows: a step shows its own
+lines, a job its first error. `]` and `[` jump from failure to failure.
 
-`⏎` opens a job's log beside the list, scrolled to the first error, with
-every error marked in red: `]` and `[` jump between them, `/` searches,
-and `h` or `esc` goes back. `ctrl+r` re-runs a workflow's failed jobs,
-once you confirm.
+`⏎` moves into the log, with a cursor: `]` and `[` jump between errors,
+`/` searches, and `h` or `esc` goes back to the tree, on the step you
+were reading. `y` copies a link to the line you're on and `o` opens it on
+GitHub; in the tree they link the step, job or run.
+
+`<` and `>` page through a workflow's earlier runs on the branch, from
+older pushes. `/` in the tree finds workflows, jobs and steps by name.
+`ctrl+r` re-runs a workflow's failed jobs, once you confirm. While
+anything is still running the tab reloads every ten seconds.
 
 In the inbox, clicking a pull request's CI status opens it on this tab.
 
@@ -31,27 +36,28 @@ In the inbox, clicking a pull request's CI status opens it on this tab.
 | ↕️ | [Move](#checks-move) | <kbd>j/k</kbd> |
 | ⏬ | [Half page](#checks-half-page) | <kbd>^d/^u</kbd> |
 | ⏫ | [Top / bottom](#checks-top-bottom) | <kbd>g/G</kbd> |
-| 📜 | [Log](#pr-checks-log) | <kbd>⏎</kbd> |
+| 📜 | [Into the log](#pr-checks-log) | <kbd>⏎</kbd> |
 | 🎯 | [Next failure](#checks-next-failure) | <kbd>]/[</kbd> |
 | 📁 | [Fold](#checks-fold) | <kbd>space</kbd> |
 | 🗜️ | [Fold all](#checks-fold-all) | <kbd>z</kbd> |
+| 🕰️ | [Older run](#checks-older-run) | <kbd>&lt;/&gt;</kbd> |
+| 🔍 | [Search](#checks-search) | <kbd>/</kbd> |
+| 🧹 | [Clear search](#checks-clear-search) | <kbd>esc</kbd> |
 | 🔁 | [Re-run failed](#checks-re-run-failed) | <kbd>^r</kbd> |
-| 🌐 | [Open](#checks-open) | <kbd>o</kbd> |
 | 📜 | [Scroll](#checks-log-scroll) | <kbd>j/k</kbd> |
 | ⏬ | [Page](#checks-log-page) | <kbd>^d/^u</kbd> |
 | ⏫ | [Top / bottom](#checks-log-top-bottom) | <kbd>g/G</kbd> |
 | 🔎 | [Find](#checks-log-find) | <kbd>/</kbd> |
 | ⏭️ | [Next match](#checks-log-next-match) | <kbd>n/N</kbd> |
 | 🎯 | [Next error](#checks-log-next-error) | <kbd>]/[</kbd> |
-| 🔙 | [Back](#checks-log-back) | <kbd>h/esc</kbd> |
+| 🔙 | [Back to the tree](#checks-log-back-to-the-tree) | <kbd>h/esc</kbd> |
 | 🔁 | [Re-run failed](#checks-log-re-run-failed) | <kbd>^r</kbd> |
-| 🌐 | [Open](#checks-log-open) | <kbd>o</kbd> |
 
 <a id="checks-move"></a>
 
 ### ↕️ Move <kbd>j/k</kbd>
 
-Moves through the checks. The arrow keys work too.
+Moves through the workflows, jobs and steps alike. The arrow keys work too.
 
 ![Move](screenshots/checks-move.svg)
 
@@ -71,7 +77,7 @@ Moves half a screen at a time. `ctrl+u` goes back up.
 
 ### ⏫ Top / bottom <kbd>g/G</kbd>
 
-Jumps to the top of the checks with `g`, or the bottom with `G`.
+Jumps to the top of the workflows, jobs and steps alike with `g`, or the bottom with `G`.
 
 ![Top / bottom](screenshots/checks-top-bottom.svg)
 
@@ -79,13 +85,13 @@ Jumps to the top of the checks with `g`, or the bottom with `G`.
 
 <a id="pr-checks-log"></a>
 
-### 📜 Log <kbd>⏎</kbd>
+### 📜 Into the log <kbd>⏎</kbd>
 
-<!-- featured: Read why CI failed: the job's log opens at the first error. -->
+<!-- featured: Read why CI failed: every job's log, opened at the first error. -->
 
-Opens the job's log beside the list, scrolled to the first error, with every error marked in red. `]` and `[` jump between errors and `/` searches; `h` or `esc` goes back to the list.
+Moves into the log beside the tree, with a cursor to move line by line. `]` and `[` jump between errors and `/` searches; `y` and `o` link to the line you're on. `h` or `esc` goes back to the tree.
 
-![Log](screenshots/pr-checks-log.svg)
+![Into the log](screenshots/pr-checks-log.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>⏎</kbd></sub>
 
@@ -93,7 +99,7 @@ Opens the job's log beside the list, scrolled to the first error, with every err
 
 ### 🎯 Next failure <kbd>]/[</kbd>
 
-Jumps to the next job that failed; `[` goes back to the one before.
+Jumps to the next job or step that failed; `[` goes back to the one before.
 
 ![Next failure](screenshots/checks-next-failure.svg)
 
@@ -103,11 +109,11 @@ Jumps to the next job that failed; `[` goes back to the one before.
 
 ### 📁 Fold <kbd>space</kbd>
 
-Folds a workflow to one line, or unfolds it.
+Folds a workflow to one line, or a job's steps away; again unfolds it. Failed jobs start unfolded.
 
 ![Fold](screenshots/checks-fold.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>space</kbd></sub>
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>space</kbd></sub>
 
 <a id="checks-fold-all"></a>
 
@@ -118,6 +124,36 @@ Folds every workflow to one line, or unfolds them all.
 ![Fold all](screenshots/checks-fold-all.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>z</kbd></sub>
+
+<a id="checks-older-run"></a>
+
+### 🕰️ Older run <kbd>&lt;/&gt;</kbd>
+
+Shows the workflow's run before this one, from an earlier push or attempt; `>` goes back towards the latest. The workflow's row says which run you're looking at.
+
+![Older run](screenshots/checks-older-run.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>&lt;</kbd></sub>
+
+<a id="checks-search"></a>
+
+### 🔍 Search <kbd>/</kbd>
+
+Narrows the tree as you type to workflows, jobs and steps whose names match, unfolding what it finds. `enter` keeps the search; `esc` clears it.
+
+![Search](screenshots/checks-search.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>/</kbd></sub>
+
+<a id="checks-clear-search"></a>
+
+### 🧹 Clear search <kbd>esc</kbd>
+
+Clears the search and shows the whole tree again.
+
+![Clear search](screenshots/checks-clear-search.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>/</kbd> <kbd>l</kbd> <kbd>i</kbd> <kbd>n</kbd> <kbd>t</kbd> <kbd>⏎</kbd> <kbd>esc</kbd></sub>
 
 <a id="checks-re-run-failed"></a>
 
@@ -130,16 +166,6 @@ Re-runs the failed jobs of the selected workflow, after you confirm. The tab fol
 ![Re-run failed](screenshots/checks-re-run-failed.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>^r</kbd></sub>
-
-<a id="checks-open"></a>
-
-### 🌐 Open <kbd>o</kbd>
-
-Opens the selected job, workflow run or check on GitHub (or wherever the check links).
-
-![Open](screenshots/checks-open.svg)
-
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>o</kbd></sub>
 
 <a id="checks-log-scroll"></a>
 
@@ -201,13 +227,13 @@ Jumps to the next error in the log; `[` goes back to the one before.
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>⏎</kbd> <kbd>]</kbd></sub>
 
-<a id="checks-log-back"></a>
+<a id="checks-log-back-to-the-tree"></a>
 
-### 🔙 Back <kbd>h/esc</kbd>
+### 🔙 Back to the tree <kbd>h/esc</kbd>
 
-Closes the log and goes back to the list of jobs.
+Leaves the log for the tree, on the step you were reading.
 
-![Back](screenshots/checks-log-back.svg)
+![Back to the tree](screenshots/checks-log-back-to-the-tree.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>⏎</kbd> <kbd>h</kbd></sub>
 
@@ -220,13 +246,3 @@ Re-runs the failed jobs of this job's workflow, after you confirm.
 ![Re-run failed](screenshots/checks-log-re-run-failed.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>⏎</kbd> <kbd>^r</kbd></sub>
-
-<a id="checks-log-open"></a>
-
-### 🌐 Open <kbd>o</kbd>
-
-Opens the job on GitHub.
-
-![Open](screenshots/checks-log-open.svg)
-
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>⏎</kbd> <kbd>o</kbd></sub>

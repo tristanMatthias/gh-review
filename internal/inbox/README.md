@@ -42,7 +42,6 @@ here.
 | 🗜️ | [Fold all](#inbox-fold-all) | <kbd>z</kbd> |
 | 🔍 | [Filter](#inbox-filter) | <kbd>/</kbd> |
 | 🧹 | [Clear filter](#inbox-clear-filter) | <kbd>esc</kbd> |
-| 🌐 | [Browser](#inbox-browser) | <kbd>o</kbd> |
 | 🔄 | [Refresh](#inbox-refresh) | <kbd>R</kbd> |
 | 🚪 | [Quit](#inbox-quit) | <kbd>q</kbd> |
 
@@ -199,16 +198,6 @@ Clears the filter and shows the whole tab again.
 ![Clear filter](screenshots/inbox-clear-filter.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>/</kbd> <kbd>a</kbd> <kbd>u</kbd> <kbd>t</kbd> <kbd>h</kbd> <kbd>⏎</kbd> <kbd>esc</kbd></sub>
-
-<a id="inbox-browser"></a>
-
-### 🌐 Browser <kbd>o</kbd>
-
-Opens the selected pull request on github.com.
-
-![Browser](screenshots/inbox-browser.svg)
-
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>o</kbd></sub>
 
 <a id="inbox-refresh"></a>
 

@@ -163,7 +163,6 @@ var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "list,
 		Doc: "Opens the pull request, with the [conversation](@pullrequest/conversation) scrolled to the comment."},
 	{Key: ui.K.Write.Reply, Help: "reply", Icon: "↩️", When: (*Model).onItem, Do: (*Model).reply, Shot: "activity-reply", ShotSetup: []string{"j"}, Featured: "Answer a comment straight from your list, without opening anything.", ShotType: "Thanks, that looks right to me.",
 		Doc: "Replies without leaving the list: in the thread for review comments, on the pull request otherwise. `ctrl+s` posts."},
-	{Key: ui.K.List.Browser, Help: "browser", Icon: "🌐", Doc: "Opens the comment, or the pull request, on github.com.", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd { u, _ := m.Link(); return ui.Browse(u) }},
 	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the list now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
 	{Key: ui.K.App.Quit, Help: "quit", Icon: "🚪", Doc: "Quits gh-review.", Do: func(*Model) tea.Cmd { return tea.Quit }},
 }...)

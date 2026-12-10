@@ -1,6 +1,7 @@
 package sim
 
 import (
+	"crypto/sha1"
 	"fmt"
 	"strings"
 	"time"
@@ -10,6 +11,9 @@ import (
 type Run struct {
 	ID       int64
 	Workflow string
+	Number   int
+	SHA      string // the commit it ran on
+	Created  time.Time
 	Jobs     []*Job
 }
 
@@ -117,10 +121,51 @@ func (w *World) job(name string, steps []JobStep, log string) *Job {
 	return &Job{ID: int64(900000 + w.nextID), Name: name, Steps: steps, Log: log}
 }
 
+// run adds a run of workflow on p's head commit.
 func (w *World) run(p *PR, workflow string, jobs ...*Job) {
-	w.nextID++
-	p.Runs = append(p.Runs, &Run{ID: int64(700000 + w.nextID), Workflow: workflow, Jobs: jobs})
+	w.runOn(p, workflow, p.sha(), 0, jobs...)
 }
+
+// runOn adds a run on commit sha, ago before now: earlier pushes'.
+func (w *World) runOn(p *PR, workflow, sha string, ago time.Duration, jobs ...*Job) {
+	w.nextID++
+	n := 100 + p.Number%50
+	for _, r := range p.Runs {
+		if r.Workflow == workflow {
+			n = max(n, r.Number+1)
+		}
+	}
+	p.Runs = append(p.Runs, &Run{ID: int64(700000 + w.nextID), Workflow: workflow, Number: n, SHA: sha, Created: w.ago(ago), Jobs: jobs})
+}
+
+// sha is p's head commit; older is the one k pushes before it.
+func (p *PR) sha() string        { return commit(p.Repo, p.Number, 0) }
+func (p *PR) older(k int) string { return commit(p.Repo, p.Number, k) }
+
+// commit is a made-up but stable commit hash: push k back on PR n.
+func commit(repo string, n, k int) string {
+	return fmt.Sprintf("%x", sha1.Sum([]byte(fmt.Sprintf("%s#%d~%d", repo, n, k))))
+}
+
+// SHA is the head commit of PR number n in repo, for tests.
+func SHA(repo string, n int) string { return commit(repo, n, 0) }
+
+// history gives p two earlier pushes: the first passed, the second broke
+// lint. They're what [ and ] page through in a workflow's runs.
+func (w *World) history(p *PR) {
+	back := w.Now.Sub(p.Updated) + 3*time.Hour
+	w.runOn(p, "ci", p.older(2), back,
+		w.job("test (ubuntu-latest)", w.steps(back, "", "", goSteps("Run tests", 88)...), ""),
+		w.job("lint", w.steps(back, "", "", goSteps("golangci-lint", 47)...), ""))
+	back -= time.Hour
+	w.runOn(p, "ci", p.older(1), back,
+		w.job("test (ubuntu-latest)", w.steps(back, "", "", goSteps("Run tests", 90)...), ""),
+		w.job("lint", w.steps(back, "golangci-lint", "", goSteps("golangci-lint", 51)...), lintLog))
+}
+
+const lintLog = "##[group]Run golangci-lint run\ngolangci-lint run\n##[endgroup]\n" +
+	"internal/ratelimit/limiter.go:41:2: ineffectual assignment to tokens (ineffassign)\n" +
+	"1 issues:\n* ineffassign: 1\n##[error]issues found"
 
 // goSteps is a Go job's steps: name, seconds.
 func goSteps(test string, secs int) []any {
@@ -131,6 +176,9 @@ func goSteps(test string, secs int) []any {
 // one test job failing, or still running.
 func (w *World) ci(p *PR) {
 	end := w.Now.Sub(p.Updated) + 5*time.Minute // finished a little before the PR's last update
+	if p.Checks != "" {
+		w.history(p)
+	}
 	switch p.Checks {
 	case "":
 		return

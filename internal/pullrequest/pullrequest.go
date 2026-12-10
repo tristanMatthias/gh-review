@@ -79,7 +79,6 @@ var keys = append(ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, fun
 		Doc:      "Merges the pull request. Choose how as you confirm: `ctrl+s` squash and merge, `ctrl+g` a merge commit, `ctrl+r` rebase (only the ones the repository allows are offered). Type a commit message, first line the title, or leave it empty for GitHub's. Anything in the way, like failing checks, conflicts or missing approvals, is shown first."},
 	{Key: ui.K.PR.Draft, Help: "draft / ready", Icon: "📝", When: (*Model).canEdit, Do: func(m *Model) tea.Cmd { return m.s.SetDraft(!m.s.PR.IsDraft) },
 		Doc: "Marks a draft pull request ready for review, or turns an open one back into a draft."},
-	{Key: ui.K.List.Browser, Help: "browser", Icon: "🌐", Doc: "Opens the pull request on github.com.", Do: func(m *Model) tea.Cmd { return ui.Browse(m.s.PR.URL) }},
 	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the pull request.", Do: func(m *Model) tea.Cmd { return m.s.Load() }},
 	{Key: ui.K.App.Back, Help: "back", Icon: "🔙", Doc: "Goes back to where you opened it from.", Do: func(*Model) tea.Cmd { return ui.Pop() }},
 }...)
@@ -124,11 +123,12 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		m.s.ApplyChecks(msg)
+		load, _ := m.checks.Update(msg) // the selected job's log
 		if checks.Running(m.s.Checks) { // follow them until they finish
-			return tea.Tick(checks.Poll, func(time.Time) tea.Msg { return m.s.LoadChecks()() })
+			return tea.Batch(load, tea.Tick(checks.Poll, func(time.Time) tea.Msg { return m.s.LoadChecks()() }))
 		}
-		return nil
-	case checks.LogMsg:
+		return load
+	case checks.LogMsg, checks.JobsMsg:
 		cmd, _ := m.checks.Update(msg)
 		return cmd
 	case session.UndoMsg:

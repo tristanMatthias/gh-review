@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"net/url"
 	"slices"
 	"sync"
 	"time"
@@ -59,15 +60,21 @@ type Checks struct {
 	External  []External
 }
 
-// Workflow is one run of an Actions workflow.
+// Workflow is one run of an Actions workflow. Runs is every run of it on
+// the pull request's branch, newest first, this one included; only this
+// one has its Jobs (see Client.Jobs for the others').
 type Workflow struct {
 	ID      int64
 	Name    string
+	Number  int // the run's number, "#142"
+	Attempt int // 2 after one re-run
+	SHA     string
 	Outcome Outcome
 	URL     string
 	Started time.Time
 	Updated time.Time
 	Jobs    []Job
+	Runs    []Workflow
 }
 
 // Job is one job of a run, and its steps.
@@ -145,6 +152,9 @@ func (j Job) FailedStep() int {
 type restRun struct {
 	ID         int64     `json:"id"`
 	Name       string    `json:"name"`
+	Number     int       `json:"run_number"`
+	Attempt    int       `json:"run_attempt"`
+	SHA        string    `json:"head_sha"`
 	Status     string    `json:"status"`
 	Conclusion string    `json:"conclusion"`
 	URL        string    `json:"html_url"`
@@ -193,21 +203,32 @@ type restStatus struct {
 	URL         string `json:"target_url"`
 }
 
-// Checks fetches everything that ran on commit sha of repo.
-func (c *Client) Checks(repo, sha string) (Checks, error) {
+func (r restRun) workflow() Workflow {
+	return Workflow{ID: r.ID, Name: r.Name, Number: r.Number, Attempt: r.Attempt, SHA: r.SHA, Outcome: outcome(r.Status, r.Conclusion),
+		URL: r.URL, Started: r.Started, Updated: r.Updated}
+}
+
+// Checks fetches everything that ran on commit sha of repo, with each
+// workflow's earlier runs on branch.
+func (c *Client) Checks(repo, sha, branch string) (Checks, error) {
 	var out Checks
 	var runs struct {
 		Runs []restRun `json:"workflow_runs"`
 	}
-	if err := c.rest.Get(fmt.Sprintf("repos/%s/actions/runs?head_sha=%s&per_page=100", repo, sha), &runs); err != nil {
+	if err := c.rest.Get(fmt.Sprintf("repos/%s/actions/runs?branch=%s&event=pull_request&per_page=100", repo, url.QueryEscape(branch)), &runs); err != nil {
 		return out, err
 	}
-	// the latest run of each workflow: a re-run replaces the one before
+	// each workflow's runs, newest first; the one shown is its latest on sha
+	history := map[string][]Workflow{}
 	latest := map[string]restRun{}
 	for _, r := range runs.Runs {
-		if l, ok := latest[r.Name]; !ok || r.ID > l.ID {
+		history[r.Name] = append(history[r.Name], r.workflow())
+		if l, ok := latest[r.Name]; r.SHA == sha && (!ok || r.ID > l.ID) {
 			latest[r.Name] = r
 		}
+	}
+	for _, h := range history {
+		slices.SortFunc(h, func(a, b Workflow) int { return cmp.Compare(b.ID, a.ID) })
 	}
 	out.Workflows = make([]Workflow, 0, len(latest))
 	var (
@@ -216,9 +237,10 @@ func (c *Client) Checks(repo, sha string) (Checks, error) {
 		errs []error
 	)
 	for _, r := range latest {
-		w := Workflow{ID: r.ID, Name: r.Name, Outcome: outcome(r.Status, r.Conclusion), URL: r.URL, Started: r.Started, Updated: r.Updated}
+		w := r.workflow()
+		w.Runs = history[r.Name]
 		wg.Go(func() {
-			jobs, err := c.jobs(repo, r.ID)
+			jobs, err := c.Jobs(repo, r.ID)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -272,7 +294,8 @@ func (c *Client) Checks(repo, sha string) (Checks, error) {
 	return out, nil
 }
 
-func (c *Client) jobs(repo string, run int64) ([]Job, error) {
+// Jobs fetches a workflow run's jobs and their steps.
+func (c *Client) Jobs(repo string, run int64) ([]Job, error) {
 	var resp struct {
 		Jobs []restJob `json:"jobs"`
 	}

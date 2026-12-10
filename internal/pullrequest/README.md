@@ -25,7 +25,6 @@ then submit them together as one review with your verdict.
 | 🚀 | [Submit review](#pr-submit-review) | <kbd>S</kbd> |
 | 🔀 | [Merge](#pr-merge) | <kbd>M</kbd> |
 | 📝 | [Draft / ready](#pullrequest-draft-ready) | <kbd>D</kbd> |
-| 🌐 | [Browser](#pullrequest-browser) | <kbd>o</kbd> |
 | 🔄 | [Refresh](#pullrequest-refresh) | <kbd>R</kbd> |
 | 🔙 | [Back](#pullrequest-back) | <kbd>esc</kbd> |
 | 📄 | [Files changed](#pr-files) | <kbd>2</kbd> |
@@ -84,16 +83,6 @@ Marks a draft pull request ready for review, or turns an open one back into a dr
 ![Draft / ready](screenshots/pullrequest-draft-ready.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>D</kbd></sub>
-
-<a id="pullrequest-browser"></a>
-
-### 🌐 Browser <kbd>o</kbd>
-
-Opens the pull request on github.com.
-
-![Browser](screenshots/pullrequest-browser.svg)
-
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>o</kbd></sub>
 
 <a id="pullrequest-refresh"></a>
 

@@ -44,7 +44,6 @@ what you haven't looked at yet. Press `A` from anywhere to come here.
 | 🔎 | [Search](#activity-search) | <kbd>/</kbd> |
 | 📂 | [Open](#activity-open) | <kbd>⏎</kbd> |
 | ↩️ | [Reply](#activity-reply) | <kbd>r</kbd> |
-| 🌐 | [Browser](#activity-browser) | <kbd>o</kbd> |
 | 🔄 | [Refresh](#activity-refresh) | <kbd>R</kbd> |
 | 🚪 | [Quit](#activity-quit) | <kbd>q</kbd> |
 
@@ -193,16 +192,6 @@ Replies without leaving the list: in the thread for review comments, on the pull
 ![Reply](screenshots/activity-reply.svg)
 
 <sub>From launch: <kbd>A</kbd> <kbd>j</kbd> <kbd>r</kbd></sub>
-
-<a id="activity-browser"></a>
-
-### 🌐 Browser <kbd>o</kbd>
-
-Opens the comment, or the pull request, on github.com.
-
-![Browser](screenshots/activity-browser.svg)
-
-<sub>From launch: <kbd>A</kbd> <kbd>o</kbd></sub>
 
 <a id="activity-refresh"></a>
 

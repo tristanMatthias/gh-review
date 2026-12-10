@@ -26,6 +26,42 @@ type Pager struct {
 	matches []int               // lines that match the search
 	at      int                 // the match last jumped to
 	marks   map[int]color.Color // lines marked in the gutter: a log's errors
+	cursor  bool                // a cursor line moves instead of the window
+	cur     int
+	focused bool // the cursor is drawn
+}
+
+// WithCursor gives the pager a cursor line: j/k move it and the window
+// follows, so a line can be picked (a log line to link to). It's drawn
+// while Focused.
+func (p *Pager) WithCursor() { p.cursor = true }
+
+// Focus says whether the pager has the keys: its cursor is drawn then.
+func (p *Pager) Focus(on bool) { p.focused = on }
+
+// Cursor is the cursor's line.
+func (p *Pager) Cursor() int { return p.cur }
+
+// SetCursor puts the cursor on line i, scrolling it into view with a few
+// lines around it.
+func (p *Pager) SetCursor(i int) {
+	p.cur = max(0, min(i, len(p.lines)-1))
+	margin := min(3, p.body()/4)
+	if p.cur < p.off+margin {
+		p.ScrollTo(p.cur - margin)
+	}
+	if p.cur >= p.off+p.body()-margin {
+		p.ScrollTo(p.cur - p.body() + margin + 1)
+	}
+}
+
+// move moves the cursor d lines, or scrolls without one.
+func (p *Pager) move(d int) {
+	if p.cursor {
+		p.SetCursor(p.cur + d)
+	} else {
+		p.ScrollBy(d)
+	}
 }
 
 func NewPager() Pager { return Pager{search: NewSearch("find", "search this…")} }
@@ -67,9 +103,21 @@ func (p *Pager) ScrollBy(d int) { p.ScrollTo(p.off + d) }
 func (p *Pager) ScrollTo(line int) {
 	p.off = max(0, min(line, len(p.lines)-p.body()))
 }
-func (p *Pager) Top()      { p.off = 0 }
-func (p *Pager) Bottom()   { p.ScrollTo(len(p.lines)) }
 func (p *Pager) Half() int { return max(1, p.body()/2) }
+
+func (p *Pager) Top() {
+	p.off = 0
+	if p.cursor {
+		p.cur = 0
+	}
+}
+
+func (p *Pager) Bottom() {
+	p.ScrollTo(len(p.lines))
+	if p.cursor {
+		p.SetCursor(len(p.lines) - 1)
+	}
+}
 
 // Percent is how far through the text the window's bottom is.
 func (p *Pager) Percent() int {
@@ -152,7 +200,12 @@ func (p *Pager) Next(d int) {
 }
 
 // Reveal scrolls line i into view, a third of the way down.
-func (p *Pager) Reveal(i int) { p.ScrollTo(i - p.body()/3) }
+func (p *Pager) Reveal(i int) {
+	p.ScrollTo(i - p.body()/3)
+	if p.cursor {
+		p.cur = max(0, min(i, len(p.lines)-1))
+	}
+}
 
 // show scrolls the current match into view, a third of the way down.
 func (p *Pager) show() {
@@ -161,6 +214,9 @@ func (p *Pager) show() {
 	}
 	if m := p.matches[p.at]; m < p.off || m >= p.off+p.body() {
 		p.ScrollTo(m - p.body()/3)
+	}
+	if p.cursor {
+		p.SetCursor(p.matches[p.at])
 	}
 }
 
@@ -184,6 +240,10 @@ func (p *Pager) View(w int) string {
 		if !ok {
 			g = Gap(1)
 		}
+		if p.cursor && p.focused && i == p.cur {
+			out = append(out, L(Mark(Blue)).Render(2, BgSelect)+Highlight(p.lines[i], BgSelect))
+			continue
+		}
 		out = append(out, L(g).Render(2, nil)+p.lines[i])
 	}
 	body := FitLines(out, w, p.body())
@@ -200,10 +260,10 @@ func PagerKeys[T any](pager func(T) *Pager) Keymap[T] {
 	do := func(f func(*Pager)) func(T) tea.Cmd { return func(t T) tea.Cmd { f(pager(t)); return nil } }
 	searching := func(t T) bool { return pager(t).Searching() }
 	return Keymap[T]{
-		{Key: K.Nav.Down, Count: true, Label: "j/k", Help: "scroll", Icon: "📜", Doc: "Scrolls a line at a time.", Do: do(func(p *Pager) { p.ScrollBy(1) })},
-		{Key: K.Nav.Up, Count: true, Hidden: true, Do: do(func(p *Pager) { p.ScrollBy(-1) })},
-		{Key: K.Pager.HalfDown, Label: "^d/^u", Help: "page", Icon: "⏬", Doc: "Scrolls half a screen: `space` or `ctrl+d` down, `ctrl+u` up.", Hidden: true, Do: do(func(p *Pager) { p.ScrollBy(p.Half()) })},
-		{Key: K.Nav.HalfUp, Hidden: true, Do: do(func(p *Pager) { p.ScrollBy(-p.Half()) })},
+		{Key: K.Nav.Down, Count: true, Label: "j/k", Help: "scroll", Icon: "📜", Doc: "Scrolls a line at a time.", Do: do(func(p *Pager) { p.move(1) })},
+		{Key: K.Nav.Up, Count: true, Hidden: true, Do: do(func(p *Pager) { p.move(-1) })},
+		{Key: K.Pager.HalfDown, Label: "^d/^u", Help: "page", Icon: "⏬", Doc: "Scrolls half a screen: `space` or `ctrl+d` down, `ctrl+u` up.", Hidden: true, Do: do(func(p *Pager) { p.move(p.Half()) })},
+		{Key: K.Nav.HalfUp, Hidden: true, Do: do(func(p *Pager) { p.move(-p.Half()) })},
 		{Key: K.Nav.Top, Label: "g/G", Help: "top / bottom", Icon: "⏫", Doc: "Jumps to the start or the end.", Hidden: true, Do: do((*Pager).Top)},
 		{Key: K.Nav.Bottom, Hidden: true, Do: do((*Pager).Bottom)},
 		{Key: K.List.Search, Help: "find", Icon: "🔎", Doc: "Searches the text as you type, jumping to the first match and marking every one. `n` and `N` step through them; `esc` drops the search.", ShotType: "limit",

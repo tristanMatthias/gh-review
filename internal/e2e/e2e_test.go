@@ -187,17 +187,17 @@ func TestMarksInConversation(t *testing.T) {
 	s.Contains("viewed")
 }
 
-// The Checks tab opens on the failure, its log on the error, and a re-run
-// sets the workflow going again.
+// The Checks tab opens on the failing step, its log beside it at the
+// error; a re-run sets the workflow going again.
 func TestChecks(t *testing.T) {
 	s := Start(t, t.TempDir())
 	s.Press("enter", "3") // the rate limiting PR: its tests fail
-	s.Contains("2 failed", "test (ubuntu-latest)", "failed at Run tests")
-	s.Press("enter")
-	s.Contains("· log", "6 errors", "--- FAIL: TestLimiterEvictsIdleBuckets")
-	s.Press("esc")
-	s.Lacks("· log")
-	s.Press("ctrl+r")
+	s.Contains("2 failed", "test (ubuntu-latest) › Run tests", "6 errors", "--- FAIL: TestLimiterEvictsIdleBuckets")
+	s.Press("enter", "j", "y") // into the log, a line down: its link
+	s.Contains("copied link to log line")
+	s.Press("esc", "<") // back in the tree; ci's run before this one
+	s.Contains("#113", "golangci-lint")
+	s.Press(">", "ctrl+r")
 	s.Contains("Re-run failed jobs?")
 	s.Press("y")
 	s.Contains("re-running ci")

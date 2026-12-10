@@ -468,6 +468,9 @@ func (m *Model) Link() (string, string) {
 	if it == nil {
 		return "", ""
 	}
+	if r := m.curReply(); it.thread != nil && r > 0 && r < len(it.thread.Comments) {
+		return it.thread.Comments[r].URL, "reply"
+	}
 	return it.url, map[kind]string{kindDescription: "pull request", kindComment: "comment", kindReview: "review", kindThread: "thread"}[it.kind]
 }
 

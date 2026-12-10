@@ -104,7 +104,7 @@ func (s *Session) Apply(m LoadedMsg) {
 // LoadChecks fetches what ran on the head commit.
 func (s *Session) LoadChecks() tea.Cmd {
 	return func() tea.Msg {
-		c, err := s.GH.Checks(s.PR.Repo, s.PR.HeadSHA)
+		c, err := s.GH.Checks(s.PR.Repo, s.PR.HeadSHA, s.PR.HeadRef)
 		return ChecksMsg{S: s, Checks: c, Err: err}
 	}
 }

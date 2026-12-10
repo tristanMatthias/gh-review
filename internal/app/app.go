@@ -241,9 +241,12 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if i, ok := m.pageKey(msg); ok {
 			return m, m.switchTo(i)
 		}
-		if ui.K.App.CopyLink.Matches(msg) {
-			if l, ok := m.top().(ui.Linker); ok {
+		if l, ok := m.top().(ui.Linker); ok { // y and o: the same link
+			switch {
+			case ui.K.App.CopyLink.Matches(msg):
 				return m, ui.CopyLink(l.Link())
+			case ui.K.App.Open.Matches(msg):
+				return m, ui.OpenLink(l.Link())
 			}
 		}
 		return m, m.top().Update(msg)
@@ -436,6 +439,7 @@ func (m *Model) helpSections() []ui.HelpSection {
 	}
 	global.Items = append(global.Items,
 		ui.HelpItem{Key: ui.K.App.CopyLink.Label(), Desc: "copy link"},
+		ui.HelpItem{Key: ui.K.App.Open.Label(), Desc: "open in browser"},
 		ui.HelpItem{Key: ui.K.App.Help.Label(), Desc: "this help"},
 		ui.HelpItem{Key: ui.K.App.ForceQuit.Label(), Desc: "quit"},
 	)

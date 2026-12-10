@@ -62,9 +62,6 @@ var keys = slices.Concat(ui.ListKeys(func(m *Model) *ui.List { return &m.list },
 			Doc: "Narrows the list as you type, matching titles, repositories, authors and branch names. `enter` keeps the filter and returns to the list; `esc` clears it."},
 		{Key: ui.K.Nav.Cancel, Help: "clear filter", Icon: "🧹", Doc: "Clears the filter and shows the whole tab again.", ShotSetup: []string{"/", "a", "u", "t", "h", "enter"}, When: func(m *Model) bool { return m.filter.Query() != "" },
 			Do: func(m *Model) tea.Cmd { m.filter.Clear(); m.resize(); m.apply(); return nil }},
-		{Key: ui.K.List.Browser, Help: "browser", Icon: "🌐", Doc: "Opens the selected pull request on github.com.", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd {
-			return ui.Browse(m.selected().URL)
-		}},
 		{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the list now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
 		{Key: ui.K.App.Quit, Help: "quit", Icon: "🚪", Doc: "Quits gh-review. `ctrl+c` quits from anywhere.", Do: func(*Model) tea.Cmd { return tea.Quit }},
 	})
