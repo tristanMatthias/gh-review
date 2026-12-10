@@ -48,7 +48,9 @@ type Model struct {
 	composer ui.Composer
 	confirm  *ui.ConfirmMsg // a yes/no question in front of everything
 	pick     *ui.Picker     // a list to choose from, in front of everything
-	restart  bool           // quit to run the version just installed
+	desc     *description   // the description being read, in front of everything
+	tasks    ui.TaskSaver
+	restart  bool // quit to run the version just installed
 	// shimmering: a frame is on its way for the skeletons on screen
 	shimmering bool
 	help       ui.Help // the ? overlay
@@ -212,6 +214,10 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case ui.PickMsg:
 		m.pick = ui.NewPicker(msg)
 		return m, nil
+	case describedMsg:
+		return m, m.described(msg)
+	case untickedMsg:
+		return m, m.unticked(msg)
 	case ui.ComposeMsg:
 		return m, m.composer.Start(ui.ComposeRequest(msg), m.w, m.h)
 	case ui.ToastMsg:
@@ -244,6 +250,13 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, cmd
 		}
+		if m.desc != nil {
+			cmd, done := m.desc.Update(msg)
+			if done {
+				m.desc = nil
+			}
+			return m, cmd
+		}
 		if m.update.open {
 			return m, m.updateKey(msg)
 		}
@@ -268,12 +281,22 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, ui.OpenLink(l.Link())
 			}
 		}
-		if b, ok := m.top().(ui.Brancher); ok && ui.K.App.CopyBranch.Matches(msg) {
-			return m, ui.CopyBranch(b.Branch())
+		if p, ok := m.top().(ui.OnPR); ok && (ui.K.App.CopyBranch.Matches(msg) || ui.K.App.Describe.Matches(msg)) {
+			pr, ok := p.PR()
+			switch {
+			case !ok:
+				return m, ui.Toast("no pull request selected")
+			case ui.K.App.CopyBranch.Matches(msg):
+				return m, ui.CopyBranch(pr)
+			}
+			return m, m.describe(pr)
 		}
 		return m, m.top().Update(msg)
 	case tea.MouseClickMsg:
-		if m.composer.Open || m.update.open || m.confirm != nil || m.pick != nil || msg.Button != tea.MouseLeft {
+		if m.desc != nil && !m.composer.Open && msg.Button == tea.MouseLeft {
+			return m, m.descriptionClick(msg)
+		}
+		if m.modal() && !m.help.Open || msg.Button != tea.MouseLeft {
 			return m, nil
 		}
 		if m.help.Open { // click anywhere closes it
@@ -282,11 +305,12 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.routeMouse(msg.X, msg.Y, 0)
 	case tea.MouseWheelMsg:
-		if m.composer.Open || m.help.Open || m.update.open {
+		delta := map[tea.MouseButton]int{tea.MouseWheelUp: -3, tea.MouseWheelDown: 3}[msg.Button]
+		if m.desc != nil {
+			m.desc.Wheel(delta)
 			return m, nil
 		}
-		delta := map[tea.MouseButton]int{tea.MouseWheelUp: -3, tea.MouseWheelDown: 3}[msg.Button]
-		if delta == 0 {
+		if delta == 0 || m.modal() {
 			return m, nil
 		}
 		return m, m.routeMouse(msg.X, msg.Y, delta)
@@ -302,6 +326,11 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, s.Update(msg))
 	}
 	return m, tea.Batch(cmds...)
+}
+
+// modal is whether something in front of the screen has the keys.
+func (m *Model) modal() bool {
+	return m.composer.Open || m.confirm != nil || m.pick != nil || m.desc != nil || m.update.open || m.help.Open
 }
 
 // routeMouse resolves a screen coordinate to a zone via the compositor's hit
@@ -352,6 +381,9 @@ func (m *Model) bodyH() int {
 
 func (m *Model) resize() {
 	m.body = m.bodyH()
+	if m.desc != nil {
+		m.desc.SetSize(m.w, m.h)
+	}
 	for _, s := range m.screens() {
 		s.SetSize(m.w, m.body)
 	}
@@ -382,6 +414,9 @@ func (m *Model) View() tea.View {
 	}
 	if m.help.Open {
 		layers = append(layers, ui.Center(m.help.View(m.top().Crumb(), m.helpSections(), m.w, m.h), m.w, m.h, 20, "help"))
+	}
+	if m.desc != nil {
+		layers = append(layers, ui.Center(m.desc.View(), m.w, m.h, 12, "description"))
 	}
 	if m.pick != nil {
 		layers = append(layers, ui.Center(m.pick.View(m.w), m.w, m.h, 15, "pick"))
@@ -494,6 +529,7 @@ func (m *Model) helpSections() []ui.HelpSection {
 		global.Items = append(global.Items, ui.HelpItem{Key: p.Key.Label(), Desc: p.Emoji + " " + p.Title, Off: i == m.page && len(m.stack) == 1})
 	}
 	global.Items = append(global.Items,
+		ui.HelpItem{Key: ui.K.App.Describe.Label(), Desc: "description"},
 		ui.HelpItem{Key: ui.K.App.CopyLink.Label(), Desc: "copy link"},
 		ui.HelpItem{Key: ui.K.App.CopyBranch.Label(), Desc: "copy branch name"},
 		ui.HelpItem{Key: ui.K.App.Open.Label(), Desc: "open in browser"},

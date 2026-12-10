@@ -36,7 +36,7 @@ func Digit(msg tea.KeyPressMsg) int {
 // Global is the keys the app takes on every screen, before the screen
 // sees them (unless it's typing).
 func Global() []Key {
-	return []Key{K.App.Help, K.App.CopyLink, K.App.CopyBranch, K.App.Open, K.App.Reviews, K.App.Inbox, K.App.Updates, K.App.ForceQuit}
+	return []Key{K.App.Help, K.App.CopyLink, K.App.CopyBranch, K.App.Open, K.App.Describe, K.App.Reviews, K.App.Inbox, K.App.Updates, K.App.ForceQuit}
 }
 
 // K is every key gh-review uses, by what it does. Bindings refer to keys
@@ -47,7 +47,7 @@ func Global() []Key {
 //	if ui.K.Dialog.Yes.Matches(msg) { … }
 var K = struct {
 	// App works everywhere.
-	App struct{ Help, Quit, ForceQuit, CopyLink, CopyBranch, Open, Back, Reviews, Inbox, Updates Key }
+	App struct{ Help, Quit, ForceQuit, CopyLink, CopyBranch, Open, Describe, Back, Reviews, Inbox, Updates Key }
 	// Nav moves around lists and panes.
 	Nav struct {
 		Down, Up, HalfDown, HalfUp, Top, Bottom Key
@@ -103,8 +103,8 @@ var K = struct {
 	// Help closes the ? overlay.
 	Help struct{ Close Key }
 }{
-	App: struct{ Help, Quit, ForceQuit, CopyLink, CopyBranch, Open, Back, Reviews, Inbox, Updates Key }{
-		Help: key("?"), Quit: key("q"), ForceQuit: key("ctrl+c"), CopyLink: key("y"), CopyBranch: key("B"), Open: key("o"), Back: key("esc", "q"),
+	App: struct{ Help, Quit, ForceQuit, CopyLink, CopyBranch, Open, Describe, Back, Reviews, Inbox, Updates Key }{
+		Help: key("?"), Quit: key("q"), ForceQuit: key("ctrl+c"), CopyLink: key("y"), CopyBranch: key("B"), Open: key("o"), Describe: key("i"), Back: key("esc", "q"),
 		Reviews: key("P"), Inbox: key("I"), Updates: key("U"),
 	},
 	Nav: struct {

@@ -207,6 +207,15 @@ type historyQuery struct {
 	} `graphql:"search(query: $query, type: ISSUE_ADVANCED, first: 25, after: $after)"`
 }
 
+type descriptionQuery struct {
+	Node struct {
+		PullRequest struct {
+			Body            string
+			ViewerCanUpdate bool
+		} `graphql:"... on PullRequest"`
+	} `graphql:"node(id: $id)"`
+}
+
 type detailQuery struct {
 	Node struct {
 		PullRequest prDetail `graphql:"... on PullRequest"`

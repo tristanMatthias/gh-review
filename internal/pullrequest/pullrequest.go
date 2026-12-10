@@ -156,6 +156,12 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		}
 		cmd, _ := m.diff.Update(msg)
 		return cmd
+	case ui.DescribedMsg: // a task ticked in its description, over this
+		if d := m.s.Detail; d != nil && msg.ID == m.s.PR.ID {
+			d.Body = msg.Body
+			m.s.Version++
+		}
+		return nil
 	case session.UndoMsg:
 		if msg.S != m.s {
 			return nil
@@ -359,8 +365,8 @@ func (m *Model) Link() (string, string) {
 	return m.s.PR.URL, "pull request"
 }
 
-// Branch is the pull request's, for B.
-func (m *Model) Branch() string { return m.s.PR.HeadRef }
+// PR is the pull request.
+func (m *Model) PR() (gh.PullRequest, bool) { return m.s.PR, true }
 
 // canEdit is whether you may change the pull request: it's open and you
 // have write access.

@@ -321,10 +321,10 @@ func (m *Model) Link() (string, string) {
 	return m.selected().URL, "pull request"
 }
 
-// Branch is the selected pull request's, for B.
-func (m *Model) Branch() string {
+// PR is the selected pull request.
+func (m *Model) PR() (gh.PullRequest, bool) {
 	if !m.hasSelection() {
-		return ""
+		return gh.PullRequest{}, false
 	}
-	return m.selected().HeadRef
+	return m.selected(), true
 }

@@ -4,7 +4,6 @@
 package session
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -30,7 +29,7 @@ type Session struct {
 	Err       error
 	Version   int // bumps whenever anything changes, so views can memoise
 
-	ticks ticks
+	ticks ui.TaskSaver
 }
 
 type (
@@ -223,14 +222,6 @@ func (s *Session) body(id string) *string {
 	return nil
 }
 
-// ticks are the tasks on their way to GitHub, one at a time: each is a
-// change to a whole text, so two at once would undo one another.
-type ticks struct {
-	sync.Mutex
-	saving sync.Mutex
-	want   map[string]bool // as last set, by text and line
-}
-
 // SetTask ticks a task at once and saves it in the background, to the text
 // as it is on GitHub by then, so nobody's edits are lost. It's undone if
 // that fails.
@@ -242,30 +233,9 @@ func (s *Session) SetTask(t Text, p ui.MarkdownPart, on bool) tea.Cmd {
 		}
 	}
 	set(on)
-	key := t.ID + " " + p.Key()
-	s.ticks.Lock()
-	if s.ticks.want == nil {
-		s.ticks.want = map[string]bool{}
-	}
-	s.ticks.want[key] = on
-	s.ticks.Unlock()
+	save := s.ticks.Save(t.ID, p, on, s.GH.Body, t.Save)
 	return func() tea.Msg {
-		s.ticks.saving.Lock()
-		defer s.ticks.saving.Unlock()
-		s.ticks.Lock()
-		on := s.ticks.want[key] // changed your mind while the last one was saving
-		s.ticks.Unlock()
-		now, err := s.GH.Body(t.ID)
-		if err == nil {
-			next, ok := ui.SetTask(now, p, on)
-			switch {
-			case !ok:
-				err = errors.New("that task has changed on GitHub: R to refresh")
-			case next != now:
-				err = t.Save(t.ID, next)
-			}
-		}
-		if err != nil {
+		if on, err := save(); err != nil {
 			return UndoMsg{S: s, Err: err, Undo: func() { set(!on) }}
 		}
 		return nil
