@@ -72,6 +72,7 @@ type PR struct {
 	Mergeable             string // MERGEABLE, CONFLICTING, UNKNOWN
 	Checks                string // SUCCESS, FAILURE, PENDING, ERROR, "" (none)
 	ReviewRequested       bool   // the viewer is asked to review
+	ByTeam                bool   // through a team they're in, not by name
 	Involved              bool   // the viewer commented, was mentioned, or is assigned
 	Created, Updated      time.Time
 	Files                 []File

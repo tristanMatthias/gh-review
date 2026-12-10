@@ -91,7 +91,8 @@ var Reviews = []struct {
 	Query string
 }{
 	{RoleAuthor, "is:pr is:open author:@me archived:false"},
-	{RoleReviewer, "is:pr is:open review-requested:@me archived:false"},
+	{RoleReviewer, "is:pr is:open review-requested:@me archived:false"}, // a team of yours counts (CODEOWNERS)
+	{RoleReviewer | RoleDirect, "is:pr is:open user-review-requested:@me archived:false"},
 	{RoleInvolved, "is:pr is:open involves:@me -author:@me archived:false"},
 }
 

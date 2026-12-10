@@ -45,7 +45,7 @@ across as the terminal allows. Press `U` from anywhere to come back here.
 
 <!-- featured: Opens on what needs you: a failed job, an approval, a review request, as big cards. -->
 
-Everything on your pull requests that you haven't dealt with yet, as up to nine cards, newest first: CI that failed on your PR with the job and error that broke it, approvals and requests for changes with what the reviewer said, review requests with their size, mentions, and new comments. Each card's keys do its job, and a card goes once you've acted on it.
+Everything on your pull requests that you haven't dealt with yet, as up to nine cards, newest first: CI that failed on your PR with the job and error that broke it, approvals and requests for changes with what the reviewer said, review requests with their size, mentions, and new comments. Reviews asked of a team you're in come last, after the ones that name you: to get someone's eyes on your own pull request, ask them by name. Each card's keys do its job, and a card goes once you've acted on it.
 
 ![Updates](screenshots/updates.svg)
 
