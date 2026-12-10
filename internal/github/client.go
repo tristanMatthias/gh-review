@@ -20,6 +20,7 @@ type Client struct {
 	diff   *api.RESTClient
 	rest   *api.RESTClient // JSON, and job logs
 	viewer func() (string, error)
+	name   func() (string, error)
 }
 
 func New() (*Client, error) {
@@ -47,16 +48,28 @@ func NewWithOptions(opts api.ClientOptions) (*Client, error) {
 		return nil, err
 	}
 	c := &Client{gql: gql, diff: diff, rest: rest}
-	c.viewer = sync.OnceValues(func() (string, error) {
+	who := sync.OnceValues(func() (viewerQuery, error) {
 		var q viewerQuery
 		err := c.gql.Query("Viewer", &q, nil)
-		return q.Viewer.Login, err
+		return q, err
 	})
+	c.viewer = func() (string, error) { q, err := who(); return q.Viewer.Login, err }
+	c.name = func() (string, error) { q, err := who(); return q.Viewer.Name, err }
 	return c, nil
 }
 
 // Viewer is the logged-in user's login (fetched once).
 func (c *Client) Viewer() (string, error) { return c.viewer() }
+
+// FirstName is what to call the logged-in user: the first word of their
+// name, or their login if they haven't set one.
+func (c *Client) FirstName() string {
+	if n, err := c.name(); err == nil && strings.TrimSpace(n) != "" {
+		return strings.Fields(n)[0]
+	}
+	login, _ := c.viewer()
+	return login
+}
 
 // Reviews lists the searches that make up the dashboard. Add a row to add a
 // source of pull requests.

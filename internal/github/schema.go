@@ -189,7 +189,7 @@ type detailQuery struct {
 }
 
 type viewerQuery struct {
-	Viewer struct{ Login string }
+	Viewer struct{ Login, Name string }
 }
 
 // ---- mutation inputs: the Go type name *is* the GraphQL input type name ----

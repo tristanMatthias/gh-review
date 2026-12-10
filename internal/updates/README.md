@@ -30,7 +30,7 @@ across as the terminal allows. Press `U` from anywhere to come back here.
 | | Feature | Key |
 |---|---|---|
 | ✨ | [Updates](#updates) |  |
-| ↕️ | [Next / previous](#updates-next-previous) | <kbd>j/k</kbd> |
+| ↕️ | [Move](#updates-move) | <kbd>hjkl</kbd> |
 | 📂 | [Open](#updates-open) | <kbd>⏎</kbd> |
 | 🔁 | [Re-run](#updates-re-run) | <kbd>^r</kbd> |
 | ✅ | [Dismiss](#updates-dismiss) | <kbd>x</kbd> |
@@ -50,13 +50,13 @@ Everything on your pull requests that you haven't dealt with yet, as up to nine 
 
 <sub>From launch: <kbd>U</kbd></sub>
 
-<a id="updates-next-previous"></a>
+<a id="updates-move"></a>
 
-### ↕️ Next / previous <kbd>j/k</kbd>
+### ↕️ Move <kbd>hjkl</kbd>
 
-Goes to the next card, newest first, and `k` back; `h` and `l` move across the grid.
+Moves around the grid of cards: `h` `j` `k` `l` or the arrow keys. The newest is top left.
 
-![Next / previous](screenshots/updates-next-previous.svg)
+![Move](screenshots/updates-move.svg)
 
 <sub>From launch: <kbd>U</kbd> <kbd>j</kbd></sub>
 
@@ -78,7 +78,7 @@ On a failed CI card, re-runs the failed jobs after you confirm. The card goes on
 
 ![Re-run](screenshots/updates-re-run.svg)
 
-<sub>From launch: <kbd>U</kbd> <kbd>j</kbd> <kbd>^r</kbd></sub>
+<sub>From launch: <kbd>U</kbd> <kbd>l</kbd> <kbd>^r</kbd></sub>
 
 <a id="updates-dismiss"></a>
 

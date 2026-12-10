@@ -7,7 +7,7 @@ import (
 )
 
 var (
-	alex      = User{Login: "alex"}
+	alex      = User{Login: "alex", Name: "Alex Rivera"}
 	mira      = User{Login: "mira"}
 	devon     = User{Login: "devon"}
 	sam       = User{Login: "sam"}

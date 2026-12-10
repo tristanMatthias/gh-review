@@ -100,7 +100,7 @@ func reply(r *http.Request, code int, body string) *http.Response {
 func (w *World) query(op string, vars map[string]any) (any, error) {
 	switch op {
 	case "Viewer":
-		return obj{"viewer": obj{"login": w.Viewer.Login}}, nil
+		return obj{"viewer": obj{"login": w.Viewer.Login, "name": w.Viewer.Name}}, nil
 	case "Reviews":
 		return w.search(vars, func(p *PR) obj { return w.summary(p) }), nil
 	case "Inbox":

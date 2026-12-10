@@ -84,6 +84,7 @@ var dismissedSetting = statedir.Setting[map[string]bool]{Key: "updates.dismissed
 type (
 	loadedMsg struct {
 		me   string
+		name string
 		prs  []gh.PullRequest
 		feed []gh.Inbox
 		err  error
@@ -104,6 +105,7 @@ type Model struct {
 	dismissed map[string]bool
 	undo      []string
 	sel       int
+	hello     string // the greeting over the cards
 	loading   bool
 	err       error
 	w, h      int
@@ -118,13 +120,13 @@ func New(c *gh.Client) *Model {
 }
 
 var keys = ui.Keymap[*Model]{
-	{Key: ui.K.Nav.Down, Label: "j/k", Help: "next / previous", Icon: "↕️", Doc: "Goes to the next card, newest first, and `k` back; `h` and `l` move across the grid.", Do: func(m *Model) tea.Cmd { m.step(1); return nil }},
-	{Key: ui.K.Nav.Up, Hidden: true, Do: func(m *Model) tea.Cmd { m.step(-1); return nil }},
+	{Key: ui.K.Nav.Down, Label: "hjkl", Help: "move", Icon: "↕️", Doc: "Moves around the grid of cards: `h` `j` `k` `l` or the arrow keys. The newest is top left.", Do: func(m *Model) tea.Cmd { m.move(0, 1); return nil }},
+	{Key: ui.K.Nav.Up, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(0, -1); return nil }},
 	{Key: ui.K.Updates.Left, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1, 0); return nil }},
 	{Key: ui.K.Updates.Right, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(1, 0); return nil }},
 	{Key: ui.K.Nav.Enter, Help: "open", Icon: "📂", When: (*Model).hasCard, Do: (*Model).open,
 		Doc: "Opens what the card is about where you'd act on it: a failed job's checks at the error, a review request on its files, a comment in its conversation, an approval on the pull request."},
-	{Key: ui.K.Checks.Rerun, Help: "re-run", Icon: "🔁", When: (*Model).canRerun, Do: (*Model).rerun,
+	{Key: ui.K.Checks.Rerun, Help: "re-run", Icon: "🔁", When: (*Model).canRerun, Do: (*Model).rerun, ShotSetup: []string{"l"},
 		Doc: "On a failed CI card, re-runs the failed jobs after you confirm. The card goes once they're running."},
 	{Key: ui.K.Mark.Done, Help: "dismiss", Icon: "✅", When: (*Model).hasCard, Do: (*Model).dismiss,
 		Doc: "Dismisses the card: you've seen it and there's nothing to do. It stays gone until something new happens on that pull request. `u` brings it back."},
@@ -148,7 +150,7 @@ func (m *Model) load() tea.Cmd {
 			return loadedMsg{err: err}
 		}
 		feed, err := m.gh.Inbox()
-		return loadedMsg{me, prs, feed, err}
+		return loadedMsg{me, m.gh.FirstName(), prs, feed, err}
 	}
 }
 
@@ -160,6 +162,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if msg.err == nil {
 			m.me, m.all = msg.me, build(msg.me, msg.prs, msg.feed)
 			cmd = m.apply()
+			if m.hello == "" { // one per launch, so it doesn't change under you
+				m.hello = greeting(msg.name, ui.Now(), m.cards)
+			}
 		}
 		return tea.Batch(cmd, tea.Tick(refreshEvery, func(time.Time) tea.Msg { return tickMsg{} }))
 	case tickMsg:
@@ -386,9 +391,6 @@ func (m *Model) cardW() int {
 	return min(64, (m.w-4-(c-1)*gapX)/c)
 }
 
-// step goes to the next card (d = 1) or the one before.
-func (m *Model) step(d int) { m.sel = max(0, min(m.sel+d, len(m.cards)-1)) }
-
 func (m *Model) move(dx, dy int) {
 	if len(m.cards) == 0 {
 		return
@@ -432,7 +434,7 @@ func (m *Model) View() *lipgloss.Layer {
 	case m.loading && len(m.all) == 0:
 		return m.place(root, m.skeleton())
 	case len(m.cards) == 0:
-		return m.place(root, m.caughtUp())
+		return m.place(root, lipgloss.JoinVertical(lipgloss.Center, m.greetingLine(), "", "", m.caughtUp()))
 	}
 	cw, c := m.cardW(), m.cols()
 	rows := (len(m.cards) + c - 1) / c
@@ -447,6 +449,9 @@ func (m *Model) View() *lipgloss.Layer {
 	gw := c*cw + (c-1)*gapX
 	left := max(0, (m.w-gw)/2)
 	root.AddLayers(lipgloss.NewLayer(head).X(left).Y(top))
+	if hello := m.greetingLine(); hello != "" && top >= 2 { // in the space above, the cards where they were
+		root.AddLayers(lipgloss.NewLayer(hello).X(max(0, (m.w-lipgloss.Width(hello))/2)).Y((top-1)/2))
+	}
 	y0 := top + lipgloss.Height(head) + 1
 	for i, cd := range m.cards {
 		x, y := left+(i%c)*(cw+gapX), y0+(i/c)*(cardH+gapY)
@@ -456,6 +461,14 @@ func (m *Model) View() *lipgloss.Layer {
 		root.AddLayers(lipgloss.NewLayer(m.renderCard(cd, i == m.sel, cw)).X(x).Y(y).ID(ui.Zone("card", i)))
 	}
 	return root
+}
+
+// greetingLine is the greeting, styled.
+func (m *Model) greetingLine() string {
+	if m.hello == "" {
+		return ""
+	}
+	return ui.L(ui.S(m.hello, ui.Title)).Render(lipgloss.Width(m.hello), nil)
 }
 
 // place centres one block on the screen.
@@ -545,7 +558,7 @@ func (m *Model) what(c card, w int, bg color.Color) []string {
 		ci := m.ci[c.pr.ID]
 		switch {
 		case ci == nil || (ci.where == "" && ci.err == nil && ci.run == 0 && len(ci.errors) == 0):
-			return []string{ui.L(ui.Raw(ui.SkelText(w*2/3, 1))).Render(w, bg), ui.L(ui.Raw(ui.SkelText(w/2, 2))).Render(w, bg)}
+			return []string{ui.L(ui.Raw(ui.SkelTextOn(w*2/3, 1, bg))).Render(w, bg), ui.L(ui.Raw(ui.SkelTextOn(w/2, 2, bg))).Render(w, bg)}
 		case ci.err != nil:
 			return []string{ui.L(ui.S("couldn't load the checks", ui.Dim)).Render(w, bg)}
 		}
@@ -591,18 +604,27 @@ func (m *Model) caughtUp() string {
 		ui.Dim.Render(fmt.Sprintf("%s reviews  ·  %s inbox", ui.K.App.Reviews.Label(), ui.K.App.Inbox.Label())))
 }
 
-// skeleton is the cards still to come, shimmering.
+// skeleton is the cards still to come, shimmering on flat cards where the
+// real ones will be.
 func (m *Model) skeleton() string {
 	cw, c := m.cardW(), m.cols()
-	var row []string
-	for i := range c {
-		p := ui.Panel{Fill: ui.BgRaised, PadX: 2}
-		lines := []string{ui.SkelBar(16, i), "", ui.SkelText(p.Inner(cw)*3/4, i+1), ui.SkelText(p.Inner(cw)/2, i+2), "", ui.SkelText(p.Inner(cw)*2/3, i+3)}
-		row = append(row, p.Render(lines, cw))
-		if i < c-1 {
-			row = append(row, strings.Repeat(" ", gapX))
-		}
+	card := func(i int) string {
+		p := ui.Panel{Fill: ui.BgRaised, PadX: 2, PadY: 1, Card: true}
+		in, bg := p.Inner(cw), ui.BgRaised
+		line := func(s string) string { return ui.L(ui.Raw(s)).Render(in, bg) }
+		lines := []string{line(ui.SkelBarOn(16, i, bg)), line(""), line(ui.SkelTextOn(in*3/4, i+1, bg)), line(ui.SkelTextOn(in/2, i+2, bg)), line(ui.SkelTextOn(in*2/3, i+3, bg)), line(""), line("")}
+		return p.Render(lines, cw)
 	}
-	r := lipgloss.JoinHorizontal(lipgloss.Top, row...)
-	return lipgloss.JoinVertical(lipgloss.Left, r, "", r)
+	var rows []string
+	for r := range 2 {
+		var row []string
+		for i := range c {
+			row = append(row, card(r*c+i))
+			if i < c-1 {
+				row = append(row, strings.Repeat(" ", gapX))
+			}
+		}
+		rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top, row...), "")
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, rows...)
 }
