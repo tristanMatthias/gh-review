@@ -75,20 +75,23 @@ var K = struct {
 	Conversation struct{ Read, ShowInDiff, Close, NextItem, PrevItem Key }
 	// Diff is the files changed: panes, files, and vim motions.
 	Diff struct {
-		Panes, ToTree, ToCode, Range, FileViewed, HideViewed Key
-		NextUnviewed, PrevUnviewed, NextFile, PrevFile       Key
-		Split, Layout, Tree, FoldThread, Command             Key
-		SearchBack, NextMatch, PrevMatch                     Key
-		LineStart, LineEnd, BlockUp, BlockDown               Key
-		NextHunk, PrevHunk, NextChange, PrevChange           Key
-		Center, ScrollTop, ScrollBottom                      Key
-		LineDown, LineUp, PageDown, PageUp                   Key
+		Range, FileViewed, HideViewed                  Key
+		NextUnviewed, PrevUnviewed, NextFile, PrevFile Key
+		Split, Layout, Tree, FoldThread, Command       Key
+		SearchBack, NextMatch, PrevMatch               Key
+		LineStart, LineEnd, BlockUp, BlockDown         Key
+		NextHunk, PrevHunk, NextChange, PrevChange     Key
+		Center, ScrollTop, ScrollBottom                Key
+		LineDown, LineUp, PageDown, PageUp             Key
 	}
 	// Field is typing into a one-line field: Accept keeps what's typed,
 	// Leave goes back to the list keeping it, Erase is backspace.
 	Field struct{ Accept, Cancel, Leave, Erase Key }
 	// Checks is a pull request's CI.
-	Checks struct{ Rerun, CloseLog, OlderRun, NewerRun Key }
+	Checks struct{ Rerun, CloseLog, Runs Key }
+	// Panes moves between a screen's side-by-side panes: Switch flips,
+	// Left and Right go to one.
+	Panes struct{ Switch, Left, Right Key }
 	// Dialog answers a question; Update the update prompt.
 	Dialog struct{ Yes, No Key }
 	Update struct{ Upgrade, Skip, Later Key }
@@ -131,16 +134,16 @@ var K = struct {
 		NextItem: key("n", "J"), PrevItem: key("p", "K"),
 	},
 	Diff: struct {
-		Panes, ToTree, ToCode, Range, FileViewed, HideViewed Key
-		NextUnviewed, PrevUnviewed, NextFile, PrevFile       Key
-		Split, Layout, Tree, FoldThread, Command             Key
-		SearchBack, NextMatch, PrevMatch                     Key
-		LineStart, LineEnd, BlockUp, BlockDown               Key
-		NextHunk, PrevHunk, NextChange, PrevChange           Key
-		Center, ScrollTop, ScrollBottom                      Key
-		LineDown, LineUp, PageDown, PageUp                   Key
+		Range, FileViewed, HideViewed                  Key
+		NextUnviewed, PrevUnviewed, NextFile, PrevFile Key
+		Split, Layout, Tree, FoldThread, Command       Key
+		SearchBack, NextMatch, PrevMatch               Key
+		LineStart, LineEnd, BlockUp, BlockDown         Key
+		NextHunk, PrevHunk, NextChange, PrevChange     Key
+		Center, ScrollTop, ScrollBottom                Key
+		LineDown, LineUp, PageDown, PageUp             Key
 	}{
-		Panes: key("ctrl+w"), ToTree: key("ctrl+h"), ToCode: key("ctrl+l"), Range: key("v", "V"),
+		Range:      key("v", "V"),
 		FileViewed: key("m"), HideViewed: key("H"),
 		NextUnviewed: key("n"), PrevUnviewed: key("p"), NextFile: key("J"), PrevFile: key("K"),
 		Split: key("s"), Layout: key("`"), Tree: key("t"), FoldThread: key("space", "enter"), Command: key(":"),
@@ -151,7 +154,8 @@ var K = struct {
 		LineDown: key("ctrl+e"), LineUp: key("ctrl+y"), PageDown: key("ctrl+f"), PageUp: key("ctrl+b"),
 	},
 	Field:  struct{ Accept, Cancel, Leave, Erase Key }{Accept: key("enter"), Cancel: key("esc"), Leave: key("enter", "down", "up"), Erase: key("backspace")},
-	Checks: struct{ Rerun, CloseLog, OlderRun, NewerRun Key }{Rerun: key("ctrl+r"), CloseLog: key("h", "left", "esc", "q"), OlderRun: key("<"), NewerRun: key(">")},
+	Checks: struct{ Rerun, CloseLog, Runs Key }{Rerun: key("ctrl+r"), CloseLog: key("h", "left", "esc", "q"), Runs: key("r")},
+	Panes:  struct{ Switch, Left, Right Key }{Switch: key("ctrl+w"), Left: key("ctrl+h"), Right: key("ctrl+l")},
 	Dialog: struct{ Yes, No Key }{Yes: key("y", "enter"), No: key("n", "esc")},
 	Update: struct{ Upgrade, Skip, Later Key }{Upgrade: key("u", "enter"), Skip: key("s"), Later: key("esc", "q", "l")},
 	Help:   struct{ Close Key }{Close: key("?", "esc", "q")},

@@ -195,9 +195,11 @@ func TestChecks(t *testing.T) {
 	s.Contains("2 failed", "test (ubuntu-latest) › Run tests", "6 errors", "--- FAIL: TestLimiterEvictsIdleBuckets")
 	s.Press("enter", "j", "y") // into the log, a line down: its link
 	s.Contains("copied link to log line")
-	s.Press("esc", "<") // back in the tree; ci's run before this one
+	s.Press("ctrl+w", "r") // back to the tree; ci's runs
+	s.Contains("ci runs on rate-limit", "earlier push")
+	s.Press("j", "enter") // the run before
 	s.Contains("#113", "golangci-lint")
-	s.Press(">", "ctrl+r")
+	s.Press("r", "enter", "ctrl+r") // the latest again
 	s.Contains("Re-run failed jobs?")
 	s.Press("y")
 	s.Contains("re-running ci")

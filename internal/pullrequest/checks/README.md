@@ -16,8 +16,8 @@ lines, a job its first error. `]` and `[` jump from failure to failure.
 were reading. `y` copies a link to the line you're on and `o` opens it on
 GitHub; in the tree they link the step, job or run.
 
-`<` and `>` page through a workflow's earlier runs on the branch, from
-older pushes. `/` in the tree finds workflows, jobs and steps by name.
+`r` lists a workflow's runs on the branch, from older pushes, to pick one.
+`ctrl+w` switches between the tree and the log, as in the diff. `/` in the tree finds workflows, jobs and steps by name.
 `ctrl+r` re-runs a workflow's failed jobs, once you confirm. While
 anything is still running the tab reloads every ten seconds.
 
@@ -40,7 +40,8 @@ In the inbox, clicking a pull request's CI status opens it on this tab.
 | 🎯 | [Next failure](#checks-next-failure) | <kbd>]/[</kbd> |
 | 📁 | [Fold](#checks-fold) | <kbd>space</kbd> |
 | 🗜️ | [Fold all](#checks-fold-all) | <kbd>z</kbd> |
-| 🕰️ | [Older run](#checks-older-run) | <kbd>&lt;/&gt;</kbd> |
+| 🪟 | [Switch panel](#checks-switch-panel) | <kbd>^w</kbd> |
+| 🕰️ | [Runs](#checks-runs) | <kbd>r</kbd> |
 | 🔍 | [Search](#checks-search) | <kbd>/</kbd> |
 | 🧹 | [Clear search](#checks-clear-search) | <kbd>esc</kbd> |
 | 🔁 | [Re-run failed](#checks-re-run-failed) | <kbd>^r</kbd> |
@@ -50,6 +51,7 @@ In the inbox, clicking a pull request's CI status opens it on this tab.
 | 🔎 | [Find](#checks-log-find) | <kbd>/</kbd> |
 | ⏭️ | [Next match](#checks-log-next-match) | <kbd>n/N</kbd> |
 | 🎯 | [Next error](#checks-log-next-error) | <kbd>]/[</kbd> |
+| 🪟 | [Switch panel](#checks-log-switch-panel) | <kbd>^w</kbd> |
 | 🔙 | [Back to the tree](#checks-log-back-to-the-tree) | <kbd>h/esc</kbd> |
 | 🔁 | [Re-run failed](#checks-log-re-run-failed) | <kbd>^r</kbd> |
 
@@ -125,15 +127,25 @@ Folds every workflow to one line, or unfolds them all.
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>z</kbd></sub>
 
-<a id="checks-older-run"></a>
+<a id="checks-switch-panel"></a>
 
-### 🕰️ Older run <kbd>&lt;/&gt;</kbd>
+### 🪟 Switch panel <kbd>^w</kbd>
 
-Shows the workflow's run before this one, from an earlier push or attempt; `>` goes back towards the latest. The workflow's row says which run you're looking at.
+Moves between the tree and the log, as in the diff. `ctrl+l` goes to the log and `ctrl+h` back to the tree.
 
-![Older run](screenshots/checks-older-run.svg)
+![Switch panel](screenshots/checks-switch-panel.svg)
 
-<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>&lt;</kbd></sub>
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>^w</kbd></sub>
+
+<a id="checks-runs"></a>
+
+### 🕰️ Runs <kbd>r</kbd>
+
+Lists the workflow's runs on this branch, newest first, with their commit and when they ran; pick one to see its jobs and logs. The workflow's row says which run you're looking at.
+
+![Runs](screenshots/checks-runs.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>r</kbd></sub>
 
 <a id="checks-search"></a>
 
@@ -226,6 +238,16 @@ Jumps to the next error in the log; `[` goes back to the one before.
 ![Next error](screenshots/checks-log-next-error.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>⏎</kbd> <kbd>]</kbd></sub>
+
+<a id="checks-log-switch-panel"></a>
+
+### 🪟 Switch panel <kbd>^w</kbd>
+
+Goes back to the tree; `ctrl+h` does too.
+
+![Switch panel](screenshots/checks-log-switch-panel.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>3</kbd> <kbd>⏎</kbd> <kbd>^w</kbd></sub>
 
 <a id="checks-log-back-to-the-tree"></a>
 

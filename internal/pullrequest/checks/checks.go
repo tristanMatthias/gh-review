@@ -110,9 +110,11 @@ var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "workf
 	{Key: ui.K.Nav.PrevGroup, Hidden: true, When: (*Model).hasFailure, Do: func(m *Model) tea.Cmd { m.seekFailure(-1); return nil }},
 	{Key: ui.K.List.Fold, Help: "fold", Icon: "📁", Doc: "Folds a workflow to one line, or a job's steps away; again unfolds it. Failed jobs start unfolded.", When: (*Model).onFoldable, Do: (*Model).toggleFold},
 	{Key: ui.K.List.FoldAll, Help: "fold all", Icon: "🗜️", Doc: "Folds every workflow to one line, or unfolds them all.", When: (*Model).loaded, Do: (*Model).foldAll},
-	{Key: ui.K.Checks.OlderRun, Label: "</>", Help: "older run", Icon: "🕰️", When: (*Model).onWorkflow, Do: func(m *Model) tea.Cmd { return m.switchRun(1) },
-		Doc: "Shows the workflow's run before this one, from an earlier push or attempt; `>` goes back towards the latest. The workflow's row says which run you're looking at."},
-	{Key: ui.K.Checks.NewerRun, Hidden: true, When: (*Model).onWorkflow, Do: func(m *Model) tea.Cmd { return m.switchRun(-1) }},
+	{Key: ui.K.Panes.Switch, Label: "^w", Help: "switch panel", Icon: "🪟", When: (*Model).hasLog, Do: (*Model).enterLog,
+		Doc: "Moves between the tree and the log, as in the diff. `ctrl+l` goes to the log and `ctrl+h` back to the tree."},
+	{Key: ui.K.Panes.Right, Hidden: true, When: (*Model).hasLog, Do: (*Model).enterLog},
+	{Key: ui.K.Checks.Runs, Help: "runs", Icon: "🕰️", When: (*Model).onWorkflow, Do: (*Model).pickRun, ShotType: "j",
+		Doc: "Lists the workflow's runs on this branch, newest first, with their commit and when they ran; pick one to see its jobs and logs. The workflow's row says which run you're looking at."},
 	{Key: ui.K.List.Search, Help: "search", Icon: "🔍", ShotType: "lint", Do: func(m *Model) tea.Cmd { return m.search.Open() },
 		Doc: "Narrows the tree as you type to workflows, jobs and steps whose names match, unfolding what it finds. `enter` keeps the search; `esc` clears it."},
 	{Key: ui.K.Nav.Cancel, Help: "clear search", Icon: "🧹", ShotSetup: []string{"/", "l", "i", "n", "t", "enter"}, Doc: "Clears the search and shows the whole tree again.",
@@ -126,6 +128,8 @@ var logKeys = append(ui.PagerKeys(func(m *Model) *ui.Pager { return &m.log }), u
 	{Key: ui.K.Nav.NextGroup, Label: "]/[", Help: "next error", Icon: "🎯", Doc: "Jumps to the next error in the log; `[` goes back to the one before.", When: (*Model).hasErrors,
 		Do: func(m *Model) tea.Cmd { m.nextError(1); return nil }},
 	{Key: ui.K.Nav.PrevGroup, Hidden: true, When: (*Model).hasErrors, Do: func(m *Model) tea.Cmd { m.nextError(-1); return nil }},
+	{Key: ui.K.Panes.Switch, Label: "^w", Help: "switch panel", Icon: "🪟", Doc: "Goes back to the tree; `ctrl+h` does too.", Do: (*Model).leaveLog},
+	{Key: ui.K.Panes.Left, Hidden: true, Do: (*Model).leaveLog},
 	{Key: ui.K.Checks.CloseLog, Label: "h/esc", Help: "back to the tree", Icon: "🔙", Doc: "Leaves the log for the tree, on the step you were reading.", Do: (*Model).leaveLog},
 	{Key: ui.K.Checks.Rerun, Help: "re-run failed", Icon: "🔁", Doc: "Re-runs the failed jobs of this job's workflow, after you confirm.", When: (*Model).canRerun, Do: (*Model).rerun},
 }...)
@@ -497,17 +501,33 @@ func (m *Model) foldAll() tea.Cmd {
 	return nil
 }
 
-// switchRun shows the workflow's run d older (or newer, d < 0), loading
-// its jobs the first time.
-func (m *Model) switchRun(d int) tea.Cmd {
+// pickRun lists the workflow's runs to pick one to show.
+func (m *Model) pickRun() tea.Cmd {
 	r, _ := m.cur()
 	w := m.s.Checks.Workflows[r.wf]
-	i := m.run[w.Name] + d
-	if i < 0 || i >= len(w.Runs) {
-		return ui.Toast(map[bool]string{true: "this is the latest run", false: "no older run on this branch"}[i < 0])
+	items := make([]ui.Line, len(w.Runs))
+	for i, run := range w.Runs {
+		items[i] = append(ui.L(ui.OutcomeSeg(run.Outcome), ui.S(fmt.Sprintf(" #%d", run.Number), ui.Title), ui.S("  "+short(run.SHA), ui.FgS(ui.Teal)),
+			ui.S("  "+m.commitsAgo(run.SHA), ui.Dim), ui.Gap(2)), ui.Age(run.Started)...)
 	}
+	return ui.Pick(w.Name+" runs on "+m.s.PR.HeadRef, items, m.run[w.Name], func(i int) tea.Cmd { return m.showRun(r.wf, i) })
+}
+
+// commitsAgo says how far back a run's commit is: "latest commit", or
+// "a push before".
+func (m *Model) commitsAgo(sha string) string {
+	if sha == m.s.PR.HeadSHA {
+		return "latest commit"
+	}
+	return "earlier push"
+}
+
+// showRun shows the workflow's i-th run (0 = latest), loading its jobs
+// the first time.
+func (m *Model) showRun(wf, i int) tea.Cmd {
+	w := m.s.Checks.Workflows[wf]
 	m.run[w.Name] = i
-	k := m.key(row{kind: rowWorkflow, wf: r.wf})
+	k := m.key(row{kind: rowWorkflow, wf: wf})
 	var cmd tea.Cmd
 	if run := w.Runs[i]; i > 0 {
 		if _, ok := m.runs[run.ID]; !ok {
@@ -578,7 +598,7 @@ func (m *Model) Link() (string, string) {
 // ---- view ----
 
 // summaryH is the bar and legend across the top, and a gap.
-const summaryH = 3
+const summaryH = 6
 
 func (m *Model) leftW() int { return min(46, max(30, m.w*2/5)) }
 func (m *Model) bodyH() int { return max(1, m.h-summaryH) }
@@ -597,7 +617,7 @@ func (m *Model) View() *lipgloss.Layer {
 	case len(m.rows) == 0 && m.search.Query() == "":
 		return root.AddLayers(lipgloss.NewLayer(ui.Empty("nothing ran on this commit", m.w)).Y(1))
 	}
-	root.AddLayers(lipgloss.NewLayer(m.summary(m.w - 4)).X(2))
+	root.AddLayers(lipgloss.NewLayer(m.summary(m.w - 2)).X(1))
 	listH := bodyH
 	if m.search.Shown() {
 		listH -= m.search.Height()
@@ -614,19 +634,28 @@ func (m *Model) View() *lipgloss.Layer {
 	return root.AddLayers(l.Y(summaryH).ID(ui.Zone("checks", 0)), div.Y(summaryH), r.X(lw+2).Y(summaryH).ID(ui.Zone("checklog", 0)))
 }
 
-// summary is the bar of every job and check by outcome, its legend and
-// how long the run took.
+// summary is the panel across the top: which commit ran and when, a
+// count of what failed, and the bar of every job and check by outcome.
 func (m *Model) summary(w int) string {
 	n := map[gh.Outcome]int{}
 	var took time.Duration
-	for _, wf := range m.s.Checks.Workflows {
+	var started time.Time
+	for wi := range m.s.Checks.Workflows {
+		wf := m.workflow(wi)
 		for _, j := range wf.Jobs {
 			n[j.Outcome]++
 		}
 		took = max(took, wf.Took())
+		if started.IsZero() || (!wf.Started.IsZero() && wf.Started.Before(started)) {
+			started = wf.Started
+		}
 	}
 	for _, e := range m.s.Checks.External {
 		n[e.Outcome]++
+	}
+	total := 0
+	for _, v := range n {
+		total += v
 	}
 	parts := []ui.Part{
 		{N: n[gh.OutcomeSuccess], Color: ui.Green, Label: "passed"},
@@ -640,9 +669,36 @@ func (m *Model) summary(w int) string {
 			shown = append(shown, p)
 		}
 	}
-	right := ui.L(ui.S(ui.Duration(took), ui.Dim))
-	bar := ui.Progress(parts, max(10, w-right.Width()-2))
-	return ui.Spread(bar, right, w, nil) + "\n" + ui.Legend(shown).Render(w, nil)
+	metric := ui.Metric{Value: "✓", Label: "all passed", Color: ui.Green}
+	switch {
+	case n[gh.OutcomeFailure] > 0:
+		metric = ui.Metric{Value: fmt.Sprint(n[gh.OutcomeFailure]), Label: "failed", Color: ui.Red}
+	case n[gh.OutcomeRunning]+n[gh.OutcomeQueued] > 0:
+		metric = ui.Metric{Value: fmt.Sprint(n[gh.OutcomeRunning] + n[gh.OutcomeQueued]), Label: "running", Color: ui.Yellow}
+	}
+	panel := ui.Panel{PadX: 1}
+	inner := panel.Inner(w)
+	mw, block := metric.Width(), metric.Lines()
+	rw := inner - mw - 2
+
+	sha := m.s.PR.HeadSHA
+	for wi := range m.s.Checks.Workflows { // an earlier run picked: its commit
+		if wf := m.workflow(wi); m.run[wf.Name] > 0 {
+			sha = wf.SHA
+		}
+	}
+	title := ui.L(ui.S("commit ", ui.Dim), ui.S(short(sha), ui.FgS(ui.Teal).Bold(true)), ui.S("  "+m.commitsAgo(sha), ui.Soft))
+	if !started.IsZero() {
+		title = append(append(title, ui.S(" · ran ", ui.Dim)), ui.Age(started)...)
+		title = append(title, ui.S(" ago", ui.Dim))
+	}
+	right := ui.L(ui.S("took ", ui.Dim), ui.S(ui.Duration(took), ui.Bold))
+	legend := append(ui.Legend(shown), ui.S(fmt.Sprintf("   · %s across %s", ui.Plural(total, "check"), ui.Plural(len(m.s.Checks.Workflows), "workflow")), ui.Dim))
+	return panel.Render([]string{
+		block[0] + "  " + ui.Spread(title, right, rw, nil),
+		block[1] + "  " + ui.Spread(legend, nil, rw, nil),
+		strings.Repeat(" ", mw+2) + ui.Progress(parts, rw).Render(rw, nil),
+	}, w)
 }
 
 func (m *Model) renderRow(i int, sel bool, w int) string {

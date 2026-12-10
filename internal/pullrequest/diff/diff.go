@@ -165,9 +165,9 @@ var treeKeys = ui.Keymap[*Model]{
 
 // sharedKeys work in either panel.
 var sharedKeys = ui.Keymap[*Model]{
-	{Key: ui.K.Diff.Panes, Label: "^w", Help: "switch panel", Icon: "🪟", Doc: "Moves between the file list and the diff. `ctrl+h` goes to the list and `ctrl+l` to the diff, as do `h` at the diff's left edge and `l` in the list.", When: func(m *Model) bool { return m.treeW() > 0 }, Do: func(m *Model) tea.Cmd { m.inTree = !m.inTree; return nil }},
-	{Key: ui.K.Diff.ToTree, Hidden: true, When: func(m *Model) bool { return m.treeW() > 0 }, Do: func(m *Model) tea.Cmd { m.inTree = true; return nil }},
-	{Key: ui.K.Diff.ToCode, Hidden: true, Do: func(m *Model) tea.Cmd { m.inTree = false; return nil }},
+	{Key: ui.K.Panes.Switch, Label: "^w", Help: "switch panel", Icon: "🪟", Doc: "Moves between the file list and the diff. `ctrl+h` goes to the list and `ctrl+l` to the diff, as do `h` at the diff's left edge and `l` in the list.", When: func(m *Model) bool { return m.treeW() > 0 }, Do: func(m *Model) tea.Cmd { m.inTree = !m.inTree; return nil }},
+	{Key: ui.K.Panes.Left, Hidden: true, When: func(m *Model) bool { return m.treeW() > 0 }, Do: func(m *Model) tea.Cmd { m.inTree = true; return nil }},
+	{Key: ui.K.Panes.Right, Hidden: true, Do: func(m *Model) tea.Cmd { m.inTree = false; return nil }},
 	{Key: ui.K.Diff.NextUnviewed, Help: "next unviewed", Icon: "⏭️", Doc: "Moves to the next file you haven't marked viewed. `p` goes to the previous one. (After a [search](#diff-search), `n` goes to the next match instead, until `esc`.)", Label: "n/p", Do: func(m *Model) tea.Cmd { return m.stepFile(1, true) }},
 	{Key: ui.K.Diff.PrevUnviewed, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, true) }},
 	{Key: ui.K.Diff.NextFile, Help: "any file", Icon: "🗂️", Doc: "Moves to the next file, viewed or not. `K` goes to the previous one.", Label: "J/K", Do: func(m *Model) tea.Cmd { return m.stepFile(1, false) }},
