@@ -6,7 +6,6 @@ import (
 
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
 
 // ComposeAction is one way to submit the composer (e.g. "post now" vs
@@ -102,8 +101,5 @@ func (c *Composer) View(w int) string {
 	}
 	help = append(help, HelpItem{Key: "esc", Desc: "cancel"})
 	parts = append(parts, HelpLine(help, inner).Render(inner, nil))
-	return lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).BorderForeground(Blue).
-		Padding(0, 1).Width(inner + 4).
-		Render(strings.Join(parts, "\n"))
+	return Panel{Edge: Blue, PadX: 1}.Render(parts, inner+4)
 }

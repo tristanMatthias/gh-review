@@ -1,0 +1,91 @@
+package ui
+
+import (
+	"image/color"
+	"strings"
+
+	"charm.land/lipgloss/v2"
+)
+
+// Panel is a rounded box: a pull request's header card, the activity
+// summary, every modal. Lines go in at Inner(w) wide.
+//
+//	p := ui.Panel{Fill: ui.BgRaised}
+//	p.Render([]string{title.Render(p.Inner(w), ui.BgRaised)}, w)
+type Panel struct {
+	Edge color.Color // the border; Border if nil
+	Fill color.Color // the background, border included; none if nil
+	PadX int         // columns inside the border, each side
+	PadY int         // lines inside the border, top and bottom
+}
+
+// Inner is the width lines should be, for the panel to be w wide.
+func (p Panel) Inner(w int) int { return max(1, w-2-2*p.PadX) }
+
+// Render draws the panel around lines.
+func (p Panel) Render(lines []string, w int) string {
+	edge := p.Edge
+	if edge == nil {
+		edge = Border
+	}
+	st := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(edge).Padding(p.PadY, p.PadX).Width(w)
+	if p.Fill != nil {
+		st = st.BorderBackground(p.Fill).Background(p.Fill)
+	}
+	return st.Render(strings.Join(lines, "\n"))
+}
+
+// Modal is a box in front of everything: a title, a body and its keys.
+type Modal struct {
+	Title Line
+	Body  []string // at Inner width
+	Keys  []Hint
+	Edge  color.Color
+	Width int // the most it may be; 64 if 0
+}
+
+// Hint is a key and what it does, in a modal's or panel's footer.
+type Hint struct{ Key, Label string }
+
+// Hints draws key hints: "y yes  n no".
+func Hints(hs ...Hint) Line {
+	var l Line
+	for _, h := range hs {
+		l = append(l, S(h.Key, FgS(Blue).Bold(true)), S(" "+h.Label+"  ", Dim))
+	}
+	return l
+}
+
+func (m Modal) panel() Panel { return Panel{Edge: m.Edge, PadX: 2, PadY: 1} }
+
+// Inner is the width body lines should be, on a screen w wide.
+func (m Modal) Inner(w int) int { return m.panel().Inner(min(w-4, cmpOr(m.Width, 64)+6)) }
+
+// Render draws the modal for a screen w wide.
+func (m Modal) Render(w int) string {
+	inner := m.Inner(w)
+	lines := []string{m.Title.Render(inner, nil), ""}
+	lines = append(lines, m.Body...)
+	if len(m.Keys) > 0 {
+		lines = append(lines, "", Hints(m.Keys...).Render(inner, nil))
+	}
+	return m.panel().Render(lines, inner+6)
+}
+
+// Center places box in the middle of a w×h screen, in front (z) of the rest.
+func Center(box string, w, h, z int, id string) *lipgloss.Layer {
+	x := max(0, (w-lipgloss.Width(box))/2)
+	y := max(1, (h-lipgloss.Height(box))/2)
+	return lipgloss.NewLayer(box).X(x).Y(y).Z(z).ID(id)
+}
+
+// Empty is the line a list shows when there's nothing in it.
+func Empty(text string, w int) string { return L(S("  "+text, Dim)).Render(w, nil) }
+
+// Failed is the line a screen shows when it couldn't load.
+func Failed(err error, w int) string { return L(S("  ✗ "+err.Error(), FgS(Red))).Render(w, nil) }
+
+// Divider is a vertical rule h lines tall, between side-by-side panes.
+func Divider(h int) string {
+	return strings.TrimSuffix(strings.Repeat(FgS(Border).Render("│")+"\n", max(0, h)), "\n")
+}

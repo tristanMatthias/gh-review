@@ -2,7 +2,6 @@ package conversation
 
 import (
 	"fmt"
-	"image/color"
 	"slices"
 	"strings"
 	"time"
@@ -48,28 +47,8 @@ func (r row) height() int {
 	return h
 }
 
-// tree draws the guide columns for a nested row: ancestors' stems, then this
-// row's own branch (header line) or continuation (body lines).
-func (r row) tree(header bool) ui.Line {
-	if r.depth == 0 {
-		return nil
-	}
-	var b strings.Builder
-	for _, s := range r.stems {
-		b.WriteString(map[bool]string{true: "│  ", false: "   "}[s])
-	}
-	switch {
-	case header && r.last:
-		b.WriteString("└─ ")
-	case header:
-		b.WriteString("├─ ")
-	case r.last:
-		b.WriteString("   ")
-	default:
-		b.WriteString("│  ")
-	}
-	return ui.L(ui.S(b.String(), ui.FgS(ui.Border)))
-}
+// tree draws the guide columns for a nested row (see ui.TreeGuide).
+func (r row) tree(header bool) ui.Line { return ui.TreeGuide(r.depth, r.stems, r.last, header) }
 
 // emoji is what the entry is, then its state (if any): "🧵 🟡".
 func emoji(it item) string {
@@ -198,8 +177,8 @@ func (m *Model) buildRows(keep rowKey) {
 		rows[len(rows)-1].end = !m.collapsed(m.items[idx]) || !nextFolded
 	}
 
-	m.rows, m.starts = rows, m.starts[:0]
-	exact, entry, line := -1, 0, 0
+	m.rows = rows
+	exact, entry := -1, 0
 	for i, r := range rows {
 		key := m.items[r.item].key
 		switch {
@@ -208,15 +187,13 @@ func (m *Model) buildRows(keep rowKey) {
 		case r.reply == 0 && key == keep.key:
 			entry = i // fallback if the reply was folded away
 		}
-		m.starts = append(m.starts, line)
-		line += r.height()
 	}
-	m.total = line
 	if exact < 0 {
 		exact = entry
 	}
-	m.cursor = max(0, min(exact, len(m.rows)-1))
-	m.follow()
+	m.list.Resize(m.listH())
+	m.list.Layout(len(rows), func(i int) int { return rows[i].height() })
+	m.list.Set(exact)
 }
 
 type rowKey struct {
@@ -227,55 +204,6 @@ type rowKey struct {
 func (m *Model) listTop() int { return 2 } // chips, blank
 func (m *Model) listH() int   { return max(1, m.h-m.listTop()) }
 
-// follow scrolls so the cursor row is fully visible.
-func (m *Model) follow() {
-	if len(m.rows) == 0 {
-		m.loff = 0
-		return
-	}
-	top := m.starts[m.cursor]
-	bottom := top + m.rows[m.cursor].height()
-	if top < m.loff {
-		m.loff = top
-	}
-	if bottom > m.loff+m.listH() {
-		m.loff = bottom - m.listH()
-	}
-	m.clampList()
-}
-
-func (m *Model) clampList() { m.loff = max(0, min(m.loff, m.total-m.listH())) }
-
-func (m *Model) move(d int) {
-	if len(m.rows) == 0 {
-		return
-	}
-	m.cursor = max(0, min(m.cursor+d, len(m.rows)-1))
-	m.follow()
-}
-
-// rowAt maps a list line to the row covering it.
-func (m *Model) rowAt(line int) int {
-	i, ok := slices.BinarySearch(m.starts, line)
-	if !ok {
-		i--
-	}
-	return max(0, min(i, len(m.rows)-1))
-}
-
-// wheel scrolls by lines, dragging the cursor along only if it leaves view.
-func (m *Model) wheel(d int) {
-	m.loff += d
-	m.clampList()
-	top, bottom := m.loff, m.loff+m.listH()
-	for m.cursor < len(m.rows)-1 && m.starts[m.cursor] < top {
-		m.cursor++
-	}
-	for m.cursor > 0 && m.starts[m.cursor]+m.rows[m.cursor].height() > bottom {
-		m.cursor--
-	}
-}
-
 // ---- view ----
 
 func (m *Model) viewList() *lipgloss.Layer {
@@ -283,18 +211,12 @@ func (m *Model) viewList() *lipgloss.Layer {
 	root.AddLayers(m.filterChips()...)
 
 	w := m.w - 2
-	var lines []string
-	if len(m.rows) == 0 {
-		lines = append(lines, ui.L(ui.S("  nothing matches this filter ✨", ui.Dim)).Render(w, nil))
-	}
-	first := m.rowAt(m.loff)
-	for i := first; i < len(m.rows) && m.starts[i] < m.loff+m.listH(); i++ {
-		lines = append(lines, m.renderRow(i, w)...)
-	}
+	body := ui.Empty("nothing matches this filter ✨", w)
 	if len(m.rows) > 0 {
-		lines = lines[min(len(lines), m.loff-m.starts[first]):]
+		m.list.Resize(m.listH())
+		body = m.list.View(w, func(i int, _ bool) []string { return m.renderRow(i, w) })
 	}
-	root.AddLayers(lipgloss.NewLayer(ui.FitLines(lines, w, m.listH())).X(1).Y(m.listTop()).ID(ui.Zone("clist", 0)))
+	root.AddLayers(lipgloss.NewLayer(body).X(1).Y(m.listTop()).ID(ui.Zone("clist", 0)))
 	return root
 }
 
@@ -302,11 +224,7 @@ func (m *Model) renderRow(i, w int) []string {
 	r := m.rows[i]
 	it := m.items[r.item]
 	cw := w - 1 - iconW // accent bar, icon column
-	var bg color.Color
-	bar := ui.S(" ", lipgloss.NewStyle())
-	if i == m.cursor {
-		bg, bar = ui.BgSelect, ui.S("▌", ui.FgS(ui.Blue))
-	}
+	bg, bar := ui.Selected(i == m.list.Cursor)
 	lead := func(icon ui.Line) string { return ui.L(bar).Render(1, bg) + icon.Render(iconW, bg) }
 	// top-level entries put their emoji in the icon column; nested ones inline
 	head := func() (string, ui.Line) {
@@ -352,23 +270,15 @@ func (m *Model) renderRow(i, w int) []string {
 }
 
 func (m *Model) filterChips() []*lipgloss.Layer {
-	var out []*lipgloss.Layer
-	x := 1
-	for i, f := range filters {
+	t := ui.Tabs{Zone: "cfilter", Active: m.filter, Accent: ui.Magenta}
+	for _, f := range filters {
 		n := 0
 		for _, it := range m.items {
 			if f.Match(it) {
 				n++
 			}
 		}
-		label := ui.L(ui.S(" "+f.Title+" ", ui.Soft), ui.S(fmt.Sprintf("%d ", n), ui.Dim))
-		bg := color.Color(ui.BgRaised)
-		if i == m.filter {
-			label = ui.L(ui.S(" "+f.Title+" ", ui.FgS(ui.Bg).Bold(true)), ui.S(fmt.Sprintf("%d ", n), ui.FgS(ui.BgRaised)))
-			bg = ui.Magenta
-		}
-		out = append(out, lipgloss.NewLayer(label.Render(label.Width(), bg)).X(x).ID(ui.Zone("cfilter", i)))
-		x += label.Width() + 1
+		t.Items = append(t.Items, ui.Tab{Title: f.Title, Count: n})
 	}
-	return out
+	return t.Layers(1, 0)
 }

@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/update"
@@ -89,28 +88,23 @@ func (m *Model) updateDone(msg updateDoneMsg) tea.Cmd {
 
 // updateView renders the modal: header, scrollable release notes, key hints.
 func updateView(u *updatePrompt, w, h int) string {
-	inner := min(w-8, 90)
+	m := ui.Modal{Edge: ui.Green, Width: 90,
+		Title: ui.L(ui.S("⬆  ", ui.FgS(ui.Green)), ui.S("gh-review "+u.rel.Tag+" is available", ui.Title), ui.S("  · you have "+update.Version(), ui.Dim)),
+		Keys:  []ui.Hint{{Key: "u", Label: "upgrade & restart"}, {Key: "s", Label: "skip this version"}, {Key: "esc", Label: "later"}}}
 	notes := strings.TrimSpace(u.rel.Notes)
 	if notes == "" {
 		notes = "_No release notes._"
 	}
-	lines := strings.Split(ui.Markdown(notes, inner), "\n")
+	lines := strings.Split(ui.Markdown(notes, m.Inner(w)), "\n")
 	room := max(3, h-14)
 	u.scroll = min(u.scroll, max(0, len(lines)-room))
-	more := len(lines) > room
-	lines = lines[u.scroll:min(len(lines), u.scroll+room)]
-
-	head := ui.L(ui.S("⬆  ", ui.FgS(ui.Green)), ui.S("gh-review "+u.rel.Tag+" is available", ui.Title),
-		ui.S("  · you have "+update.Version(), ui.Dim))
-	key := func(k string) ui.Seg { return ui.S(k, ui.FgS(ui.Blue).Bold(true)) }
-	foot := ui.L(key("u"), ui.S(" upgrade & restart  ", ui.Dim), key("s"), ui.S(" skip this version  ", ui.Dim),
-		key("esc"), ui.S(" later", ui.Dim))
-	if more {
-		foot = append(foot, ui.S("  ·  ", ui.FgS(ui.Border)), key("j/k"), ui.S(" scroll", ui.Dim))
+	if len(lines) > room {
+		m.Keys = append(m.Keys, ui.Hint{Key: "j/k", Label: "scroll"})
 	}
+	m.Body = lines[u.scroll:min(len(lines), u.scroll+room)]
 	if u.busy {
-		foot = ui.L(ui.S("Installing "+u.rel.Tag+"…", ui.FgS(ui.Yellow)))
+		m.Keys = nil
+		m.Body = append(m.Body, "", ui.L(ui.S("Installing "+u.rel.Tag+"…", ui.FgS(ui.Yellow))).Render(m.Inner(w), nil))
 	}
-	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ui.Green).Padding(1, 2).MaxWidth(w)
-	return box.Render(head.Render(inner, nil) + "\n\n" + strings.Join(lines, "\n") + "\n\n" + foot.Render(inner, nil))
+	return m.Render(w)
 }

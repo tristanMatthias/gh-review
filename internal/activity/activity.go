@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"charm.land/bubbles/v2/spinner"
-	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -104,16 +103,14 @@ type Model struct {
 	rows     []row
 	folded   map[string]bool // pull request or conversation ID → folded away
 	showDone bool
-	scroll   ui.Scroll
+	list     ui.List
 
 	// selection: shift+j/k picks a run of comments to mark at once
 	sel    map[string]bool
 	base   map[string]bool // what was picked before this run
 	anchor int             // the row the run started on, -1 when none
 
-	search    textinput.Model
-	searching bool
-	query     string
+	search ui.Search
 
 	loading bool
 	err     error
@@ -125,25 +122,17 @@ type Model struct {
 var showDoneSetting = statedir.Setting[bool]{Key: "activity.showDone"}
 
 func New(c *gh.Client) *Model {
-	in := ui.TextInput()
-	in.Prompt = "/"
-	in.Placeholder = "search comments, people, files and pull requests"
-	return &Model{gh: c, loading: true, folded: map[string]bool{}, sel: map[string]bool{}, anchor: -1, search: in,
+	return &Model{gh: c, loading: true, folded: map[string]bool{}, sel: map[string]bool{}, anchor: -1,
+		search:   ui.NewSearch("search", "comments, people, files and pull requests"),
 		showDone: showDoneSetting.Get(false),
 		spin:     spinner.New(spinner.WithSpinner(spinner.MiniDot), spinner.WithStyle(ui.FgS(ui.Blue)))}
 }
 
-var keys = ui.Keymap[*Model]{
-	{Keys: []string{"j", "down"}, Label: "j/k", Help: "move", Icon: "↕️", Doc: "Moves through the list, pull requests and comments alike.", Do: func(m *Model) tea.Cmd { m.move(1); return nil }},
-	{Keys: []string{"k", "up"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1); return nil }},
+var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "list, pull requests and comments alike", (*Model).clearSel), ui.Keymap[*Model]{
 	{Keys: []string{"J", "shift+down"}, Label: "J/K", Help: "select", Icon: "☑️", Shot: "activity-select", ShotSetup: []string{"j"}, ShotThen: []string{"J", "J"},
 		Doc: "Holding shift, picks a run of comments, skipping over the pull requests between them, so `v` and `x` mark them all at once. Moving without shift, or `esc`, lets go.",
 		Do:  func(m *Model) tea.Cmd { m.extend(1); return nil }},
 	{Keys: []string{"K", "shift+up"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.extend(-1); return nil }},
-	{Keys: []string{"ctrl+d", "pgdown"}, Label: "^d/^u", Help: "half page", Icon: "⏬", Doc: "Moves half a screen at a time. `ctrl+u` goes back up.", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(m.listRows() / 2); return nil }},
-	{Keys: []string{"ctrl+u", "pgup"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-m.listRows() / 2); return nil }},
-	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Icon: "⏫", Doc: "Jumps to the top or the bottom of the list.", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1 << 20); return nil }},
-	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(1 << 20); return nil }},
 	{Keys: []string{"]"}, Label: "]/[", Help: "next PR", Icon: "⏭️", Hidden: true, Doc: "Jumps to the next pull request in the list. `[` goes back.", Do: func(m *Model) tea.Cmd { m.nextGroup(1); return nil }},
 	{Keys: []string{"["}, Hidden: true, Do: func(m *Model) tea.Cmd { m.nextGroup(-1); return nil }},
 	{Keys: []string{"v"}, Help: "viewed", Icon: "👀", When: (*Model).hasSelection, Do: (*Model).toggleViewed, Shot: "activity-viewed",
@@ -161,17 +150,13 @@ var keys = ui.Keymap[*Model]{
 	}, Doc: "Shows what's done as well, struck through, or hides it again. gh-review remembers this choice."},
 	{Keys: []string{"space", "z"}, Help: "fold", Icon: "📁", When: (*Model).hasSelection, Do: (*Model).toggleFold, Shot: "activity-fold", ShotSetup: []string{"j"},
 		Doc: "Folds the replies under a comment away, or a whole pull request on its line. Press again to unfold."},
-	{Keys: []string{"/"}, Help: "search", Icon: "🔎", Shot: "activity-search", ShotType: "mira", Do: func(m *Model) tea.Cmd {
-		m.searching = true
-		m.search.SetValue(m.query)
-		m.search.CursorEnd()
-		return m.search.Focus()
-	}, Doc: "Narrows the list as you type, to comments whose text, author or file matches, and pull requests whose title or number does. `enter` keeps the search, `esc` clears it."},
-	{Keys: []string{"esc"}, Hidden: true, When: func(m *Model) bool { return len(m.sel) > 0 || m.query != "" }, Do: func(m *Model) tea.Cmd {
+	{Keys: []string{"/"}, Help: "search", Icon: "🔎", Shot: "activity-search", ShotType: "mira", Do: func(m *Model) tea.Cmd { cmd := m.search.Open(); m.resize(); return cmd }, Doc: "Narrows the list as you type, to comments whose text, author or file matches, and pull requests whose title or number does. `enter` keeps the search, `esc` clears it."},
+	{Keys: []string{"esc"}, Hidden: true, When: func(m *Model) bool { return len(m.sel) > 0 || m.search.Query() != "" }, Do: func(m *Model) tea.Cmd {
 		if len(m.sel) > 0 {
 			m.clearSel()
 		} else {
-			m.query = ""
+			m.search.Clear()
+			m.resize()
 			m.layout(m.curKey())
 		}
 		return nil
@@ -183,7 +168,7 @@ var keys = ui.Keymap[*Model]{
 	{Keys: []string{"o"}, Help: "browser", Icon: "🌐", Doc: "Opens the comment, or the pull request, on github.com.", When: (*Model).hasSelection, Do: func(m *Model) tea.Cmd { u, _ := m.Link(); return browse(u) }},
 	{Keys: []string{"R"}, Help: "refresh", Icon: "🔄", Doc: "Reloads the list now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
 	{Keys: []string{"q"}, Help: "quit", Icon: "🚪", Doc: "Quits gh-review.", Do: func(*Model) tea.Cmd { return tea.Quit }},
-}
+}...)
 
 func browse(u string) tea.Cmd {
 	return func() tea.Msg {
@@ -242,47 +227,32 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.spin, cmd = m.spin.Update(msg)
 		return cmd
 	case tea.KeyPressMsg:
-		if m.searching {
-			return m.typeSearch(msg)
+		if m.search.Typing() {
+			cmd, changed := m.search.Update(msg)
+			m.resize()
+			if changed {
+				m.layout(m.curKey())
+			}
+			return cmd
 		}
 		cmd, _ := keys.Handle(m, msg)
 		return cmd
 	case ui.ClickMsg:
 		if msg.Kind == "afeed" {
 			m.clearSel()
-			m.scroll.Set(m.scroll.Offset+msg.Y, len(m.rows), m.listRows())
+			m.list.Click(msg.Y)
 			if msg.Double {
 				return m.open()
 			}
 		}
 	case ui.WheelMsg:
-		m.scroll.Wheel(msg.Delta, len(m.rows), m.listRows())
-		m.scroll.Cursor = max(m.scroll.Offset, min(m.scroll.Cursor, m.scroll.Offset+m.listRows()-1))
+		m.list.Wheel(msg.Delta)
 	}
-	if m.searching {
-		var cmd tea.Cmd
-		m.search, cmd = m.search.Update(msg)
+	if m.search.Typing() { // the cursor's blink
+		cmd, _ := m.search.Update(msg)
 		return cmd
 	}
 	return nil
-}
-
-func (m *Model) typeSearch(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "esc":
-		m.query = ""
-		fallthrough
-	case "enter":
-		m.searching = false
-		m.search.Blur()
-		m.layout(m.curKey())
-		return nil
-	}
-	var cmd tea.Cmd
-	m.search, cmd = m.search.Update(msg)
-	m.query = m.search.Value()
-	m.layout(m.curKey())
-	return cmd
 }
 
 // ---- state ----
@@ -371,27 +341,24 @@ func (m *Model) rebuildKeeping(keep string) {
 
 // matches is whether the search finds the item.
 func (m *Model) matches(it item) bool {
-	q := strings.ToLower(m.query)
-	hay := "@" + it.Author + " " + it.Body
 	if it.Thread != nil {
-		hay += " " + it.Thread.Path
+		return m.search.Match("@"+it.Author, it.Body, it.Thread.Path)
 	}
-	return strings.Contains(strings.ToLower(hay), q)
+	return m.search.Match("@"+it.Author, it.Body)
 }
 
 func (m *Model) prMatches(pr gh.PullRequest) bool {
-	q := strings.ToLower(m.query)
-	return strings.Contains(strings.ToLower(fmt.Sprintf("%s#%d %s", pr.Repo, pr.Number, pr.Title)), q)
+	return m.search.Match(fmt.Sprintf("%s#%d", pr.Repo, pr.Number), pr.Title)
 }
 
 // layout is the rows shown: each pull request with something on your list
 // (or anything, with done shown), then its conversations unless folded.
 func (m *Model) layout(keep string) {
-	was := m.scroll.Cursor
+	was := m.list.Cursor
 	m.anchor = -1
 	m.rows = m.rows[:0]
 	for gi, g := range m.groups {
-		all := m.query == "" || m.prMatches(g.pr)
+		all := m.prMatches(g.pr)
 		shown := func(i int) bool {
 			it := g.items[i]
 			return (m.showDone || it.status != done) && (all || m.matches(it))
@@ -426,7 +393,8 @@ func (m *Model) layout(keep string) {
 			cursor = i
 		}
 	}
-	m.scroll.Set(cursor, len(m.rows), m.listRows())
+	m.list.Layout(len(m.rows), nil)
+	m.list.Set(cursor)
 }
 
 func (m *Model) keyOf(r row) string {
@@ -440,16 +408,11 @@ func (m *Model) curKey() string {
 	if !m.hasSelection() {
 		return ""
 	}
-	return m.keyOf(m.rows[m.scroll.Cursor])
+	return m.keyOf(m.rows[m.list.Cursor])
 }
 
-func (m *Model) move(d int) {
-	m.clearSel()
-	m.scroll.Move(d, len(m.rows), m.listRows())
-}
-
-func (m *Model) hasSelection() bool { return m.scroll.Cursor < len(m.rows) }
-func (m *Model) cur() row           { return m.rows[m.scroll.Cursor] }
+func (m *Model) hasSelection() bool { return m.list.Cursor < len(m.rows) }
+func (m *Model) cur() row           { return m.rows[m.list.Cursor] }
 func (m *Model) onItem() bool       { return m.hasSelection() && m.cur().item >= 0 }
 
 func (m *Model) curItem() *item {
@@ -459,9 +422,9 @@ func (m *Model) curItem() *item {
 
 func (m *Model) nextGroup(d int) {
 	m.clearSel()
-	for i := m.scroll.Cursor + d; i >= 0 && i < len(m.rows); i += d {
+	for i := m.list.Cursor + d; i >= 0 && i < len(m.rows); i += d {
 		if m.rows[i].item < 0 {
-			m.scroll.Set(i, len(m.rows), m.listRows())
+			m.list.Set(i)
 			return
 		}
 	}
@@ -472,16 +435,16 @@ func (m *Model) nextGroup(d int) {
 func (m *Model) extend(d int) {
 	if m.anchor < 0 {
 		m.base = maps.Clone(m.sel)
-		m.anchor = m.scroll.Cursor
+		m.anchor = m.list.Cursor
 	}
-	for i := m.scroll.Cursor + d; i >= 0 && i < len(m.rows); i += d {
+	for i := m.list.Cursor + d; i >= 0 && i < len(m.rows); i += d {
 		if m.rows[i].item >= 0 {
-			m.scroll.Set(i, len(m.rows), m.listRows())
+			m.list.Set(i)
 			break
 		}
 	}
 	m.sel = maps.Clone(m.base)
-	lo, hi := min(m.anchor, m.scroll.Cursor), max(m.anchor, m.scroll.Cursor)
+	lo, hi := min(m.anchor, m.list.Cursor), max(m.anchor, m.list.Cursor)
 	for i := lo; i <= hi; i++ {
 		if r := m.rows[i]; r.item >= 0 && !r.context {
 			m.sel[m.keyOf(r)] = true
@@ -774,8 +737,7 @@ func (m *Model) write(done string, f func() error) tea.Cmd {
 
 // ---- view ----
 
-func (m *Model) SetSize(w, h int) { m.w, m.h = w, h }
-func (m *Model) Crumb() string    { return "activity" }
+func (m *Model) Crumb() string { return "activity" }
 
 // Shots: the list itself, then the tagged keys.
 func (m *Model) Shots() []ui.Shot {
@@ -785,88 +747,72 @@ func (m *Model) Shots() []ui.Shot {
 		keys.Shots(m)...)
 }
 
-func (m *Model) Typing() bool           { return m.searching }
+func (m *Model) Typing() bool           { return m.search.Typing() }
 func (m *Model) Help() []ui.HelpSection { return []ui.HelpSection{keys.Section(m, "Activity")} }
 
 const headerH = 4
 
+func (m *Model) SetSize(w, h int) { m.w, m.h = w, h; m.search.SetWidth(w - 2); m.resize() }
+
+// resize fits the list under the header and the search box, if shown.
+func (m *Model) resize() { m.list.Resize(m.h - m.listTop()) }
+
 func (m *Model) listTop() int {
-	if m.searching || m.query != "" {
-		return headerH + 1
+	if m.search.Shown() {
+		return headerH + m.search.Height()
 	}
 	return headerH
 }
-func (m *Model) listRows() int { return max(1, m.h-m.listTop()) }
 
 func (m *Model) View() *lipgloss.Layer {
 	root := lipgloss.NewLayer(strings.Repeat("\n", max(0, m.h-1)))
 	w := m.w - 2
 	root.AddLayers(lipgloss.NewLayer(m.header(w)).X(1))
-	if m.searching || m.query != "" {
-		line := " " + m.search.View()
-		if !m.searching {
-			line = ui.L(ui.S(" /"+m.query, ui.Accent), ui.S("   esc clears", ui.Dim)).Render(w, nil)
-		}
-		root.AddLayers(lipgloss.NewLayer(line).X(1).Y(headerH))
+	if m.search.Shown() {
+		root.AddLayers(lipgloss.NewLayer(m.search.View(w)).X(1).Y(headerH))
 	}
-	var lines []string
+	var body string
 	switch {
 	case m.err != nil:
-		lines = append(lines, ui.L(ui.S("  ✗ "+m.err.Error(), ui.FgS(ui.Red))).Render(w, nil))
+		body = ui.Failed(m.err, w)
 	case m.loading && len(m.groups) == 0:
-		lines = ui.SkelTree(w, min(m.listRows(), 16), m.listTop())
-	case len(m.rows) == 0 && m.query != "":
-		lines = append(lines, "", ui.L(ui.S("  nothing matches", ui.Dim)).Render(w, nil))
+		body = strings.Join(ui.SkelTree(w, min(m.list.Height(), 16), m.listTop()), "\n")
+	case len(m.rows) == 0 && m.search.Query() != "":
+		body = "\n" + ui.Empty("nothing matches", w)
 	case len(m.rows) == 0:
-		lines = append(lines, "", ui.L(ui.S("  all done ✨  nothing on your list", ui.Dim)).Render(w, nil))
+		body = "\n" + ui.Empty("all done ✨  nothing on your list", w)
+	default:
+		body = m.list.View(w, func(i int, sel bool) []string { return []string{m.line(m.rows[i], sel, w)} })
 	}
-	from, to := m.scroll.Window(len(m.rows), m.listRows())
-	for i := from; i < to; i++ {
-		lines = append(lines, m.line(m.rows[i], i == m.scroll.Cursor, w))
-	}
-	return root.AddLayers(lipgloss.NewLayer(ui.FitLines(lines, w, m.h-m.listTop())).X(1).Y(m.listTop()).ID(ui.Zone("afeed", 0)))
+	return root.AddLayers(lipgloss.NewLayer(body).X(1).Y(m.listTop()).ID(ui.Zone("afeed", 0)))
 }
 
-// header is the box on top: how many are left, and a bar of how far
+// header is the panel on top: how many are left, and a bar of how far
 // through it all you are.
 func (m *Model) header(w int) string {
 	n := m.count()
 	total := n[todo] + n[viewed] + n[done]
-	inner := max(10, w-4)
+	panel := ui.Panel{PadX: 1}
+	inner := panel.Inner(w)
 
-	big, small, bg := fmt.Sprint(n[todo]), "to do", color.Color(ui.Blue)
+	metric := ui.Metric{Value: fmt.Sprint(n[todo]), Label: "to do", Color: ui.Blue}
 	if n[todo] == 0 {
-		big, small, bg = "✓", "all done", ui.Green
+		metric = ui.Metric{Value: "✓", Label: "all done", Color: ui.Green}
 	}
-	mw := max(lipgloss.Width(big), len(small)) + 4
-	centre := func(t string, st lipgloss.Style) string {
-		pad := (mw - lipgloss.Width(t)) / 2
-		return ui.L(ui.S(strings.Repeat(" ", pad)+t, st)).Render(mw, bg)
-	}
-	metric := []string{centre(big, ui.FgS(ui.Bg).Bold(true)), centre(small, ui.FgS(ui.Bg))}
+	mw, block := metric.Width(), metric.Lines()
+	rw := inner - mw - 2
 
 	pct := 0
 	if total > 0 {
 		pct = n[done] * 100 / total
 	}
-	label := ui.L(ui.S(fmt.Sprintf(" %3d%%", pct), ui.Bold), ui.S(" done", ui.Dim))
-	bw := max(4, inner-mw-2-label.Width())
-	cells := func(k int) int {
-		if total == 0 {
-			return 0
-		}
-		return (bw*k + total/2) / total
-	}
-	d, v := cells(n[done]), cells(n[done]+n[viewed])
+	parts := []ui.Part{{N: n[done], Color: ui.Green, Label: "done"}, {N: n[viewed], Color: ui.Yellow, Label: "viewed"}, {N: n[todo], Color: ui.Blue, Label: "to do"}}
 	if total == 0 {
-		d, v = bw, bw // nothing at all: a full green bar
+		parts[0].N = 1 // nothing at all: a full green bar
 	}
-	bar := ui.L(ui.S(strings.Repeat("█", d), ui.FgS(ui.Green)), ui.S(strings.Repeat("█", v-d), ui.FgS(ui.Yellow)),
-		ui.S(strings.Repeat("░", bw-v), ui.FgS(ui.Blue)))
-
-	legend := ui.L(ui.S("● ", ui.FgS(ui.Blue)), ui.S(fmt.Sprint(n[todo]), ui.Bold), ui.S(" to do   ", ui.Soft),
-		ui.S("● ", ui.FgS(ui.Yellow)), ui.S(fmt.Sprint(n[viewed]), ui.Bold), ui.S(" viewed   ", ui.Soft),
-		ui.S("● ", ui.FgS(ui.Green)), ui.S(fmt.Sprint(n[done]), ui.Bold), ui.S(" done", ui.Soft),
+	label := ui.L(ui.S(fmt.Sprintf(" %3d%%", pct), ui.Bold), ui.S(" done", ui.Dim))
+	bar := ui.Progress(parts, max(4, rw-label.Width()))
+	legend := append(ui.Legend([]ui.Part{parts[2], parts[1], {N: n[done], Color: ui.Green, Label: "done"}}),
 		ui.S(fmt.Sprintf("   · %s across %s", plural(total, "comment", ""), plural(len(m.groups), "open PR", "")), ui.Dim))
 	right := ui.L(ui.S(map[bool]string{true: "H hide done", false: "H show done"}[m.showDone], ui.Dim))
 	if m.loading && len(m.groups) > 0 {
@@ -875,14 +821,15 @@ func (m *Model) header(w int) string {
 	if len(m.sel) > 0 {
 		right = ui.L(ui.S(plural(len(m.sel), "comment", "picked"), ui.FgS(ui.Magenta).Bold(true)), ui.S(" · v / x marks them", ui.Dim))
 	}
-	rw := inner - mw - 2
-	if m.loading && len(m.groups) == 0 { // the same box, its contents still to come
-		metric = []string{ui.SkelBar(mw, 1), ui.SkelBar(mw, 2)}
+	if m.loading && len(m.groups) == 0 { // the same panel, its contents still to come
+		block = [2]string{ui.SkelBar(mw, 1), ui.SkelBar(mw, 2)}
 		bar, label = ui.L(ui.S(ui.SkelBar(rw, 1), lipgloss.NewStyle())), nil
 		legend, right = ui.L(ui.S(ui.SkelText(rw*2/3, 2), lipgloss.NewStyle())), nil
 	}
-	body := metric[0] + "  " + ui.Spread(bar, label, rw, nil) + "\n" + metric[1] + "  " + ui.Spread(legend, right, rw, nil)
-	return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ui.Border).Padding(0, 1).Render(body)
+	return panel.Render([]string{
+		block[0] + "  " + ui.Spread(bar, label, rw, nil),
+		block[1] + "  " + ui.Spread(legend, right, rw, nil),
+	}, w)
 }
 
 var marks = map[status]ui.Seg{
@@ -892,12 +839,10 @@ var marks = map[status]ui.Seg{
 }
 
 func (m *Model) line(r row, cursor bool, w int) string {
-	var bg color.Color
-	bar := ui.S(" ", lipgloss.NewStyle())
+	bg, bar := ui.Selected(cursor)
 	picked := r.item >= 0 && m.sel[m.keyOf(r)]
 	switch {
 	case cursor:
-		bg, bar = ui.BgSelect, ui.S("▌", ui.FgS(ui.Blue))
 	case picked:
 		bg, bar = ui.BgRaised, ui.S("▌", ui.FgS(ui.Magenta))
 	}

@@ -1,0 +1,174 @@
+package ui
+
+import (
+	"image/color"
+	"slices"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// List is a cursor over rows, each one or more lines tall, seen through a
+// window. Every list in the app (inbox, activity, conversation, file tree,
+// checks) is one: they all move, scroll, wheel and click alike.
+//
+//	m.list.Layout(len(rows), nil)                 // rows one line each
+//	m.list.Layout(len(rows), func(i int) int {…}) // or of varying height
+//	m.list.Resize(h)                              // the window, on SetSize
+//	view := m.list.View(w, func(i int, sel bool) []string { … })
+//
+// with ListKeys for j/k, ctrl+d/u and g/G, and Click/Wheel for the mouse.
+type List struct {
+	Cursor int
+	off    int   // first line in the window
+	starts []int // the line each row starts on
+	total  int   // lines in all
+	h      int   // window height
+}
+
+// Layout sets the rows: n of them, height(i) lines each (nil: one line).
+// Call it whenever they change; the cursor stays put, clamped.
+func (l *List) Layout(n int, height func(int) int) {
+	l.starts, l.total = l.starts[:0], 0
+	for i := range n {
+		l.starts = append(l.starts, l.total)
+		if height == nil {
+			l.total++
+		} else {
+			l.total += max(1, height(i))
+		}
+	}
+	l.Set(l.Cursor)
+}
+
+// Resize sets the window's height.
+func (l *List) Resize(h int) { l.h = max(1, h); l.follow() }
+
+func (l *List) Len() int    { return len(l.starts) }
+func (l *List) Height() int { return l.h }
+func (l *List) Empty() bool { return len(l.starts) == 0 }
+
+// Move moves the cursor d rows; Set puts it on row i. Both scroll it into view.
+func (l *List) Move(d int) { l.Set(l.Cursor + d) }
+func (l *List) Set(i int) {
+	l.Cursor = max(0, min(i, len(l.starts)-1))
+	l.follow()
+}
+
+// Page is about half the window's worth of rows, for ctrl+d/u.
+func (l *List) Page() int {
+	if len(l.starts) == 0 {
+		return 1
+	}
+	return max(1, l.h/2*len(l.starts)/max(1, l.total))
+}
+
+func (l *List) height(i int) int {
+	if i+1 < len(l.starts) {
+		return l.starts[i+1] - l.starts[i]
+	}
+	return l.total - l.starts[i]
+}
+
+// follow scrolls so the cursor's row is in view, with a little context
+// around it when rows are single lines.
+func (l *List) follow() {
+	if len(l.starts) == 0 {
+		l.off = 0
+		return
+	}
+	margin := 0
+	if l.total == len(l.starts) {
+		margin = min(3, l.h/4)
+	}
+	top, bottom := l.starts[l.Cursor]-margin, l.starts[l.Cursor]+l.height(l.Cursor)+margin
+	if top < l.off {
+		l.off = top
+	}
+	if bottom > l.off+l.h {
+		l.off = bottom - l.h
+	}
+	l.clamp()
+}
+
+func (l *List) clamp() { l.off = max(0, min(l.off, l.total-l.h)) }
+
+// At is the row under line y of the window.
+func (l *List) At(y int) int {
+	i, ok := slices.BinarySearch(l.starts, l.off+y)
+	if !ok {
+		i--
+	}
+	return max(0, min(i, len(l.starts)-1))
+}
+
+// Click puts the cursor on the row under line y of the window, and says which.
+func (l *List) Click(y int) int {
+	l.Cursor = l.At(y)
+	return l.Cursor
+}
+
+// Wheel scrolls by lines, taking the cursor along only if it leaves view.
+func (l *List) Wheel(d int) {
+	l.off += d
+	l.clamp()
+	for l.Cursor < len(l.starts)-1 && l.starts[l.Cursor] < l.off {
+		l.Cursor++
+	}
+	for l.Cursor > 0 && l.starts[l.Cursor]+l.height(l.Cursor) > l.off+l.h {
+		l.Cursor--
+	}
+}
+
+// Visible is the rows in the window, [from, to).
+func (l *List) Visible() (from, to int) {
+	if len(l.starts) == 0 {
+		return 0, 0
+	}
+	from, to = l.At(0), l.At(l.h-1)+1
+	return from, to
+}
+
+// View draws the window w wide: render gives each visible row's lines.
+func (l *List) View(w int, render func(i int, selected bool) []string) string {
+	var lines []string
+	from, to := l.Visible()
+	for i := from; i < to; i++ {
+		lines = append(lines, render(i, i == l.Cursor)...)
+	}
+	if from < len(l.starts) {
+		lines = lines[min(len(lines), l.off-l.starts[from]):]
+	}
+	return FitLines(lines, w, l.h)
+}
+
+// ListKeys are a list's movement keys, documented for the noun it lists
+// ("pull requests"). after, if given, runs after every move.
+func ListKeys[T any](list func(T) *List, noun string, after ...func(T)) Keymap[T] {
+	move := func(d func(*List) int) func(T) tea.Cmd {
+		return func(t T) tea.Cmd {
+			l := list(t)
+			l.Move(d(l))
+			for _, f := range after {
+				f(t)
+			}
+			return nil
+		}
+	}
+	return Keymap[T]{
+		{Keys: []string{"j", "down"}, Label: "j/k", Help: "move", Icon: "↕️", Doc: "Moves through the " + noun + ". The arrow keys work too.", Do: move(func(*List) int { return 1 })},
+		{Keys: []string{"k", "up"}, Hidden: true, Do: move(func(*List) int { return -1 })},
+		{Keys: []string{"ctrl+d", "pgdown"}, Label: "^d/^u", Help: "half page", Icon: "⏬", Hidden: true, Doc: "Moves half a screen at a time. `ctrl+u` goes back up.", Do: move((*List).Page)},
+		{Keys: []string{"ctrl+u", "pgup"}, Hidden: true, Do: move(func(l *List) int { return -l.Page() })},
+		{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Icon: "⏫", Hidden: true, Doc: "Jumps to the top of the " + noun + " with `g`, or the bottom with `G`.", Do: move(func(*List) int { return -1 << 30 })},
+		{Keys: []string{"G", "end"}, Hidden: true, Do: move(func(*List) int { return 1 << 30 })},
+	}
+}
+
+// Selected is how a list row shows the cursor: its background, and the
+// bar at its left edge ("▌" when selected, blank otherwise).
+func Selected(sel bool) (color.Color, Seg) {
+	if sel {
+		return BgSelect, S("▌", FgS(Blue))
+	}
+	return nil, Gap(1)
+}

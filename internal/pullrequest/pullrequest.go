@@ -235,24 +235,19 @@ func (m *Model) View() *lipgloss.Layer {
 		ui.S("@"+pr.Author, ui.FgS(ui.Magenta)), ui.S(" · ", ui.Dim), ui.S(pr.HeadRef, ui.FgS(ui.Teal)), ui.S(" → ", ui.Dim), ui.S(pr.BaseRef, ui.FgS(ui.Teal)))
 	// title card: shaded, with a soft border. The border cells share the
 	// card's background so there's no seam between frame and fill.
-	card := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ui.Border).BorderBackground(ui.BgRaised).
-		Render(title.Render(m.w-2, ui.BgRaised) + "\n" + meta.Render(m.w-2, ui.BgRaised))
+	panel := ui.Panel{Fill: ui.BgRaised}
+	card := panel.Render([]string{title.Render(panel.Inner(m.w), ui.BgRaised), meta.Render(panel.Inner(m.w), ui.BgRaised)}, m.w)
 	root.AddLayers(lipgloss.NewLayer(card))
 
 	// tab bar: a full-width shaded strip (z 0) with the tabs and status on it (z 1)
 	const barY = 4
 	root.AddLayers(lipgloss.NewLayer(ui.L().Render(m.w, ui.BgRaised)).Y(barY))
-	x := 1
-	for i, t := range tabs {
-		label := ui.L(ui.S(" "+t.Title+" ", ui.Soft), ui.S(fmt.Sprintf("%d ", t.Count(m.s)), ui.Dim))
-		var bg color.Color = ui.BgRaised
-		if i == m.tab {
-			label = ui.L(ui.S(" "+t.Title+" ", ui.FgS(ui.Bg).Bold(true)), ui.S(fmt.Sprintf("%d ", t.Count(m.s)), ui.FgS(ui.BgRaised)))
-			bg = ui.Blue
-		}
-		root.AddLayers(lipgloss.NewLayer(label.Render(label.Width(), bg)).X(x).Y(barY).Z(1).ID(ui.Zone("prtab", i)))
-		x += label.Width() + 1
+	bar := ui.Tabs{Zone: "prtab", Active: m.tab}
+	for _, t := range tabs {
+		bar.Items = append(bar.Items, ui.Tab{Title: t.Title, Count: t.Count(m.s)})
 	}
+	root.AddLayers(bar.Layers(1, barY)...)
+	x := 1 + bar.Width()
 	var status ui.Line
 	if m.s.Loading {
 		status = append(status, ui.S(m.spin.View()+" syncing", ui.Dim))

@@ -330,28 +330,16 @@ func (m *Model) View() tea.View {
 		layers = append(layers, lipgloss.NewLayer(ui.L(ui.S(" ‹ back ", ui.FgS(ui.Blue))).Render(8, ui.BgRaised)).X(m.w-8).Z(1).ID("crumb"))
 	}
 	if m.help {
-		box := ui.HelpView(m.top().Crumb(), m.helpSections(), m.w, m.h)
-		x := max(0, (m.w-lipgloss.Width(box))/2)
-		y := max(1, (m.h-lipgloss.Height(box))/2)
-		layers = append(layers, lipgloss.NewLayer(box).X(x).Y(y).Z(20).ID("help"))
+		layers = append(layers, ui.Center(ui.HelpView(m.top().Crumb(), m.helpSections(), m.w, m.h), m.w, m.h, 20, "help"))
 	}
 	if m.confirm != nil {
-		box := ui.ConfirmView(*m.confirm, m.w)
-		x := max(0, (m.w-lipgloss.Width(box))/2)
-		y := max(1, (m.h-lipgloss.Height(box))/2)
-		layers = append(layers, lipgloss.NewLayer(box).X(x).Y(y).Z(15).ID("confirm"))
+		layers = append(layers, ui.Center(ui.ConfirmView(*m.confirm, m.w), m.w, m.h, 15, "confirm"))
 	}
 	if m.composer.Open {
-		box := m.composer.View(m.w)
-		x := max(0, (m.w-lipgloss.Width(box))/2)
-		y := max(1, (m.h-lipgloss.Height(box))/2)
-		layers = append(layers, lipgloss.NewLayer(box).X(x).Y(y).Z(10).ID("composer"))
+		layers = append(layers, ui.Center(m.composer.View(m.w), m.w, m.h, 10, "composer"))
 	}
 	if m.update.open {
-		box := updateView(&m.update, m.w, m.h)
-		x := max(0, (m.w-lipgloss.Width(box))/2)
-		y := max(1, (m.h-lipgloss.Height(box))/2)
-		layers = append(layers, lipgloss.NewLayer(box).X(x).Y(y).Z(30).ID("update"))
+		layers = append(layers, ui.Center(updateView(&m.update, m.w, m.h), m.w, m.h, 30, "update"))
 	}
 	m.comp = lipgloss.NewCompositor(layers...)
 

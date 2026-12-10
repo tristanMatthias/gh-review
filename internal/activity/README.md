@@ -32,9 +32,9 @@ what you haven't looked at yet. Press `A` from anywhere to come here.
 |---|---|---|
 | 📋 | [To do](#activity) |  |
 | ↕️ | [Move](#activity-move) | <kbd>j/k</kbd> |
-| ☑️ | [Select](#activity-select) | <kbd>J/K</kbd> |
 | ⏬ | [Half page](#activity-half-page) | <kbd>^d/^u</kbd> |
 | ⏫ | [Top / bottom](#activity-top-bottom) | <kbd>g/G</kbd> |
+| ☑️ | [Select](#activity-select) | <kbd>J/K</kbd> |
 | ⏭️ | [Next PR](#activity-next-pr) | <kbd>]/[</kbd> |
 | 👀 | [Viewed](#activity-viewed) | <kbd>v</kbd> |
 | ✅ | [Done](#activity-done) | <kbd>x</kbd> |
@@ -64,21 +64,11 @@ Every comment, review and review-thread reply on the pull requests you wrote, re
 
 ### ↕️ Move <kbd>j/k</kbd>
 
-Moves through the list, pull requests and comments alike.
+Moves through the list, pull requests and comments alike. The arrow keys work too.
 
 ![Move](screenshots/activity-move.svg)
 
 <sub>From launch: <kbd>A</kbd> <kbd>j</kbd></sub>
-
-<a id="activity-select"></a>
-
-### ☑️ Select <kbd>J/K</kbd>
-
-Holding shift, picks a run of comments, skipping over the pull requests between them, so `v` and `x` mark them all at once. Moving without shift, or `esc`, lets go.
-
-![Select](screenshots/activity-select.svg)
-
-<sub>From launch: <kbd>A</kbd> <kbd>j</kbd> <kbd>J</kbd> <kbd>J</kbd> <kbd>J</kbd></sub>
 
 <a id="activity-half-page"></a>
 
@@ -94,11 +84,21 @@ Moves half a screen at a time. `ctrl+u` goes back up.
 
 ### ⏫ Top / bottom <kbd>g/G</kbd>
 
-Jumps to the top or the bottom of the list.
+Jumps to the top of the list, pull requests and comments alike with `g`, or the bottom with `G`.
 
 ![Top / bottom](screenshots/activity-top-bottom.svg)
 
 <sub>From launch: <kbd>A</kbd> <kbd>g</kbd></sub>
+
+<a id="activity-select"></a>
+
+### ☑️ Select <kbd>J/K</kbd>
+
+Holding shift, picks a run of comments, skipping over the pull requests between them, so `v` and `x` mark them all at once. Moving without shift, or `esc`, lets go.
+
+![Select](screenshots/activity-select.svg)
+
+<sub>From launch: <kbd>A</kbd> <kbd>j</kbd> <kbd>J</kbd> <kbd>J</kbd> <kbd>J</kbd></sub>
 
 <a id="activity-next-pr"></a>
 

@@ -10,27 +10,46 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
-// Column declares one dashboard column: how it shows a pull request, and how
-// it summarises a stack of them on the stack's header row. Width 0 means
-// "flex": it takes the space left over by the fixed columns. Tree marks the
-// column that carries the nesting glyphs. Layout, the header row and every
-// cell are derived from this table.
-type Column struct {
+// column declares one dashboard column: how it shows a pull request, and
+// how it summarises a stack of them on the stack's header row. Width 0 is
+// flex; tree marks the column that carries the nesting glyphs. Columns
+// shed from narrow screens in shed order.
+type column struct {
 	Title string
 	Width int
 	Align lipgloss.Position
+	Shed  int
 	Tree  bool
 	Cell  func(gh.PullRequest) ui.Line
 	Stack func(*Stack) ui.Line
 }
 
-var columns = []Column{
+// table is the inbox's columns as a ui.Table of rows.
+var table = func() ui.Table[entry] {
+	var t ui.Table[entry]
+	for _, c := range columns {
+		t.Columns = append(t.Columns, ui.Column[entry]{Title: c.Title, Width: c.Width, Align: c.Align, Shed: c.Shed, Cell: func(e entry) ui.Line {
+			switch {
+			case e.header() && c.Stack == nil:
+				return nil
+			case e.header():
+				return c.Stack(e.stack)
+			case e.nested() && c.Tree:
+				return append(ui.TreeGuide(1, nil, e.last, true), c.Cell(*e.pr)...)
+			}
+			return c.Cell(*e.pr)
+		}})
+	}
+	return t
+}()
+
+var columns = []column{
 	{Title: "", Width: 2,
 		Cell: func(p gh.PullRequest) ui.Line { return ui.L(ui.PRBadge(p).Seg()) },
 		Stack: func(s *Stack) ui.Line {
 			return ui.L(ui.S(map[bool]string{true: "▸", false: "▾"}[s.Folded], ui.FgS(ui.Blue).Bold(true)))
 		}},
-	{Title: "REPO", Width: 22,
+	{Title: "REPO", Width: 22, Shed: 3,
 		Cell:  func(p gh.PullRequest) ui.Line { return ui.L(ui.S(p.Repo, ui.Dim)) },
 		Stack: func(s *Stack) ui.Line { return ui.L(ui.S(s.Repo, ui.Dim)) }},
 	{Title: "#", Width: 6, Align: lipgloss.Right,
@@ -47,7 +66,7 @@ var columns = []Column{
 			return ui.L(ui.S("≡ ", ui.FgS(ui.Blue)), ui.S(s.Name, ui.FgS(ui.Blue).Bold(true)),
 				ui.S(fmt.Sprintf("  %d PRs onto ", len(s.Members)), ui.Dim), ui.S(s.Base, ui.FgS(ui.Teal)))
 		}},
-	{Title: "AUTHOR", Width: 14,
+	{Title: "AUTHOR", Width: 14, Shed: 1,
 		Cell: func(p gh.PullRequest) ui.Line { return ui.L(ui.S("@"+p.Author, ui.FgS(ui.Magenta))) },
 		Stack: func(s *Stack) ui.Line {
 			if n := count(s.Members, func(p gh.PullRequest) bool { return p.Author != s.Members[0].Author }); n > 0 {
@@ -78,26 +97,18 @@ var columns = []Column{
 				Unresolved:  sum(s.Members, func(p gh.PullRequest) int { return p.Unresolved }),
 			})
 		}},
-	{Title: "CHANGES", Width: 13,
+	{Title: "CHANGES", Width: 13, Shed: 2,
 		Cell: func(p gh.PullRequest) ui.Line { return changesCell(p.Additions, p.Deletions) },
 		Stack: func(s *Stack) ui.Line {
 			return changesCell(sum(s.Members, func(p gh.PullRequest) int { return p.Additions }), sum(s.Members, func(p gh.PullRequest) int { return p.Deletions }))
 		}},
-	{Title: "AGE", Width: 4, Align: lipgloss.Right,
+	{Title: "AGE", Width: 4, Align: lipgloss.Right, Shed: 4,
 		Cell:  func(p gh.PullRequest) ui.Line { return ui.L(ui.S(ui.Ago(p.UpdatedAt), ui.Dim)) },
 		Stack: func(s *Stack) ui.Line { return ui.L(ui.S(ui.Ago(s.Updated()), ui.Dim)) }},
 }
 
 func changesCell(add, del int) ui.Line {
 	return ui.L(ui.S(fmt.Sprintf("+%d", add), ui.FgS(ui.Green)), ui.S(" ", ui.Dim), ui.S(fmt.Sprintf("-%d", del), ui.FgS(ui.Red)))
-}
-
-// treeGlyph prefixes nested rows so a stack reads bottom → top.
-func treeGlyph(e entry) ui.Seg {
-	if e.last {
-		return ui.S("└─ ", ui.FgS(ui.Border))
-	}
-	return ui.S("├─ ", ui.FgS(ui.Border))
 }
 
 func threadsCell(p gh.PullRequest) ui.Line {
@@ -109,36 +120,6 @@ func threadsCell(p gh.PullRequest) ui.Line {
 	default:
 		return ui.L(ui.S(fmt.Sprintf("● %d", p.Unresolved), ui.FgS(ui.Yellow)), ui.S(fmt.Sprintf("/%d", p.ThreadCount), ui.Dim))
 	}
-}
-
-// widths resolves fixed + flex widths for the available space, dropping
-// low-priority columns (from the right of the fixed set) when it's tight.
-func widths(total int) []int {
-	const gap = 2
-	out := make([]int, len(columns))
-	used := 0
-	for i, c := range columns {
-		out[i] = c.Width
-		used += c.Width + gap
-	}
-	// Shed low-value columns when narrow; keep a usable title.
-	for _, drop := range []string{"AUTHOR", "CHANGES", "REPO", "AGE"} {
-		if total-used >= 36 {
-			break
-		}
-		for i, c := range columns {
-			if c.Title == drop && out[i] > 0 {
-				used -= out[i] + gap
-				out[i] = -1
-			}
-		}
-	}
-	for i, c := range columns {
-		if c.Width == 0 {
-			out[i] = max(8, total-used)
-		}
-	}
-	return out
 }
 
 // Tab is a dashboard filter. Counts and the tab bar derive from this table.

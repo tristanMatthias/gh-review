@@ -44,22 +44,19 @@ func TestRepliesNestUnderThread(t *testing.T) {
 	if !m.rows[4].last || !m.rows[4].end || m.rows[3].end {
 		t.Fatal("tree flags wrong")
 	}
-	// starts are cumulative heights; rowAt inverts them
-	for i, s := range m.starts {
-		if m.rowAt(s) != i || m.rowAt(s+m.rows[i].height()-1) != i {
-			t.Fatalf("rowAt mismatch at row %d", i)
-		}
+	if m.list.Len() != len(m.rows) {
+		t.Fatalf("list has %d rows, want %d", m.list.Len(), len(m.rows))
 	}
 }
 
 func TestSpaceFoldsTheSelectedNode(t *testing.T) {
 	m := testModel()
-	m.cursor = 3 // first reply
+	m.list.Set(3) // first reply
 	m.toggleCollapse()
 	if len(m.rows) != 5 || !m.rows[3].fold || m.curRow() != (rowKey{"t1", 1}) {
 		t.Fatalf("space on a reply should fold only that reply (rows=%d, on %v)", len(m.rows), m.curRow())
 	}
-	m.cursor = 2 // the thread
+	m.list.Set(2) // the thread
 	m.toggleCollapse()
 	if len(m.rows) != 3 || m.curRow() != (rowKey{"t1", 0}) {
 		t.Fatalf("space on the thread should hide its replies (rows=%d, on %v)", len(m.rows), m.curRow())
@@ -69,7 +66,7 @@ func TestSpaceFoldsTheSelectedNode(t *testing.T) {
 func TestOpenReplyScrollsReaderToIt(t *testing.T) {
 	m := testModel()
 	m.SetSize(100, 8) // small, so there's something to scroll
-	m.cursor = 4
+	m.list.Set(4)
 	m.open()
 	if m.reading != "t1" || m.roffset == 0 {
 		t.Fatalf("reading %q at offset %d", m.reading, m.roffset)
@@ -112,7 +109,7 @@ func TestSettledCollapsedAndNewestFirst(t *testing.T) {
 	}
 
 	// flipping one, then fold-all / unfold-all
-	m.cursor = 0
+	m.list.Set(0)
 	m.collapseAll()
 	for _, r := range m.rows {
 		if !r.fold {
@@ -192,7 +189,7 @@ func TestEveryLevelFoldsWithTreeKeys(t *testing.T) {
 	m.ensure()
 	at3 := func() rowKey { return m.curRow() }
 
-	m.cursor = 3 // the reply: pr, review, thread A, reply
+	m.list.Set(3) // the reply: pr, review, thread A, reply
 	if at3() != (rowKey{"A", 1}) {
 		t.Fatalf("setup: on %v", at3())
 	}

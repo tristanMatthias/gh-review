@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v2"
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
 
@@ -312,8 +311,7 @@ func (m *Model) gutterWidth(f *gitdiff.File) int {
 
 func card(colour color.Color, width, indent int, body []string) []string {
 	inner := max(20, width-indent-4)
-	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(colour).
-		Padding(0, 1).Width(inner + 4).Render(strings.Join(body, "\n"))
+	box := ui.Panel{Edge: colour, PadX: 1}.Render(body, inner+4)
 	lines := strings.Split(box, "\n")
 	for i, l := range lines {
 		lines[i] = strings.Repeat(" ", indent) + l

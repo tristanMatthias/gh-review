@@ -26,11 +26,8 @@ type Model struct {
 	toggled  map[string]bool // entry key → user flipped its default collapse
 
 	// list layout: rows have different heights, so it scrolls by line
-	rows   []row
-	starts []int // first line of each row
-	total  int   // total lines
-	cursor int   // selected row
-	loff   int   // first visible line
+	rows []row
+	list ui.List
 
 	reading string // key of the item open in the reader; "" = list
 	rlines  []string
@@ -74,13 +71,7 @@ var actions = ui.Keymap[*Model]{
 		Doc: "Adds a top-level comment to the pull request. Markdown works; `ctrl+s` posts, `esc` cancels."},
 }
 
-var listKeys = append(ui.Keymap[*Model]{
-	{Keys: []string{"j", "down"}, Label: "j/k", Help: "move", Icon: "↕️", Doc: "Moves through the list, into threads and replies too.", Do: func(m *Model) tea.Cmd { m.move(1); return nil }},
-	{Keys: []string{"k", "up"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1); return nil }},
-	{Keys: []string{"ctrl+d", "pgdown"}, Label: "^d/^u", Help: "half page", Icon: "⏬", Doc: "Moves half a screen at a time. `ctrl+u` goes back up.", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(max(1, m.listH()/6)); return nil }},
-	{Keys: []string{"ctrl+u", "pgup"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-max(1, m.listH()/6)); return nil }},
-	{Keys: []string{"g", "home"}, Label: "g/G", Help: "top / bottom", Icon: "⏫", Doc: "Jumps to the first item with `g`, or the last with `G`.", Hidden: true, Do: func(m *Model) tea.Cmd { m.move(-1 << 20); return nil }},
-	{Keys: []string{"G", "end"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.move(1 << 20); return nil }},
+var listKeys = append(append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "list, into threads and replies too"), ui.Keymap[*Model]{
 	{Keys: []string{"enter"}, Help: "read", Icon: "📖", When: (*Model).hasItem, Do: (*Model).open, Shot: "pr-reader", Featured: "Read long comments with their markdown rendered: code, tables and all.",
 		Doc: "Opens the selected item full-width with its markdown rendered: code blocks, tables and all. `n`/`p` step through items without going back to the list."},
 	{Keys: []string{"space"}, Help: "fold", Icon: "📁", Doc: "Folds the selected item to one line, or unfolds it.", When: (*Model).hasItem, Do: (*Model).toggleCollapse},
@@ -90,7 +81,7 @@ var listKeys = append(ui.Keymap[*Model]{
 		Doc: "Folds every item to its first line, for a quick overview of a long discussion. `space` folds or unfolds just one; `h`/`l` walk in and out of threads."},
 	{Keys: []string{"f"}, Label: "f/F", Help: "filter", Icon: "🎚️", Doc: "Cycles the filters: All, Unresolved, Threads, Comments and Reviews. `F` goes backwards.", Do: func(m *Model) tea.Cmd { m.setFilter(m.filter + 1); return nil }},
 	{Keys: []string{"F"}, Hidden: true, Do: func(m *Model) tea.Cmd { m.setFilter(m.filter - 1); return nil }},
-}, actions...)
+}...), actions...)
 
 var readerKeys = append(ui.Keymap[*Model]{
 	{Keys: []string{"j", "down"}, Label: "j/k", Help: "scroll", Icon: "📜", Doc: "Scrolls the reader a line at a time.", Do: func(m *Model) tea.Cmd { m.scrollReader(1); return nil }},
@@ -150,8 +141,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 		case "cback":
 			m.reading = ""
 		case "clist":
-			m.cursor = m.rowAt(m.loff + msg.Y)
-			m.follow()
+			m.list.Click(msg.Y)
 			if msg.Double {
 				return m.open(), true
 			}
@@ -163,7 +153,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 		if m.reading != "" {
 			m.scrollReader(msg.Delta)
 		} else {
-			m.wheel(msg.Delta)
+			m.list.Wheel(msg.Delta)
 		}
 		return nil, true
 	}
@@ -239,7 +229,7 @@ func (m *Model) collapseAll() tea.Cmd {
 		}
 	}
 	// keep the cursor on the top-level entry it's inside
-	top := m.cursor
+	top := m.list.Cursor
 	for top > 0 && m.rows[top].depth > 0 {
 		top--
 	}
@@ -262,13 +252,13 @@ func (m *Model) toggleCollapse() tea.Cmd {
 
 // foldOrParent: fold the node; if it's already folded, go to its parent.
 func (m *Model) foldOrParent() tea.Cmd {
-	if r := m.rows[m.cursor]; !r.fold {
+	if r := m.rows[m.list.Cursor]; !r.fold {
 		return m.toggleCollapse()
 	}
-	for i := m.cursor - 1; i >= 0; i-- {
-		if m.rows[i].depth < m.rows[m.cursor].depth {
-			m.cursor = i
-			m.follow()
+	for i := m.list.Cursor - 1; i >= 0; i-- {
+		if m.rows[i].depth < m.rows[m.list.Cursor].depth {
+			m.list.Cursor = i
+			m.list.Set(m.list.Cursor)
 			break
 		}
 	}
@@ -278,12 +268,12 @@ func (m *Model) foldOrParent() tea.Cmd {
 // unfoldOrChild: unfold the node; if it's already open, step into its first
 // child.
 func (m *Model) unfoldOrChild() tea.Cmd {
-	if r := m.rows[m.cursor]; r.fold {
+	if r := m.rows[m.list.Cursor]; r.fold {
 		return m.toggleCollapse()
 	}
-	if next := m.cursor + 1; next < len(m.rows) && m.rows[next].depth > m.rows[m.cursor].depth {
-		m.cursor = next
-		m.follow()
+	if next := m.list.Cursor + 1; next < len(m.rows) && m.rows[next].depth > m.rows[m.list.Cursor].depth {
+		m.list.Cursor = next
+		m.list.Set(m.list.Cursor)
 	}
 	return nil
 }
@@ -298,8 +288,8 @@ func (m *Model) find(key string) (item, bool) {
 }
 
 func (m *Model) curRow() rowKey {
-	if m.cursor < len(m.rows) {
-		r := m.rows[m.cursor]
+	if m.list.Cursor < len(m.rows) {
+		r := m.rows[m.list.Cursor]
 		return rowKey{m.items[r.item].key, r.reply}
 	}
 	return rowKey{}
@@ -307,8 +297,8 @@ func (m *Model) curRow() rowKey {
 
 // curReply is the selected thread comment (0 = the opening comment).
 func (m *Model) curReply() int {
-	if m.reading == "" && m.cursor < len(m.rows) {
-		return m.rows[m.cursor].reply
+	if m.reading == "" && m.list.Cursor < len(m.rows) {
+		return m.rows[m.list.Cursor].reply
 	}
 	return 0
 }
@@ -322,8 +312,8 @@ func (m *Model) cur() *item {
 			}
 		}
 	}
-	if m.cursor < len(m.rows) {
-		return &m.items[m.rows[m.cursor].item]
+	if m.list.Cursor < len(m.rows) {
+		return &m.items[m.rows[m.list.Cursor].item]
 	}
 	return nil
 }
@@ -349,13 +339,13 @@ func (m *Model) open() tea.Cmd {
 // step moves the reader to the next/previous entry (skipping replies).
 func (m *Model) step(d int) {
 	m.reading = ""
-	for i := m.cursor + d; i >= 0 && i < len(m.rows); i += d {
+	for i := m.list.Cursor + d; i >= 0 && i < len(m.rows); i += d {
 		if m.rows[i].reply == 0 {
-			m.cursor = i
+			m.list.Cursor = i
 			break
 		}
 	}
-	m.follow()
+	m.list.Set(m.list.Cursor)
 	m.open()
 }
 

@@ -90,7 +90,7 @@ Submitted reviews, each with its verdict and summary, and the threads it started
 
 ### ↕️ Move <kbd>j/k</kbd>
 
-Moves through the list, into threads and replies too.
+Moves through the list, into threads and replies too. The arrow keys work too.
 
 ![Move](screenshots/conversation-move.svg)
 
@@ -110,7 +110,7 @@ Moves half a screen at a time. `ctrl+u` goes back up.
 
 ### ⏫ Top / bottom <kbd>g/G</kbd>
 
-Jumps to the first item with `g`, or the last with `G`.
+Jumps to the top of the list, into threads and replies too with `g`, or the bottom with `G`.
 
 ![Top / bottom](screenshots/conversation-top-bottom.svg)
 

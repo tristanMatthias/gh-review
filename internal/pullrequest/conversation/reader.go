@@ -44,8 +44,7 @@ func (m *Model) renderReader(it item) ([]string, []int) {
 	if n := len(it.kids); n > 0 {
 		title = append(title, ui.S(fmt.Sprintf("   🧵 %d thread%s", n, map[bool]string{true: "", false: "s"}[n == 1]), ui.Soft))
 	}
-	add(lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(ui.Border).
-		BorderBackground(ui.BgRaised).Render(title.Render(w-2, ui.BgRaised)), "")
+	add(ui.Panel{Fill: ui.BgRaised}.Render([]string{title.Render(w-2, ui.BgRaised)}, w), "")
 
 	if it.thread == nil {
 		starts := []int{len(out)}

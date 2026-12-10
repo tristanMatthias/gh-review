@@ -101,7 +101,7 @@ Everything from the other tabs in one list.
 
 ### ↕️ Move <kbd>j/k</kbd>
 
-Moves the selection up and down the list. The arrow keys work too.
+Moves through the pull requests. The arrow keys work too.
 
 ![Move](screenshots/inbox-move.svg)
 
@@ -111,7 +111,7 @@ Moves the selection up and down the list. The arrow keys work too.
 
 ### ⏬ Half page <kbd>^d/^u</kbd>
 
-Moves half a screen at a time, for long lists. `ctrl+u` goes back up.
+Moves half a screen at a time. `ctrl+u` goes back up.
 
 ![Half page](screenshots/inbox-half-page.svg)
 
@@ -121,7 +121,7 @@ Moves half a screen at a time, for long lists. `ctrl+u` goes back up.
 
 ### ⏫ Top / bottom <kbd>g/G</kbd>
 
-Jumps to the first pull request with `g`, or the last with `G`.
+Jumps to the top of the pull requests with `g`, or the bottom with `G`.
 
 ![Top / bottom](screenshots/inbox-top-bottom.svg)
 
