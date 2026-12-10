@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"os/exec"
 	"reflect"
 	"slices"
 	"strings"
@@ -62,13 +63,25 @@ func NewWithOptions(opts api.ClientOptions) (*Client, error) {
 func (c *Client) Viewer() (string, error) { return c.viewer() }
 
 // FirstName is what to call the logged-in user: the first word of their
-// name, or their login if they haven't set one.
+// GitHub name, else of git's user.name, else their login.
 func (c *Client) FirstName() string {
 	if n, err := c.name(); err == nil && strings.TrimSpace(n) != "" {
 		return strings.Fields(n)[0]
 	}
+	if n := GitName(); strings.TrimSpace(n) != "" {
+		return strings.Fields(n)[0]
+	}
 	login, _ := c.viewer()
 	return login
+}
+
+// GitName is git's user.name, or "" without one. Tests replace it.
+var GitName = func() string {
+	out, err := exec.Command("git", "config", "--get", "user.name").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
 }
 
 // Reviews lists the searches that make up the dashboard. Add a row to add a

@@ -191,3 +191,18 @@ func TestMutations(t *testing.T) {
 		})
 	}
 }
+
+// The name comes from GitHub, then git's config, then the login.
+func TestFirstName(t *testing.T) {
+	old := gh.GitName
+	defer func() { gh.GitName = old }()
+	c, _ := githubtest.New(t)
+	gh.GitName = func() string { return "Sam Smith" }
+	if got := c.FirstName(); got != "Sam" {
+		t.Errorf("with git's name: %q", got)
+	}
+	gh.GitName = func() string { return "" }
+	if got := c.FirstName(); got != "tristan" {
+		t.Errorf("with neither: %q", got)
+	}
+}
