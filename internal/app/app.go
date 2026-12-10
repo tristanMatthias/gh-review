@@ -367,7 +367,7 @@ func (m *Model) View() tea.View {
 		layers = append(layers, lipgloss.NewLayer("", m.top().View()))
 		if t := m.toastLine(); len(t) > 0 {
 			w := min(t.Width()+1, m.w)
-			layers = append(layers, lipgloss.NewLayer(append(ui.L(ui.Gap(1)), t...).Render(w, nil)).X(m.w-w).Y(m.h-1).Z(1))
+			layers = append(layers, lipgloss.NewLayer(append(ui.L(ui.Gap(1)), t...).Render(w, nil)).X(m.w-w).Y(1).Z(1)) // a gap there, so it covers nothing
 		}
 	} else {
 		layers = append(layers,
