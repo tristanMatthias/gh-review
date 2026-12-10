@@ -14,11 +14,12 @@ import (
 // One batched query per search, not one per PR.
 func (c *Client) Activity() ([]Activity, error) {
 	var (
-		mu   sync.Mutex
-		wg   sync.WaitGroup
-		errs []error
-		seen = map[string]bool{}
-		out  []Activity
+		mu    sync.Mutex
+		wg    sync.WaitGroup
+		errs  []error
+		seen  = map[string]bool{}
+		roles = map[string]Role{} // a PR can turn up in several searches
+		out   []Activity
 	)
 	for _, src := range Inbox {
 		wg.Go(func() {
@@ -31,6 +32,7 @@ func (c *Client) Activity() ([]Activity, error) {
 				return
 			}
 			for _, n := range q.Search.Nodes {
+				roles[n.PullRequest.ID] |= src.Role
 				if p := n.PullRequest; !seen[p.ID] {
 					seen[p.ID] = true
 					out = append(out, p.activity()...)
@@ -41,6 +43,9 @@ func (c *Client) Activity() ([]Activity, error) {
 	wg.Wait()
 	if len(out) == 0 && len(errs) > 0 {
 		return nil, errs[0]
+	}
+	for i := range out {
+		out[i].PR.Roles = roles[out[i].PR.ID]
 	}
 	slices.SortFunc(out, func(a, b Activity) int { return cmp.Or(b.At.Compare(a.At), cmp.Compare(a.ID, b.ID)) }) // ID: stable on ties
 	return out, nil

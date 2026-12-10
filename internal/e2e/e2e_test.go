@@ -80,16 +80,16 @@ func TestResolveThread(t *testing.T) {
 func TestActivityTodo(t *testing.T) {
 	s := Start(t, t.TempDir())
 	s.Press("A")
-	s.Contains("15 to do", "@sam replied to you")
+	s.Contains("13 to do", "@sam replied to you")
 	s.Press("j", "j", "v") // @sam's reply: 👀
-	s.Contains("14 to do · 1 viewed")
+	s.Contains("12 to do", "1 viewed")
 	s.Press("x") // done: its thread is resolved
 	s.Lacks("@sam replied to you")
 	s.Press("R")
-	s.Contains("14 to do · 0 viewed")
+	s.Contains("12 to do", "0 viewed")
 	s.Lacks("@sam replied to you")
-	s.Press("H")
-	s.Contains("@sam replied to you", "showing done")
+	s.Press("H", "G") // done PRs sort last
+	s.Contains("@sam  Good point", "H hide done")
 }
 
 // A line comment queued in the diff goes out with the review, not before.
@@ -154,7 +154,7 @@ func TestSettingsPersist(t *testing.T) {
 		t.Errorf("diff layout not restored:\n%s\nwant\n%s", body(), before)
 	}
 	s.Press("A")
-	s.Contains("showing done")
+	s.Contains("H hide done")
 }
 
 // "Hide viewed" drops files you've ticked off from the list, once you move on.
@@ -167,4 +167,22 @@ func TestHideViewed(t *testing.T) {
 	s.Contains("limiter.go", "routes.go")
 	s.Press("H")
 	s.Contains("plans.yaml")
+}
+
+// Mark all done asks first, then clears the list.
+func TestAllDone(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Press("A", "X")
+	s.Contains("Mark all 13 done?")
+	s.Press("y")
+	s.Contains("all done", "nothing on your list")
+	s.Press("R")
+	s.Contains("nothing on your list")
+}
+
+// 👀 and done work from a pull request's conversation too.
+func TestMarksInConversation(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Press("enter", "j", "v")
+	s.Contains("viewed")
 }

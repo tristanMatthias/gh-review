@@ -109,6 +109,7 @@ type Review struct {
 	Author, Body string
 	State        ReviewState
 	CreatedAt    time.Time
+	Mine         Reactions // your reactions on it
 }
 
 type Thread struct {

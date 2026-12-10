@@ -45,7 +45,8 @@ type Model struct {
 	page     int
 	stack    []ui.Screen // stack[0] is the current page's screen
 	composer ui.Composer
-	help     bool // the ? overlay is open
+	confirm  *ui.ConfirmMsg // a yes/no question in front of everything
+	help     bool           // the ? overlay is open
 	update   updatePrompt
 	viewer   string
 	toast    ui.ToastMsg
@@ -163,6 +164,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.stack = m.stack[:len(m.stack)-1]
 		return m, nil
+	case ui.ConfirmMsg:
+		m.confirm = &msg
+		return m, nil
 	case ui.ComposeMsg:
 		return m, m.composer.Start(ui.ComposeRequest(msg), m.w, m.h)
 	case ui.ToastMsg:
@@ -180,6 +184,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.composer.Open {
 			return m, m.composer.Update(msg)
+		}
+		if c := m.confirm; c != nil { // modal: y or enter goes ahead, anything else cancels
+			m.confirm = nil
+			if k := msg.String(); k == "y" || k == "enter" {
+				return m, c.Do
+			}
+			return m, nil
 		}
 		if m.update.open {
 			return m, m.updateKey(msg.String())
@@ -205,7 +216,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.top().Update(msg)
 	case tea.MouseClickMsg:
-		if m.composer.Open || m.update.open || msg.Button != tea.MouseLeft {
+		if m.composer.Open || m.update.open || m.confirm != nil || msg.Button != tea.MouseLeft {
 			return m, nil
 		}
 		if m.help { // click anywhere closes it
@@ -289,6 +300,12 @@ func (m *Model) View() tea.View {
 		x := max(0, (m.w-lipgloss.Width(box))/2)
 		y := max(1, (m.h-lipgloss.Height(box))/2)
 		layers = append(layers, lipgloss.NewLayer(box).X(x).Y(y).Z(20).ID("help"))
+	}
+	if m.confirm != nil {
+		box := ui.ConfirmView(*m.confirm, m.w)
+		x := max(0, (m.w-lipgloss.Width(box))/2)
+		y := max(1, (m.h-lipgloss.Height(box))/2)
+		layers = append(layers, lipgloss.NewLayer(box).X(x).Y(y).Z(15).ID("confirm"))
 	}
 	if m.composer.Open {
 		box := m.composer.View(m.w)

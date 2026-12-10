@@ -44,9 +44,9 @@ func mutations(t *testing.T, f *githubtest.Server) []string {
 
 func TestGroupedByPR(t *testing.T) {
 	d, _ := open(t)
-	d.Contains("4 to do · 1 viewed", "r#1 PR 1", "@alice", "1 viewed", "👀", "@ci-bot", "fix it", "main.go:10 nit", "└", "done")
+	d.Contains("4 to do", "1 viewed", "r#1 PR 1", "@alice", "1 viewed", "👀", "@ci-bot", "fix it", "main.go:10 nit", "└", "done")
 	v := d.View()
-	order := []string{"r#1", "@bob  hi", "bot says", "fix it", "nit", "└"}
+	order := []string{"r#1", "nit", "└", "fix it", "bot says", "@bob  hi"} // newest conversation first
 	for i := 1; i < len(order); i++ {
 		if strings.Index(v, order[i-1]) > strings.Index(v, order[i]) {
 			t.Errorf("%q should come before %q:\n%s", order[i-1], order[i], v)
@@ -56,11 +56,11 @@ func TestGroupedByPR(t *testing.T) {
 
 func TestViewed(t *testing.T) {
 	d, f := open(t)
-	d.Press("j", "j", "v") // the bot's comment
+	d.Press("j", "j", "j", "j", "v") // the bot's comment
 	if got := mutations(t, f); len(got) != 1 || got[0] != "AddReaction C2 EYES" {
 		t.Fatalf("mutations %v", got)
 	}
-	d.Contains("3 to do · 2 viewed")
+	d.Contains("3 to do", "2 viewed")
 	d.Press("v")
 	if got := mutations(t, f); got[len(got)-1] != "RemoveReaction C2 EYES" {
 		t.Fatalf("mutations %v", got)
@@ -69,19 +69,19 @@ func TestViewed(t *testing.T) {
 
 func TestDoneResolvesThreads(t *testing.T) {
 	d, f := open(t)
-	d.Press("j", "j", "j", "j", "x") // TC1: the thread's first comment
+	d.Press("j", "x") // TC1: the thread's first comment
 	if got := mutations(t, f); len(got) != 1 || got[0] != "ResolveReviewThread T1" {
 		t.Fatalf("mutations %v", got)
 	}
 	d.Lacks("main.go:10 nit")
 	d.Contains("2 to do")
 	d.Press("H")
-	d.Contains("main.go:10 nit", "showing done")
+	d.Contains("main.go:10 nit", "H hide done")
 }
 
 func TestDoneReactsWhereItCantResolve(t *testing.T) {
 	d, f := open(t)
-	d.Press("j", "j", "x") // the bot's comment
+	d.Press("j", "j", "j", "j", "x") // the bot's comment
 	if got := mutations(t, f); len(got) != 1 || got[0] != "AddReaction C2 THUMBS_UP" {
 		t.Fatalf("mutations %v", got)
 	}
@@ -117,12 +117,51 @@ func TestFoldAndOpen(t *testing.T) {
 
 func TestReplies(t *testing.T) {
 	d, f := open(t)
-	d.Press("j", "j", "j", "j", "r")
+	d.Press("j", "r")
 	d.Compose("reply", "thanks")
-	d.Press("k", "k", "k", "r")
+	d.Press("G", "r")
 	d.Compose("comment", "+1")
 	got := mutations(t, f)
 	if len(got) != 2 || got[0] != "AddPullRequestReviewThreadReply T1" || got[1] != "AddComment PR1" {
 		t.Errorf("mutations %v", got)
+	}
+}
+
+func TestPickAndMark(t *testing.T) {
+	d, f := open(t)
+	d.Press("j", "J", "J") // the thread's two comments, then the review
+	d.Contains("3 comments picked")
+	d.Press("v")
+	got := strings.Join(mutations(t, f), "\n")
+	for _, want := range []string{"AddReaction TC1 EYES", "AddReaction TC2 EYES", "AddReaction R1 EYES"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in\n%s", want, got)
+		}
+	}
+	d.Contains("1 to do", "4 viewed")
+}
+
+func TestFoldAConversation(t *testing.T) {
+	d, _ := open(t)
+	d.Press("j", "j", "space") // on the reply: folds its thread
+	d.Lacks("└")
+	d.Contains("▸ 1 reply")
+}
+
+func TestSearch(t *testing.T) {
+	d, _ := open(t)
+	d.Press("/")
+	d.Type("bot")
+	d.Contains("bot says")
+	d.Lacks("fix it")
+	d.Press("esc")
+	d.Contains("fix it")
+}
+
+func TestAllDoneAsks(t *testing.T) {
+	d, f := open(t)
+	d.Press("X")
+	if len(f.Mutations()) != 0 {
+		t.Fatal("marked before asking")
 	}
 }

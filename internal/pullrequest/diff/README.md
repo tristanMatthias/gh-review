@@ -46,6 +46,7 @@ In vim mode (`:set vim`), digits are counts: `10j`, `3]c`, `42G`.
 | 💬 | [Comment](#pr-line-comment) | <kbd>c</kbd> |
 | 📏 | [Select range](#pr-select-range) | <kbd>v</kbd> |
 | ↩️ | [Reply](#pr-diff-reply) | <kbd>r</kbd> |
+| 👀 | [Viewed](#diff-viewed) | <kbd>v</kbd> |
 | ✅ | [Resolve](#diff-resolve) | <kbd>x</kbd> |
 | 📁 | [Fold](#diff-fold) | <kbd>space</kbd> |
 | 🗑️ | [Discard draft](#diff-discard-draft) | <kbd>d</kbd> |
@@ -185,6 +186,16 @@ Replies to the thread under the cursor, right in the diff.
 ![Reply](screenshots/pr-diff-reply.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>r</kbd></sub>
+
+<a id="diff-viewed"></a>
+
+### 👀 Viewed <kbd>v</kbd>
+
+On a thread: marks its latest reply viewed with a 👀, as in [Activity](../../activity/README.md). Press again to undo.
+
+![Viewed](screenshots/diff-viewed.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>v</kbd></sub>
 
 <a id="diff-resolve"></a>
 

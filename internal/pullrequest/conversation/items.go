@@ -43,6 +43,10 @@ type item struct {
 	thread *gh.Thread
 	parent string       // key of the review a thread was started in ("" = top level)
 	kids   []*gh.Thread // threads started in this review
+	// subject is what 👀 and 👍 go on: the comment or review, or a thread's
+	// latest comment. mine is your reactions on it.
+	subject string
+	mine    gh.Reactions
 }
 
 func (it item) text() string {
@@ -168,7 +172,7 @@ func collect(d *gh.Detail) []item {
 	}
 	items := []item{{key: "pr", kind: kindDescription, at: d.CreatedAt, author: d.Author, body: d.Body, url: d.URL}}
 	for _, c := range d.IssueComments {
-		items = append(items, item{key: c.ID, kind: kindComment, at: c.CreatedAt, author: c.Author, body: c.Body, url: c.URL})
+		items = append(items, item{key: c.ID, kind: kindComment, at: c.CreatedAt, author: c.Author, body: c.Body, url: c.URL, subject: c.ID, mine: c.Mine})
 	}
 	// A review is the container for the threads started in it.
 	kids := map[string][]*gh.Thread{}
@@ -185,14 +189,15 @@ func collect(d *gh.Detail) []item {
 		ts := kids[r.ID]
 		slices.SortFunc(ts, func(a, b *gh.Thread) int { return cmp.Or(strings.Compare(a.Path, b.Path), a.Line-b.Line) })
 		shown[r.ID] = true
-		items = append(items, item{key: "review:" + r.ID, kind: kindReview, at: r.CreatedAt, author: r.Author, body: r.Body, review: r.State, kids: ts, url: r.URL})
+		items = append(items, item{key: "review:" + r.ID, kind: kindReview, at: r.CreatedAt, author: r.Author, body: r.Body, review: r.State, kids: ts, url: r.URL, subject: r.ID, mine: r.Mine})
 	}
 	for i := range d.Threads {
 		t := &d.Threads[i]
 		if len(t.Comments) == 0 {
 			continue
 		}
-		it := item{key: t.ID, kind: kindThread, at: t.At(), author: t.Comments[0].Author, url: t.Comments[0].URL, thread: t}
+		last := t.Comments[len(t.Comments)-1]
+		it := item{key: t.ID, kind: kindThread, at: t.At(), author: t.Comments[0].Author, url: t.Comments[0].URL, thread: t, subject: last.ID, mine: last.Mine}
 		if t.ReviewID != "" && shown[t.ReviewID] {
 			it.parent = "review:" + t.ReviewID
 		}

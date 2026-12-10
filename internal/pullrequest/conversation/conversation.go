@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest/session"
 	"github.com/tristanmatthias/gh-review/internal/state"
 	"github.com/tristanmatthias/gh-review/internal/ui"
@@ -56,6 +57,14 @@ var actions = ui.Keymap[*Model]{
 	{Keys: []string{"r"}, Help: "reply", Icon: "↩️", When: (*Model).hasItem, Do: (*Model).reply, Shot: "pr-reply", ShotType: "Done, pushed a fix with a test for the missing header.",
 		Doc: "Replies to the selected thread, or comments on the pull request when a top-level comment or review is selected. The thread's code is shown above the text box. `ctrl+s` posts."},
 	{Keys: []string{"x"}, Help: "resolve", Icon: "✅", Doc: "Resolves the selected thread, or reopens it if it's resolved.", When: (*Model).onThread, Do: func(m *Model) tea.Cmd { return m.s.ToggleResolved(*m.cur().thread) }},
+	{Keys: []string{"x"}, Help: "done", Icon: "👍", Doc: "On a comment or review, which can't be resolved: marks it done with a 👍, as in [Activity](@activity). Press again to undo.", When: func(m *Model) bool { return m.hasItem() && m.cur().thread == nil && m.cur().subject != "" }, Do: func(m *Model) tea.Cmd {
+		it := m.cur()
+		return m.s.React(it.subject, gh.ReactThumbsUp, !it.mine.Has(gh.ReactThumbsUp))
+	}},
+	{Keys: []string{"v"}, Help: "viewed", Icon: "👀", Doc: "Marks the selected comment viewed with a 👀, as in [Activity](@activity); on a thread, its latest reply. Press again to undo.", When: func(m *Model) bool { return m.hasItem() && m.cur().subject != "" }, Do: func(m *Model) tea.Cmd {
+		it := m.cur()
+		return m.s.React(it.subject, gh.ReactEyes, !it.mine.Has(gh.ReactEyes))
+	}},
 	{Keys: []string{"d"}, Help: "show in diff", Icon: "🎯", When: func(m *Model) bool { return m.hasItem() && m.cur().canJump() }, Do: func(m *Model) tea.Cmd {
 		t := m.cur().thread
 		return ui.Emit(session.JumpMsg{Path: t.Path, Line: t.Line, Side: t.Side})
