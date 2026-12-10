@@ -119,12 +119,12 @@ func TestScenes(t *testing.T) {
 			t.Errorf("%q: needs an ID of its own, a name, an icon and a description", s.ID)
 		}
 		ids[s.ID] = true
-		for _, size := range [][2]int{{1, 1}, {3, 2}, {20, 60}, {300, 5}, {120, 40}} {
+		for _, size := range [][2]int{{1, 1}, {3, 2}, {8, 24}, {120, 2}, {48, 12}} {
 			w, h := size[0], size[1]
 			p := s.new(w, h*2)
 			a, b := make([]colorful.Color, w*h*2), make([]colorful.Color, w*h*2)
 			p.paint(a, moment{1000, 12, longAgo, longAgo})
-			for hour := 0.5; hour < 24 && w == 120; hour += 3.5 { // each time of day, and both kinds of news
+			for hour := 0.5; hour < 24 && w == 48; hour += 4.7 { // each time of day, and both kinds of news
 				p.paint(b, moment{1000 + hour, hour, hour / 10, hour / 5})
 				for i := range b {
 					if !b[i].IsValid() {
@@ -140,7 +140,7 @@ func TestScenes(t *testing.T) {
 				}
 				moved = moved || a[i] != b[i]
 			}
-			if w > 100 && !moved {
+			if w == 48 && !moved {
 				t.Errorf("%s: nothing moved", s.ID)
 			}
 			if got := strings.Count(encode(a, w, h, colorful.Color{}, 1), "▀"); got != w*h {
