@@ -12,7 +12,7 @@ import (
 // draw their own boxes, spinners or text fields, or style plain text, and
 // their keys come from K, never strings.
 func TestPagesUseComponents(t *testing.T) {
-	custom := regexp.MustCompile(`strings\.Repeat\("(─|  )"|ui\.Scroll|\.String\(\) ==|switch (msg|k|key)\.String\(\)|HelpItem\{\{?Key: "[^cdw‹]|Keys: \[\]string\{"|lipgloss\.NewStyle\(\)|RoundedBorder|NormalBorder|bubbles/v2/spinner|bubbles/v2/textinput|bubbles/v2/textarea`)
+	custom := regexp.MustCompile(`S\("@" ?\+|fmt\.Sprintf\("\+%d|\] = !m\.|strings\.Repeat\("(─|  )"|ui\.Scroll|\.String\(\) ==|switch (msg|k|key)\.String\(\)|HelpItem\{\{?Key: "[^cdw‹]|Keys: \[\]string\{"|lipgloss\.NewStyle\(\)|RoundedBorder|NormalBorder|bubbles/v2/spinner|bubbles/v2/textinput|bubbles/v2/textarea`)
 	root := "../.."
 	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
 		if err != nil {

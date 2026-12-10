@@ -24,7 +24,7 @@ type Model struct {
 	items    []item
 	filtered []int // indices into items
 	filter   int
-	toggled  map[string]bool // entry key → user flipped its default collapse
+	toggled  ui.Folds // entry key → user flipped its default collapse
 
 	// list layout: rows have different heights, so it scrolls by line
 	rows []row
@@ -45,7 +45,7 @@ type Model struct {
 var filterSetting = state.Setting[int]{Key: "conversation.filter"}
 
 func New(s *session.Session) *Model {
-	return &Model{s: s, version: -1, reader: ui.NewPager(), toggled: map[string]bool{}, filter: filterSetting.Get(0) % len(filters)}
+	return &Model{s: s, version: -1, reader: ui.NewPager(), toggled: ui.Folds{}, filter: filterSetting.Get(0) % len(filters)}
 }
 
 // ---- keymaps: navigation differs per mode, actions are shared ----
@@ -244,7 +244,7 @@ func (m *Model) collapseAll() tea.Cmd {
 // toggleCollapse folds/unfolds the selected node, whatever its level.
 func (m *Model) toggleCollapse() tea.Cmd {
 	k := m.curRow()
-	m.toggled[foldKey(k)] = !m.toggled[foldKey(k)]
+	m.toggled.Toggle(foldKey(k))
 	m.buildRows(k)
 	return nil
 }
@@ -443,7 +443,7 @@ func (m *Model) applyFocus() {
 	m.filter = 0
 	for _, fk := range []string{it.key, it.parent} { // unfold it and its review
 		if p, ok := m.find(fk); ok && m.collapsed(p) {
-			m.toggled[fk] = !m.toggled[fk]
+			m.toggled.Toggle(fk)
 		}
 	}
 	m.refilter(k)

@@ -27,8 +27,8 @@ type Model struct {
 	tree       ui.List // the sidebar; its cursor follows m.file
 	built      [6]int  // file, width, session version, fold version, theme version, split
 	hl         map[*gitdiff.TextFragment][]ui.Line
-	expanded   map[string]bool // resolved threads opened by the user
-	collapsed  map[string]bool // unresolved threads folded by the user
+	expanded   ui.Folds // resolved threads opened by the user
+	collapsed  ui.Folds // unresolved threads folded by the user
 	folds      int
 	visual     int // anchor row of a range selection, -1 when off
 	xoff       int
@@ -83,7 +83,7 @@ func New(s *session.Session) *Model {
 	return &Model{s: s, visual: -1, built: [6]int{-1}, prompt: p,
 		hideTree: hideTreeSetting.Get(false), hideViewed: hideViewedSetting.Get(false), treeMode: treeModeSetting.Get(0) % len(layouts),
 		split: splitSetting.Get(false), vim: vimSetting.Get(false),
-		hl: map[*gitdiff.TextFragment][]ui.Line{}, expanded: map[string]bool{}, collapsed: map[string]bool{}}
+		hl: map[*gitdiff.TextFragment][]ui.Line{}, expanded: ui.Folds{}, collapsed: ui.Folds{}}
 }
 
 // The file list and the diff are panels with keys of their own, so the
@@ -367,9 +367,9 @@ func (m *Model) onThread() bool { r := m.cur(); return r != nil && r.thread != n
 func (m *Model) toggleFold() tea.Cmd {
 	t := m.cur().thread
 	if t.IsResolved {
-		m.expanded[t.ID] = !m.expanded[t.ID]
+		m.expanded.Toggle(t.ID)
 	} else {
-		m.collapsed[t.ID] = !m.collapsed[t.ID]
+		m.collapsed.Toggle(t.ID)
 	}
 	m.folds++
 	return nil

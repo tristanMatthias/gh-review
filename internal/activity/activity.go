@@ -101,7 +101,7 @@ type Model struct {
 	me       string
 	groups   []group
 	rows     []row
-	folded   map[string]bool // pull request or conversation ID → folded away
+	folded   ui.Folds // pull request or conversation ID → folded away
 	showDone bool
 	list     ui.List
 
@@ -121,7 +121,7 @@ type Model struct {
 var showDoneSetting = statedir.Setting[bool]{Key: "activity.showDone"}
 
 func New(c *gh.Client) *Model {
-	return &Model{gh: c, loading: true, folded: map[string]bool{}, sel: map[string]bool{}, anchor: -1,
+	return &Model{gh: c, loading: true, folded: ui.Folds{}, sel: map[string]bool{}, anchor: -1,
 		search:   ui.NewSearch("search", "comments, people, files and pull requests"),
 		showDone: showDoneSetting.Get(false)}
 }
@@ -407,12 +407,7 @@ func (m *Model) curItem() *item {
 
 func (m *Model) nextGroup(d int) {
 	m.clearSel()
-	for i := m.list.Cursor + d; i >= 0 && i < len(m.rows); i += d {
-		if m.rows[i].item < 0 {
-			m.list.Set(i)
-			return
-		}
-	}
+	m.list.Seek(d, func(i int) bool { return m.rows[i].item < 0 })
 }
 
 // extend moves to the next comment, skipping pull requests, picking every
@@ -453,7 +448,7 @@ func (m *Model) toggleFold() tea.Cmd {
 		}
 		id = g.items[c.root].ID
 	}
-	m.folded[id] = !m.folded[id]
+	m.folded.Toggle(id)
 	m.layout(id) // the cursor lands on what was folded
 	return nil
 }

@@ -19,6 +19,10 @@
 //	Mark         the ▌ bar alone, in any colour                  list.go
 //	Table        columns declared once: widths, header, rows     table.go
 //	Flatten      a tree laid out as list rows, with folding      tree.go
+//	Folds        which groups are folded; Toggle, All            tree.go
+//	Seek, Land   jump to the next group; land on a header        list.go
+//	Pager        long text a window at a time, with / search     pager.go
+//	PagerKeys    j/k, ^d/^u, g/G, / and n/N for any Pager        pager.go
 //	TreeGuide    ├─ └─ │ guides; Fold, the ▾/▸ marker           tree.go
 //	Tabs         a row of tabs with counts, clickable            tabs.go
 //	TabKeys      ⇥/⇤ and 1-9 for any tabbed page                 tabs.go
@@ -35,6 +39,9 @@
 //	Confirm      a yes/no question                               confirm.go
 //	Progress     a bar split between parts; Legend names them    progress.go
 //	Metric       a number in a coloured block                    progress.go
+//	User         @name                                           people.go
+//	Diffstat     +12 -3                                          people.go
+//	Age          3h, dimmed                                      people.go
 //	Skel*        loading placeholders that shimmer               skeleton.go
 //	Busy         a spinner and what's going on                   skeleton.go
 //	Markdown     rendered markdown in the palette                markdown.go

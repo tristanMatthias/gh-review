@@ -199,3 +199,26 @@ func Selected(sel bool) (color.Color, Seg) {
 	}
 	return nil, Gap(1)
 }
+
+// Seek moves the cursor to the next row (d = 1) or previous one (d = -1)
+// that is, say a group's header, for ] and [. It says whether it found one.
+func (l *List) Seek(d int, is func(i int) bool) bool {
+	for i := l.Cursor + d; i >= 0 && i < len(l.starts); i += d {
+		if is(i) {
+			l.Set(i)
+			return true
+		}
+	}
+	return false
+}
+
+// Land puts the cursor on the first row that is, say the header of what
+// was just folded; it stays put if there's none.
+func (l *List) Land(is func(i int) bool) {
+	for i := range l.starts {
+		if is(i) {
+			l.Set(i)
+			return
+		}
+	}
+}

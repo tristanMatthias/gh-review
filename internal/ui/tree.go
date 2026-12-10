@@ -78,3 +78,23 @@ func Fold(folded bool) Seg {
 	}
 	return S("▾ ", FgS(Blue).Bold(true))
 }
+
+// Folds is which groups are folded, by key: a stack, a PR's comments, a
+// thread. The zero value isn't usable; make one with Folds{}.
+type Folds map[string]bool
+
+// Toggle flips k and says whether it's folded now.
+func (f Folds) Toggle(k string) bool { f[k] = !f[k]; return f[k] }
+
+// All folds every key, or if all are folded already, unfolds them; it
+// says which it did.
+func (f Folds) All(keys []string) bool {
+	fold := false
+	for _, k := range keys {
+		fold = fold || !f[k]
+	}
+	for _, k := range keys {
+		f[k] = fold
+	}
+	return fold
+}

@@ -34,7 +34,7 @@ type Model struct {
 	all     []gh.PullRequest
 	visible []gh.PullRequest
 	rows    []entry
-	folded  map[string]bool // stack key → folded
+	folded  ui.Folds // stack key → folded
 	tab     int
 	list    ui.List
 	loading bool
@@ -47,7 +47,7 @@ type Model struct {
 var tabSetting = state.Setting[int]{Key: "inbox.tab"}
 
 func New(c *gh.Client) *Model {
-	return &Model{gh: c, loading: true, filter: ui.NewSearch("filter", "filter by title, repo, author…"), folded: map[string]bool{}, tab: tabSetting.Get(0) % len(tabs)}
+	return &Model{gh: c, loading: true, filter: ui.NewSearch("filter", "filter by title, repo, author…"), folded: ui.Folds{}, tab: tabSetting.Get(0) % len(tabs)}
 }
 
 var keys = slices.Concat(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "pull requests"),
@@ -172,41 +172,31 @@ func (m *Model) stacks() (n int) {
 }
 
 func (m *Model) toggleFold() tea.Cmd {
-	e := m.cur()
-	k := e.stack.Key
-	m.folded[k] = !m.folded[k]
-	if m.folded[k] { // collapse onto the header
-		for i, r := range m.rows {
-			if r.header() && r.stack.Key == k {
-				m.list.Cursor = i
-			}
-		}
+	k := m.cur().stack.Key
+	if m.folded.Toggle(k) { // collapse onto the header
+		m.landOn(k)
 	}
 	m.apply()
 	return nil
 }
 
 func (m *Model) toggleAll() tea.Cmd {
-	fold := false
-	for _, e := range m.rows {
-		if e.header() && !e.stack.Folded {
-			fold = true
-		}
-	}
+	var keys []string
 	for _, e := range m.rows {
 		if e.header() {
-			m.folded[e.stack.Key] = fold
+			keys = append(keys, e.stack.Key)
 		}
 	}
-	if e := m.cur(); fold && e != nil && e.nested() {
-		for i, r := range m.rows {
-			if r.header() && r.stack.Key == e.stack.Key {
-				m.list.Cursor = i
-			}
-		}
+	if e := m.cur(); m.folded.All(keys) && e != nil && e.nested() {
+		m.landOn(e.stack.Key)
 	}
 	m.apply()
 	return nil
+}
+
+// landOn puts the cursor on stack k's header row.
+func (m *Model) landOn(k string) {
+	m.list.Land(func(i int) bool { return m.rows[i].header() && m.rows[i].stack.Key == k })
 }
 
 func (m *Model) open() tea.Cmd {
