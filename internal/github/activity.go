@@ -21,7 +21,7 @@ func (c *Client) Activity() ([]Activity, error) {
 		roles = map[string]Role{} // a PR can turn up in several searches
 		out   []Activity
 	)
-	for _, src := range Inbox {
+	for _, src := range activitySearches {
 		wg.Go(func() {
 			var q feedQuery
 			err := c.gql.Query("Activity", &q, map[string]any{"query": graphql.String(src.Query + " sort:updated-desc")})
@@ -50,6 +50,22 @@ func (c *Client) Activity() ([]Activity, error) {
 	slices.SortFunc(out, func(a, b Activity) int { return cmp.Or(b.At.Compare(a.At), cmp.Compare(a.ID, b.ID)) }) // ID: stable on ties
 	return out, nil
 }
+
+// activitySearches are the inbox's, except that review requests count
+// only when they name you: review-requested:@me also matches requests to
+// any team you're on (CODEOWNERS), which can be most of a company's PRs.
+var activitySearches = func() []struct {
+	Role  Role
+	Query string
+} {
+	out := slices.Clone(Inbox)
+	for i := range out {
+		if out[i].Role == RoleReviewer {
+			out[i].Query = strings.Replace(out[i].Query, "review-requested:@me", "user-review-requested:@me", 1)
+		}
+	}
+	return out
+}()
 
 func (p feedPR) activity() []Activity {
 	pr := p.prCore.toDomain()
