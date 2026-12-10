@@ -141,6 +141,11 @@ var diffKeys = ui.Keymap[*Model]{
 		return nil
 	}, Shot: "pr-select-range", Featured: "Select a few lines and comment on all of them, like on github.com.", ShotType: "These three lines could be one strings.Cut call.", Doc: "Starts a line range at the cursor: move with `j`/`k` to extend it, then `c` to comment on the whole range. `esc` cancels."},
 	{Keys: []string{"r"}, Help: "reply", Icon: "↩️", When: (*Model).onThread, Do: (*Model).reply, Shot: "pr-diff-reply", Doc: "Replies to the thread under the cursor, right in the diff."},
+	{Keys: []string{"v"}, Help: "viewed", Icon: "👀", Doc: "On a thread: marks its latest reply viewed with a 👀, as in [Activity](@activity). Press again to undo.", When: func(m *Model) bool { return !m.onCode() && m.onThread() }, Do: func(m *Model) tea.Cmd {
+		t := m.cur().thread
+		last := t.Comments[len(t.Comments)-1]
+		return m.s.React(last.ID, gh.ReactEyes, !last.Mine.Has(gh.ReactEyes))
+	}},
 	{Keys: []string{"x"}, Help: "resolve", Icon: "✅", Doc: "Resolves the thread under the cursor, or reopens it. Resolved threads fold to one line.", When: (*Model).onThread, Do: func(m *Model) tea.Cmd { return m.s.ToggleResolved(*m.cur().thread) }},
 	{Keys: []string{"space", "enter"}, Help: "fold", Icon: "📁", Doc: "Folds the thread under the cursor to one line, or unfolds it.", When: (*Model).onThread, Do: (*Model).toggleFold},
 	{Keys: []string{"d"}, Help: "discard draft", Icon: "🗑️", Doc: "Deletes a pending comment you added to your review but haven't submitted.", ShotSetup: []string{"j", "c", "N", "i", "t", "ctrl+s"}, When: func(m *Model) bool { return m.cur() != nil && m.cur().draft >= 0 },
@@ -473,11 +478,19 @@ func (m *Model) View() *lipgloss.Layer {
 	m.ensure()
 	root := lipgloss.NewLayer(strings.Repeat("\n", max(0, m.h-1)))
 	if len(m.s.Files) == 0 {
-		msg := "no changes"
-		if m.s.Loading {
-			msg = "loading diff…"
+		if m.s.Loading { // the file tree beside the code, still to come
+			tw := min(32, m.w/4)
+			sep := strings.TrimSuffix(strings.Repeat(ui.FgS(ui.Border).Render("│")+"\n", m.h), "\n")
+			var code []string
+			for y := 1; y < m.h-1; y += 5 {
+				code = append(append(code, ""), ui.SkelLines(min(m.w-tw-4, 80), 4, y)...)
+			}
+			return root.AddLayers(
+				lipgloss.NewLayer(ui.FitLines(append([]string{""}, ui.SkelTree(tw-1, min(m.h-2, 14), 1)...), tw, m.h)),
+				lipgloss.NewLayer(sep).X(tw),
+				lipgloss.NewLayer(ui.FitLines(code, m.w-tw-2, m.h)).X(tw+2))
 		}
-		return root.AddLayers(lipgloss.NewLayer(ui.Dim.Render("  " + msg)).Y(1))
+		return root.AddLayers(lipgloss.NewLayer(ui.Dim.Render("  no changes")).Y(1))
 	}
 	x := 0
 	if tw := m.treeW(); tw > 0 {

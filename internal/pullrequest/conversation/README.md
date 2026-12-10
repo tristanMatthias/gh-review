@@ -33,6 +33,8 @@ below.
 | 🎚️ | [Filter](#conversation-filter) | <kbd>f/F</kbd> |
 | ↩️ | [Reply](#pr-reply) | <kbd>r</kbd> |
 | ✅ | [Resolve](#conversation-resolve) | <kbd>x</kbd> |
+| 👍 | [Done](#conversation-done) | <kbd>x</kbd> |
+| 👀 | [Viewed](#conversation-viewed) | <kbd>v</kbd> |
 | 🎯 | [Show in diff](#pr-show-in-diff) | <kbd>d</kbd> |
 | 💬 | [Comment](#pr-comment) | <kbd>c</kbd> |
 | 📜 | [Scroll](#conversation-reader-scroll) | <kbd>j/k</kbd> |
@@ -41,6 +43,8 @@ below.
 | ⏭️ | [Next](#conversation-reader-next) | <kbd>n/p</kbd> |
 | 🔙 | [List](#conversation-reader-list) | <kbd>esc</kbd> |
 | ✅ | [Resolve](#conversation-reader-resolve) | <kbd>x</kbd> |
+| 👍 | [Done](#conversation-reader-done) | <kbd>x</kbd> |
+| 👀 | [Viewed](#conversation-reader-viewed) | <kbd>v</kbd> |
 
 <a id="pr-unresolved"></a>
 
@@ -184,6 +188,26 @@ Resolves the selected thread, or reopens it if it's resolved.
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>j</kbd> <kbd>j</kbd> <kbd>x</kbd></sub>
 
+<a id="conversation-done"></a>
+
+### 👍 Done <kbd>x</kbd>
+
+On a comment or review, which can't be resolved: marks it done with a 👍, as in [Activity](../../activity/README.md). Press again to undo.
+
+![Done](screenshots/conversation-done.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>j</kbd> <kbd>x</kbd></sub>
+
+<a id="conversation-viewed"></a>
+
+### 👀 Viewed <kbd>v</kbd>
+
+Marks the selected comment viewed with a 👀, as in [Activity](../../activity/README.md); on a thread, its latest reply. Press again to undo.
+
+![Viewed](screenshots/conversation-viewed.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>j</kbd> <kbd>v</kbd></sub>
+
 <a id="pr-show-in-diff"></a>
 
 ### 🎯 Show in diff <kbd>d</kbd>
@@ -265,3 +289,23 @@ Resolves the selected thread, or reopens it if it's resolved.
 ![Resolve](screenshots/conversation-reader-resolve.svg)
 
 <sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>⏎</kbd> <kbd>x</kbd></sub>
+
+<a id="conversation-reader-done"></a>
+
+### 👍 Done <kbd>x</kbd>
+
+On a comment or review, which can't be resolved: marks it done with a 👍, as in [Activity](../../activity/README.md). Press again to undo.
+
+![Done](screenshots/conversation-reader-done.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>⏎</kbd> <kbd>x</kbd></sub>
+
+<a id="conversation-reader-viewed"></a>
+
+### 👀 Viewed <kbd>v</kbd>
+
+Marks the selected comment viewed with a 👀, as in [Activity](../../activity/README.md); on a thread, its latest reply. Press again to undo.
+
+![Viewed](screenshots/conversation-reader-viewed.svg)
+
+<sub>From launch: <kbd>I</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>⏎</kbd> <kbd>v</kbd></sub>

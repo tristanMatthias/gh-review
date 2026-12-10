@@ -273,7 +273,7 @@ func (p prDetail) toDomain() *Detail {
 		if r.SubmittedAt != nil {
 			at = *r.SubmittedAt
 		}
-		d.Reviews = append(d.Reviews, Review{ID: r.ID, URL: r.URL, Author: r.Author.login(), Body: r.Body, State: ReviewState(r.State), CreatedAt: at})
+		d.Reviews = append(d.Reviews, Review{ID: r.ID, URL: r.URL, Author: r.Author.login(), Body: r.Body, State: ReviewState(r.State), CreatedAt: at, Mine: r.ReactionGroups.mine()})
 	}
 	for _, t := range p.ReviewThreads.Nodes {
 		d.Threads = append(d.Threads, threadOf(t.ID, t.Path, t.DiffSide, t.Line, t.StartLine, t.IsResolved, t.IsOutdated, t.Comments.Nodes))
