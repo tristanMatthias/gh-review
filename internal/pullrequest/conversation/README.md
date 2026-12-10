@@ -3,8 +3,12 @@
 
 The pull request's description, comments, reviews and review threads, as one
 list. Threads are nested under the review that started them, and replies
-under their thread. The newest inbox floats to the top. Unresolved threads
+under their thread. The newest activity floats to the top. Unresolved threads
 are marked 🟡, resolved ones ✅.
+
+The description is at the top with its markdown rendered: headings, task
+lists, tables, code and images as links. A long one is cut to leave room for
+the discussion; `enter` reads the rest.
 
 `j`/`k` move, `enter` reads an item in full, and `f` cycles the filters
 below.

@@ -3,6 +3,7 @@ package conversation
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"charm.land/lipgloss/v2"
@@ -26,6 +27,7 @@ type row struct {
 	last  bool   // last of its siblings (└─ instead of ├─)
 	fold  bool   // collapsed entry: one line, no preview or children
 	end   bool   // last row of a top-level group (a spacer follows)
+	desc  int    // the description: how many lines of it show
 }
 
 func (r row) body() int {
@@ -34,6 +36,8 @@ func (r row) body() int {
 		return 0
 	case r.reply > 0:
 		return replyLines
+	case r.desc > 0:
+		return r.desc
 	}
 	return previewLines
 }
@@ -125,6 +129,22 @@ func preview(it item, w int) ([]string, lipgloss.Style) {
 	return clampPadded(text, w, previewLines), st
 }
 
+// descW is the description's width: the list's, less the accent bar, the
+// icon column and, whether or not it's there, the scrollbar, so how tall it
+// is never depends on how tall it is.
+func (m *Model) descW() int { return max(20, m.w-2-1-iconW-1) }
+
+// description is the pull request's, its markdown rendered: all of it, or
+// as much as leaves half the list for the conversation. None if it's empty.
+func (m *Model) description(it item) []string {
+	lines := ui.MarkdownLines(it.body, m.descW())
+	if most := max(8, (m.h-m.listTop())/2); len(lines) > most {
+		more := len(lines) - (most - 1)
+		lines = append(slices.Clone(lines[:most-1]), ui.Dim.Render(fmt.Sprintf("… %s · %s to read it all", ui.Plural(more, "more line"), ui.K.Conversation.Read.Label())))
+	}
+	return lines
+}
+
 // ---- layout ----
 
 // buildRows lays the filtered entries out as a tree, keeping the cursor on the
@@ -146,7 +166,11 @@ func (m *Model) buildRows(keep rowKey) {
 	add = func(idx, depth int, stems []bool, last bool) {
 		it := m.items[idx]
 		fold := m.collapsed(it)
-		rows = append(rows, row{item: idx, depth: depth, stems: stems, last: last, fold: fold})
+		r := row{item: idx, depth: depth, stems: stems, last: last, fold: fold}
+		if it.kind == kindDescription {
+			r.desc = len(m.description(it))
+		}
+		rows = append(rows, r)
 		if fold {
 			return
 		}
@@ -263,7 +287,17 @@ func (m *Model) renderRow(i, w int) []string {
 			meta = append(meta, ui.S("  "+ui.Excerpt(it.text()), ui.Dim.Italic(true)))
 		}
 		out = append(out, lp+ui.Spread(meta, age(it.at), cw, bg))
-		if !r.fold {
+		switch {
+		case r.fold:
+		case r.desc > 0:
+			for _, l := range m.description(it) {
+				l += strings.Repeat(" ", max(0, cw-lipgloss.Width(l)))
+				if bg != nil {
+					l = ui.Highlight(l, bg)
+				}
+				out = append(out, lead(nil)+l)
+			}
+		default:
 			tree := r.tree(false)
 			body, st := preview(it, cw-tree.Width())
 			for _, p := range body {

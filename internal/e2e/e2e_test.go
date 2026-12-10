@@ -240,3 +240,12 @@ func TestUpdates(t *testing.T) {
 	s := Start(t, t.TempDir())
 	t.Log("\n" + s.View())
 }
+
+// The description shows in the conversation with its markdown rendered,
+// as much as leaves room for the discussion.
+func TestDescriptionRendered(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Press("P", "enter")
+	s.Contains("[✓] 100 req/min per API key", "r.Use(s.rateLimit)", "ℹ Note")
+	s.Lacks("```", "[!NOTE]", "What does this change")
+}

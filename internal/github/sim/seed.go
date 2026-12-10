@@ -152,9 +152,13 @@ func (w *World) seed() {
 	rate := w.add(prSpec{repo: "acme/api", number: 412, author: alex, title: "Add rate limiting to public endpoints",
 		head: "rate-limit", base: "main", decision: "CHANGES_REQUESTED", checks: "FAILURE",
 		created: 3 * d, updated: 25 * m,
-		body: "Adds a token-bucket limiter in front of every `/v2` route.\n\n" +
-			"- 100 req/min per API key, burst of 20\n- `429` responses carry `Retry-After`\n- limits are configurable per plan\n\n" +
-			"Closes #398.",
+		// Windows line endings, as github.com's editor saves them
+		body: strings.ReplaceAll("<!-- What does this change, and why? -->\n"+
+			"Adds a token-bucket limiter in front of every `/v2` route.\n\n"+
+			"- [x] 100 req/min per API key, burst of 20\n- [x] `429` responses carry `Retry-After`\n- [ ] limits per plan in the dashboard\n\n"+
+			"```go\nr.Use(s.rateLimit) // before routing, so a flood never reaches a handler\n```\n\n"+
+			"> [!NOTE]\n> Limits live in `config/plans.yaml`; **pro** gets ten times the free plan.\n\n"+
+			"Closes #398.", "\n", "\r\n"),
 		files: []File{
 			{Path: "internal/ratelimit/limiter.go", New: true, Patch: newFile(
 				"package ratelimit",

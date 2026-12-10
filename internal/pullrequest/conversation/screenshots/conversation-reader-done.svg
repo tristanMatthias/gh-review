@@ -14,18 +14,18 @@
 <rect x="41.2" y="196.0" width="924.0" height="18" fill="#222330"/><text x="41.2" y="209.5" textLength="924.0" lengthAdjust="spacingAndGlyphs" fill="#43475a">╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯</text>
 
 <rect x="41.2" y="232.0" width="924.0" height="18" fill="#222330"/><text x="41.2" y="245.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7">▎</text><text x="58.0" y="245.5" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7" font-weight="bold">@alex</text><text x="108.4" y="245.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#8b92b3">· 3d</text>
-<text x="58.0" y="263.5" textLength="378.0" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">Adds a token-bucket limiter in front of every</text><text x="452.8" y="263.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">/v2 </text><text x="494.8" y="263.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">route.</text>
+<text x="58.0" y="263.5" textLength="378.0" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">Adds a token-bucket limiter in front of every</text><text x="444.4" y="263.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">/v2</text><text x="478.0" y="263.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">route.</text>
 
-<text x="58.0" y="299.5" textLength="319.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">• 100 req/min per API key, burst of 20</text>
-<text x="58.0" y="317.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">•</text><text x="83.2" y="317.5" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">429 </text><text x="125.2" y="317.5" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">responses carry</text><text x="268.0" y="317.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">Retry-After </text>
-<text x="58.0" y="335.5" textLength="285.6" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">• limits are configurable per plan</text>
+<text x="58.0" y="299.5" textLength="336.0" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">[✓] 100 req/min per API key, burst of 20</text>
+<text x="58.0" y="317.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">[✓]</text><text x="91.6" y="317.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">429</text><text x="125.2" y="317.5" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">responses carry</text><text x="259.6" y="317.5" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">Retry-After</text>
+<text x="58.0" y="335.5" textLength="302.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">[ ] limits per plan in the dashboard</text>
 
-<text x="58.0" y="371.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">Closes #398.</text>
+<text x="74.8" y="371.5" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">r.</text><text x="91.6" y="371.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#87afff">Use</text><text x="116.8" y="371.5" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">(s.rateLimit)</text><text x="234.4" y="371.5" textLength="445.2" lengthAdjust="spacingAndGlyphs" fill="#8787af" font-style="italic">// before routing, so a flood never reaches a handler</text>
 
+<text x="58.0" y="407.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">│</text><text x="74.8" y="407.5" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#8b92b3" font-weight="bold">ℹ Note</text>
+<text x="58.0" y="425.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">│</text><text x="74.8" y="425.5" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#8b92b3">Limits live in</text><text x="200.8" y="425.5" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">config/plans.yaml</text><text x="343.6" y="425.5" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#8b92b3">;</text><text x="360.4" y="425.5" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#8b92b3" font-weight="bold">pro</text><text x="394.0" y="425.5" textLength="243.6" lengthAdjust="spacingAndGlyphs" fill="#8b92b3">gets ten times the free plan.</text>
 
-
-
-
+<text x="58.0" y="461.5" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">Closes #398.</text>
 
 
 
