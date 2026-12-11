@@ -3,77 +3,97 @@ package ui
 import (
 	"math"
 	"time"
-
-	"github.com/lucasb-eyer/go-colorful"
 )
 
-// mergeStep is how long a commit takes to move one cell.
-const mergeStep = 45 * time.Millisecond
+// How long a swell, and the smaller one riding on it, take to pass a cell.
+const (
+	mergeSwell  = 1600 * time.Millisecond
+	mergeRipple = 2300 * time.Millisecond
+)
+
+// mergeMouth is how many cells wide the branch's way into the base is.
+const mergeMouth = 3
 
 // Merging is a branch on its way into another, for as long as that takes:
-// its commits run along the lower track, climb, and stream off down the
-// upper one in a rainbow. done lights both up, all in. Five lines, w wide.
+// two glass pipes with water in them, the branch's flowing up into the
+// base's, which is calm before they join and runs full after. done drains
+// the branch and turns the base a still green. Five lines, w wide.
 //
-//	main    ●━━━━━━━━━━━━┳━━●━━━━●━━━━●━━▶
-//	                     ┃
-//	branch  ━●━━━━●━━━━●━┛
+//	────────────────────────────────
+//	∼∼∼∼∼∼∼∼∼∼∼∼∼∼∼≈≋≋≈≈∼∼≈≈≋≋≈≈∼∼≈≈
+//	────────────────≈≋┬─────────────
+//	∼∼≈≈≋≋≈≈∼∼≈≈≋≋≈≈≋≋│
+//	──────────────────╯
 func Merging(w int, done bool) []Line {
 	animating.Store(true)
 	pal, now := palette.Load(), Now()
 	w = max(12, w)
-	bend := w / 2
-	const gap = 5 // cells between commits
-	at := int(now.UnixMilli() / mergeStep.Milliseconds())
+	end := w/2 + 1 // the branch's end wall
+	mouth := end - mergeMouth
 
-	type cell struct{ x, y int }
-	var path []cell // the way a commit goes
-	for x := range bend {
-		path = append(path, cell{x, 2})
-	}
-	path = append(path, cell{bend, 2}, cell{bend, 1})
-	for x := bend; x < w-1; x++ {
-		path = append(path, cell{x, 0})
-	}
-
-	track := func(glyph string) Seg { return S(glyph, FgS(Border)) }
-	glow := func(i int, c colorful.Color) Seg { // the green runs along once it's in
-		lit := 0.5 + 0.5*math.Sin(2*math.Pi*(phase(now, pipPulse)-float64(i)/float64(w)))
-		return S("━", FgS(c.BlendLab(pal.fg, 0.35*lit).Clamped()))
-	}
-	grid := [3][]Seg{}
-	for y := range grid {
-		grid[y] = make([]Seg, w)
-		for x := range grid[y] {
-			grid[y][x] = Gap(1)
+	swell, ripple := phase(now, mergeSwell), phase(now, mergeRipple)
+	// water is one cell of it, at cells along the way it flows; force is how
+	// hard it's running, 0 to 1.
+	water := func(at int, force float64) Seg {
+		d := float64(at)
+		h := 0.5 + 0.34*math.Sin(2*math.Pi*(d/13-swell)) + 0.16*math.Sin(2*math.Pi*(d/7-ripple))
+		h *= 0.3 + 0.7*force
+		glyph := "∼"
+		switch {
+		case h > 0.66:
+			glyph = "≋"
+		case h > 0.36:
+			glyph = "≈"
 		}
-	}
-	green := pal.ansi[2]
-	for x := range w {
-		grid[0][x] = track("━")
+		deep, crest := pal.ansi[4], pal.ansi[6]
 		if done {
-			grid[0][x] = glow(x, green)
+			deep, crest = pal.ansi[2], pal.ansi[2]
 		}
+		body := pal.bg.BlendLab(deep, 0.14+0.16*h).Clamped()
+		c := deep.BlendLab(pal.bg, 0.45*(1-h)).BlendLab(crest, h).BlendLab(pal.fg, 0.3*h*h).Clamped()
+		return S(glyph, FgS(c).Background(body))
 	}
-	for x := range bend {
-		grid[2][x] = track("━")
-	}
-	grid[0][bend], grid[1][bend], grid[2][bend] = track("┳"), track("┃"), track("┛")
-	grid[0][w-1] = track("▶")
-	if done {
-		grid[0][w-1] = S("▶", FgS(Green))
-	}
-	for i, p := range path {
-		if d := ((i-at)%gap + gap) % gap; d == 0 {
-			c := rainbow(pal, float64(i)/float64(len(path))+phase(now, pipCycle))
-			if done && p.y > 0 { // all through
-				continue
-			}
-			grid[p.y][p.x] = S("●", FgS(c).Bold(true))
+	glass := func(glyph string) Seg { return S(glyph, FgS(Border)) }
+
+	out := make([]Line, 5)
+	for x := range w {
+		out[0] = append(out[0], glass("─"))
+		out[4] = append(out[4], at(x, end, glass("─"), glass("╯")))
+
+		// The base: calm up to the mouth, then the branch's water comes in.
+		force := min(1, max(0, float64(x-mouth+1)/mergeMouth))
+		if done {
+			force = 0
 		}
-	}
-	out := []Line{{}, nil, nil, nil, {}}
-	for y := range grid {
-		out[y+1] = Line(grid[y])
+		out[1] = append(out[1], water(x+2, force))
+
+		switch { // the wall between them, open at the mouth
+		case x >= mouth && x < end && !done:
+			out[2] = append(out[2], water(x+1, 1))
+		case x >= mouth && x < end:
+			out[2] = append(out[2], Gap(1))
+		case x == end:
+			out[2] = append(out[2], glass("┬"))
+		default:
+			out[2] = append(out[2], glass("─"))
+		}
+
+		branch := Gap(1)
+		if !done {
+			branch = water(x, 1)
+		}
+		out[3] = append(out[3], at(x, end, branch, glass("│")))
 	}
 	return out
+}
+
+// at is before up to end, wall on it, and nothing after.
+func at(x, end int, before, wall Seg) Seg {
+	switch {
+	case x < end:
+		return before
+	case x == end:
+		return wall
+	}
+	return Gap(1)
 }
