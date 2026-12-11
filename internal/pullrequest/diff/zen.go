@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/tristanmatthias/gh-review/internal/ui"
+	"github.com/tristanmatthias/gh-review/internal/ui/backdrop"
 )
 
 // Zen mode is one file on an otherwise empty screen, and a quiet game of
@@ -43,9 +44,9 @@ type zen struct {
 	points int
 	notes  int
 	skims  int
-	lost   bool     // flow was just lost
-	finish bool     // the end card is up
-	sea    ui.Ocean // behind it
+	lost   bool              // flow was just lost
+	finish bool              // the end card is up
+	sea    backdrop.Backdrop // behind it
 }
 
 func (z *zen) times() int { return min(flowMax, 1+int(z.flow/flowStep)) }
@@ -291,7 +292,7 @@ func (m *Model) zenFoot(w, done, total int) string {
 // zenFinish is the end card, over a calm sea.
 func (m *Model) zenFinish(root *lipgloss.Layer) *lipgloss.Layer {
 	z := &m.zen
-	z.sea.On, z.sea.Strength = true, seaStrength
+	z.sea.Show, z.sea.Strength = backdrop.Ocean, seaStrength
 	if sea := z.sea.View(m.w, m.h); sea != "" {
 		root.AddLayers(lipgloss.NewLayer(sea))
 	}

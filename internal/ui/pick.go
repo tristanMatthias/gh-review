@@ -11,6 +11,7 @@ type PickMsg struct {
 	Items []Line // one per choice
 	At    int    // where the cursor starts
 	Do    func(i int) tea.Cmd
+	Peek  func(i int) // if set, told of each choice the cursor lands on, and -1 on cancel
 }
 
 // Pick puts a list of choices in front of everything.
@@ -37,6 +38,16 @@ func NewPicker(p PickMsg) *Picker {
 
 // Update takes a key: done is whether the picker closes.
 func (p *Picker) Update(msg tea.KeyPressMsg) (cmd tea.Cmd, done bool) {
+	was := p.list.Cursor
+	defer func() {
+		switch {
+		case p.Peek == nil:
+		case done && cmd == nil && !K.Nav.Enter.Matches(msg):
+			p.Peek(-1)
+		case !done && p.list.Cursor != was:
+			p.Peek(p.list.Cursor)
+		}
+	}()
 	switch {
 	case K.Nav.Down.Matches(msg):
 		p.list.Set(p.list.Cursor + 1)
