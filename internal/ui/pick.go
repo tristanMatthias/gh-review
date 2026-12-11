@@ -25,8 +25,8 @@ type Picker struct {
 	list List
 }
 
-// pickH is the most choices shown at once.
-const pickH = 12
+// pickH is the most choices shown at once: they fit in 24 lines.
+const pickH = 16
 
 func NewPicker(p PickMsg) *Picker {
 	k := &Picker{PickMsg: p}

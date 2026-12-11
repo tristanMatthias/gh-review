@@ -2,7 +2,6 @@ package backdrop
 
 import (
 	"math"
-	"math/rand/v2"
 
 	"github.com/lucasb-eyer/go-colorful"
 )
@@ -76,12 +75,6 @@ func newCanvas(pw, ph int) canvas {
 	c := canvas{pw: pw, ph: ph, aspect: float64(pw) / float64(ph), light: make([]rgb, pw*ph), qw: (pw + 3) / 4, qh: (ph + 3) / 4}
 	c.glow = [2][]rgb{make([]rgb, c.qw*c.qh), make([]rgb, c.qw*c.qh)}
 	return c
-}
-
-// over covers cov of pixel k with l.
-func (c *canvas) over(k int, cov float32, l rgb) {
-	p := &c.light[k]
-	p.r, p.g, p.b = p.r+(l.r-p.r)*cov, p.g+(l.g-p.g)*cov, p.b+(l.b-p.b)*cov
 }
 
 // bloom is the light brighter than from, more than a lens can hold, spread
@@ -165,101 +158,6 @@ var filmed = func() (t [16*filmScale + 1]float64) {
 	return
 }()
 
-// ---- noise ----
-
-// noise is smooth and random, 0–1, about one bump to a unit.
-func noise(x, y float64) float64 {
-	ix, iy := math.Floor(x), math.Floor(y)
-	fx, fy := x-ix, y-iy
-	fx, fy = fx*fx*(3-2*fx), fy*fy*(3-2*fy)
-	at := func(a, b float64) float64 {
-		v := math.Sin(a*127.1+b*311.7) * 43758.5453
-		return v - math.Floor(v)
-	}
-	top := at(ix, iy) + (at(ix+1, iy)-at(ix, iy))*fx
-	bot := at(ix, iy+1) + (at(ix+1, iy+1)-at(ix, iy+1))*fx
-	return top + (bot-top)*fy
-}
-
-// grain is random numbers 0–1 to make quick noise from, with perm to mix
-// up which is used where.
-var grain, perm = func() (g [256]float32, p [512]uint8) {
-	r := rand.New(rand.NewPCG(3, 5))
-	for i, v := range r.Perm(256) {
-		g[i], p[i], p[i+256] = float32(r.Float64()), uint8(v), uint8(v)
-	}
-	return
-}()
-
-func floor32(x float32) (int, float32) {
-	i := int(x)
-	if float32(i) > x {
-		i--
-	}
-	return i, x - float32(i)
-}
-
-// noise2 is noise, many times quicker; it repeats every 256.
-func noise2(x, y float32) float32 {
-	xi, fx := floor32(x)
-	yi, fy := floor32(y)
-	fx, fy = fx*fx*(3-2*fx), fy*fy*(3-2*fy)
-	a, b := int(perm[xi&255]), int(perm[(xi+1)&255])
-	y0, y1 := yi&255, (yi+1)&255
-	top := lerp(grain[perm[a+y0]], grain[perm[b+y0]], fx)
-	return lerp(top, lerp(grain[perm[a+y1]], grain[perm[b+y1]], fx), fy)
-}
-
-// fbm is noise with n finer and fainter layers on it, 0–1.
-func fbm(x, y float32, n int) float32 {
-	var sum, all float32
-	w := float32(1)
-	for range n {
-		sum, all = sum+w*noise2(x, y), all+w
-		x, y, w = 1.6*x+1.2*y+17.3, 1.6*y-1.2*x+9.1, w*0.5
-	}
-	return sum / all
-}
-
-// tile is a picture that repeats, worked out once: for noise that's wanted
-// too often to work out each time.
-type tile [tileSize * tileSize]float32
-
-const tileSize = 256
-
-// bake fills a tile from f, over 0–1 each way. f must meet itself at the
-// edges; see looped.
-func bake(f func(x, y float32) float32) *tile {
-	t := new(tile)
-	parallel(tileSize, func(j int) {
-		for i := range tileSize {
-			t[j*tileSize+i] = f(float32(i)/tileSize, float32(j)/tileSize)
-		}
-	})
-	return t
-}
-
-// at is the tile at x, y, in pixels of it, smoothly between them.
-func (t *tile) at(x, y float32) float32 {
-	xi, fx := floor32(x)
-	yi, fy := floor32(y)
-	x0, x1 := xi&(tileSize-1), (xi+1)&(tileSize-1)
-	r0, r1 := (yi&(tileSize-1))*tileSize, ((yi+1)&(tileSize-1))*tileSize
-	a, b, c, d := t[r0+x0], t[r0+x1], t[r1+x0], t[r1+x1]
-	top := a + (b-a)*fx
-	return top + (c+(d-c)*fx-top)*fy
-}
-
-// looped is noise over 0–1 each way with n bumps, that meets itself.
-func looped(x, y float32, n int, seed int) float32 {
-	xi, fx := floor32(x * float32(n))
-	yi, fy := floor32(y * float32(n))
-	fx, fy = fx*fx*(3-2*fx), fy*fy*(3-2*fy)
-	at := func(a, b int) float32 { return grain[perm[(int(perm[(a%n+seed)&255])+b%n)&255]] }
-	top := lerp(at(xi, yi), at(xi+1, yi), fx)
-	return lerp(top, lerp(at(xi, yi+1), at(xi+1, yi+1), fx), fy)
-}
-
 // smooth is 0 below a, 1 above b, and eases between.
 func smooth(a, b, v float64) float64 {
 	v = max(0, min(1, (v-a)/(b-a)))
@@ -278,61 +176,5 @@ func swell(since, rise, fall float64) float64 {
 	return math.Exp(-(since - rise) / fall * 2)
 }
 
-// ---- the night sky ----
-
-type star struct {
-	k           int // its pixel
-	col         rgb
-	rate, phase float64
-}
-
-// starry scatters stars over the top of the canvas, down to low (0–1):
-// many faint and few bright, as they are, from blue-white to orange.
-func (c *canvas) starry(r *rand.Rand, low float64) []star {
-	n := int(150 * c.aspect * low)
-	out := make([]star, 0, n)
-	for range n {
-		x, y := r.IntN(c.pw), int(r.Float64()*low*float64(c.ph))
-		mag := 0.05 + 0.9*math.Pow(r.Float64(), 7)
-		warm := float32(r.Float64())
-		l := mix(rgb{0.7, 0.85, 1.2}, rgb{1.2, 0.95, 0.7}, warm*warm).times(float32(mag))
-		out = append(out, star{min(y, c.ph-1)*c.pw + x, l, 1 + 4*r.Float64(), 6.3 * r.Float64()})
-	}
-	return out
-}
-
-// shine adds the stars, twinkling.
-func (c *canvas) shine(stars []star, t float64) {
-	for _, s := range stars {
-		c.light[s.k] = c.light[s.k].add(s.col.times(float32(0.75 + 0.25*math.Sin(t*s.rate+s.phase))))
-	}
-}
-
-// shoot draws a shooting star that set off since seconds ago, from x, y
-// (in heights) down to the left: which picks its way and pace.
-func (c *canvas) shoot(since, x, y float64) {
-	const lasts = 1.3
-	if since < 0 || since > lasts {
-		return
-	}
-	p := since / lasts
-	dx, dy := -0.88, 0.40
-	hx, hy := x+dx*p*0.95, y+dy*p*0.95
-	tail := 0.34 * math.Sin(math.Pi*min(1, p*1.25+0.08))
-	if tail <= 0.01 {
-		return
-	}
-	ph := float64(c.ph)
-	width := max(0.55, ph*0.004)
-	for j := max(0, int((hy-tail)*ph)); j <= min(c.ph-1, int((hy+0.03)*ph)); j++ {
-		for i := max(0, int((hx-0.03)*ph)); i <= min(c.pw-1, int((hx+tail)*ph)); i++ {
-			px, py := float64(i)+0.5-hx*ph, float64(j)+0.5-hy*ph
-			back, off := -(px*dx+py*dy)/(tail*ph*0.967), (py*dx-px*dy)/width
-			if back < -0.03 || back > 1 {
-				continue
-			}
-			f := math.Exp(-off*off) * math.Pow(1-max(0, back), 2.2) * (1 - p*p)
-			c.light[j*c.pw+i] = c.light[j*c.pw+i].add(rgb{2.6, 3.2, 3.6}.times(float32(3 * f)))
-		}
-	}
-}
+func abs32(x float32) float32 { return max(x, -x) }
+func frac(x float64) float64  { return x - math.Floor(x) }

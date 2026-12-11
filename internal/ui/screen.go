@@ -26,6 +26,14 @@ type Screen interface {
 // screen is sized to match.
 type Immersive interface{ Zen() bool }
 
+// Hoverer is a Screen with something that follows the mouse. While Hovers
+// is true it's told which of its cells the mouse is over. That doesn't
+// redraw it: it's for what's already moving.
+type Hoverer interface {
+	Hovers() bool
+	Hover(x, y int)
+}
+
 // Router is a Screen that says where in it you are, like its open tab.
 // Route has the rest.
 type Router interface{ Route() string }

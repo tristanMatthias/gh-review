@@ -291,8 +291,6 @@ func caustic(x, z, t float32) float32 {
 	return 0.42 + 2.6*n*n*n
 }
 
-func abs32(x float32) float32 { return max(x, -x) }
-
 func (c *reef) paint(px []colorful.Color, m moment) {
 	t := float32(math.Mod(m.t, 20000))
 	ph := float32(c.ph)

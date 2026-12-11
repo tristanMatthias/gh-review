@@ -8,6 +8,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 
 	"github.com/tristanmatthias/gh-review/internal/app"
 	gh "github.com/tristanmatthias/gh-review/internal/github"
@@ -16,6 +17,7 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/reviews"
 	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
+	"github.com/tristanmatthias/gh-review/internal/ui/backdrop"
 	"github.com/tristanmatthias/gh-review/internal/update"
 	"github.com/tristanmatthias/gh-review/internal/updates"
 	"github.com/tristanmatthias/gh-review/internal/whatsnew"
@@ -100,7 +102,19 @@ func run(client *gh.Client, start *gh.Ref, news *whatsnew.News) {
 	if start != nil {
 		m.Open(*start)
 	}
-	if _, err := tea.NewProgram(m).Run(); err != nil {
+	backdrop.Live = true
+	stage := backdrop.NewStage(os.Stdout)
+	program := tea.NewProgram(m, tea.WithOutput(stage), tea.WithFilter(func(m tea.Model, msg tea.Msg) tea.Msg {
+		switch msg := msg.(type) {
+		case tea.ColorProfileMsg:
+			stage.Colors(msg.Profile == colorprofile.TrueColor)
+		case tea.WindowSizeMsg:
+			stage.Resize(msg.Width, msg.Height)
+		}
+		return app.Filter(m, msg)
+	}))
+	stage.Wake = func() { program.Send(backdrop.ChangedMsg{}) }
+	if _, err := program.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
