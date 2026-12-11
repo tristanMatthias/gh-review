@@ -66,7 +66,7 @@ func TestWhatsNewIsShownOnce(t *testing.T) {
 	s.Contains("in "+DemoVersion, "1 of 4", "See who has reviewed") // without its clip
 	s.Press("esc")
 	s.Press("P", "enter")
-	s.Contains("1 of")
+	s.Contains("1 of 3") // and not what they've had for ages
 	s.Press("esc")
 	visit("j").Lacks("✦ New")
 	visit("P", "enter").Lacks("✦ New") // nor the rest, so soon
@@ -77,11 +77,11 @@ func TestWhatsNewIsShownOnce(t *testing.T) {
 func TestWhatsNewToANewcomer(t *testing.T) {
 	s := Start(t, t.TempDir())
 	s.App.WhatsNew(whatsnew.New(clips, whatsnew.DemoReleases))
-	s.Press("P")
-	s.Lacks("✦ New")
-	s.Press("enter")
-	s.Contains("✦ New feature in ", "See who has reviewed")
+	s.Press("j") // the oldest there is, where it is
+	s.Contains("✦ New feature in v0.8.0", "Start with what needs you")
 	s.Lacks("1 of")
+	s.Press("esc", "P", "enter") // and no more today
+	s.Lacks("✦ New")
 }
 
 func TestReleases(t *testing.T) {
@@ -94,7 +94,9 @@ func TestReleases(t *testing.T) {
 	s.Press("esc") // back to the list
 	s.Contains("✦ Releases")
 	s.Press("j", "enter")
-	s.Contains("in v0.13.1", "What changed", "GitHub stack")
+	s.Contains("in v0.13.1", "1 of 7", "Every comment, newest first")
+	s.Press("left", "right", "right", "right", "right", "right", "right")
+	s.Contains("Everything else", "GitHub stack")
 	s.Press("enter", "esc")
 	s.Lacks("✦ Releases")
 	s.Contains("things need you")

@@ -98,7 +98,8 @@ jobs:
         run: go build -trimpath -o /dev/null .
 
   # What the release workflow does for its notes, to see the GIFs beforehand:
-  # they're attached to the run.
+  # they're attached to the run. Nothing's made if the newest features are
+  # already out. Run by hand, it makes every release's.
   gifs:
     runs-on: ubuntu-latest
     steps:
@@ -111,9 +112,11 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -qy --no-install-recommends ffmpeg librsvg2-bin fonts-jetbrains-mono fonts-dejavu-core fonts-noto-color-emoji
       - name: Make the GIFs
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir _gifs && touch _gifs/NOTES.md
-          go run ./internal/tools/docs -release next -notes _gifs/NOTES.md -gifs _gifs 2>&1 | tee gifs.log
+          go run ./internal/tools/docs -release ${{ github.event_name == 'workflow_dispatch' && 'all' || 'next' }} -notes _gifs/NOTES.md -gifs _gifs 2>&1 | tee gifs.log
           ! grep "no GIF" gifs.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
