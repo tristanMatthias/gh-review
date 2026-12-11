@@ -88,7 +88,7 @@ func TestReleases(t *testing.T) {
 	s := Start(t, t.TempDir())
 	s.Contains("✦ " + DemoVersion)
 	s.Press("v")
-	s.Contains("✦ Releases", "VERSION", "RELEASED", "v0.12.0", "you're on "+DemoVersion)
+	s.Contains("✦ Releases", "VERSION", "RELEASED", "v0.12.0", "v0.6.1", "v0.1.0", "you're on "+DemoVersion)
 	s.Press("enter")
 	s.Contains("✦ New features in " + DemoVersion)
 	s.Press("esc") // back to the list
@@ -96,7 +96,7 @@ func TestReleases(t *testing.T) {
 	s.Press("j", "enter")
 	s.Contains("in v0.13.1", "1 of 7", "Every comment, newest first")
 	s.Press("left", "right", "right", "right", "right", "right", "right")
-	s.Contains("Everything else", "GitHub stack")
+	s.Contains("7 of 7", "🐛 Fixes", "GitHub stack (#44)")
 	s.Press("enter", "esc")
 	s.Lacks("✦ Releases")
 	s.Contains("things need you")

@@ -30,6 +30,9 @@ func rest(notes string, fs []Feature) string {
 	heading := ""
 	for _, l := range strings.Split(Words(notes), "\n") {
 		l = strings.TrimRight(l, " \r")
+		if refs := pullRef.FindAllString(l, -1); len(refs) > 1 && refs[0] == refs[1] { // the commit's title had it too
+			l = strings.TrimSuffix(l, refs[1])
+		}
 		switch {
 		case strings.HasPrefix(l, "#"):
 			heading = l

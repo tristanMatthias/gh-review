@@ -16,9 +16,11 @@
 package whatsnew
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -56,6 +58,16 @@ type Clip struct {
 
 // Screen is what to Show for all of it, not one layer.
 const Screen = "screen"
+
+const repoURL = "https://github.com/" + update.Repo
+
+// Words is the text, with the pull request to read more in.
+func (f Feature) Words() string {
+	if f.PR == 0 {
+		return f.Text
+	}
+	return fmt.Sprintf("%s (#%d)", f.Text, f.PR)
+}
 
 // Trim is cells off each side.
 type Trim struct{ Top, Right, Bottom, Left int }
@@ -237,7 +249,7 @@ func (n *News) slides(fs []Feature, w int) []ui.Slide {
 	var wg sync.WaitGroup
 	for i, f := range fs {
 		wg.Go(func() {
-			out[i] = ui.Slide{Icon: f.Icon, Title: f.Title, Text: f.Text, In: f.In, Clip: n.clip(f, w)}
+			out[i] = ui.Slide{Icon: f.Icon, Title: f.Title, Text: f.Words(), Repo: repoURL, In: f.In, Clip: n.clip(f, w)}
 		})
 	}
 	wg.Wait()
@@ -249,9 +261,15 @@ func (n *News) release(r update.Release, w int) []ui.Slide {
 	fs := In(r.Tag)
 	out := n.slides(fs, w)
 	if text := rest(r.Notes, fs); text != "" || len(fs) == 0 {
-		s := ui.Slide{Icon: "📋", Title: "Everything else", Text: text, In: r.Tag}
+		s := ui.Slide{Icon: "📋", Title: "Everything else", Text: text, Repo: repoURL, In: r.Tag}
 		if len(fs) == 0 {
 			s.Title = "What changed"
+		}
+		// one kind of thing: its heading is title enough
+		if head, body, ok := strings.Cut(text, "\n\n"); ok && strings.HasPrefix(head, "#") && !strings.Contains(body, "\n#") {
+			if icon, title, ok := strings.Cut(strings.TrimLeft(head, "# "), " "); ok {
+				s.Icon, s.Title, s.Text = icon, title, body
+			}
 		}
 		if text == "" {
 			s.Text = "_This release has no notes._"

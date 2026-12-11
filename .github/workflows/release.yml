@@ -33,7 +33,7 @@ jobs:
         continue-on-error: true
         run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends ffmpeg librsvg2-bin fonts-jetbrains-mono fonts-dejavu-core fonts-noto-color-emoji
+          sudo apt-get install -qy --no-install-recommends ffmpeg fonts-jetbrains-mono fonts-noto-color-emoji
       - name: Add a GIF of each new feature to the notes
         run: |
           mkdir -p "$RUNNER_TEMP/gifs"

@@ -110,7 +110,7 @@ jobs:
           check-latest: true
       - run: |
           sudo apt-get update -q
-          sudo apt-get install -qy --no-install-recommends ffmpeg librsvg2-bin fonts-jetbrains-mono fonts-dejavu-core fonts-noto-color-emoji
+          sudo apt-get install -qy --no-install-recommends ffmpeg fonts-jetbrains-mono fonts-noto-color-emoji
       - name: Make the GIFs
         env:
           GH_TOKEN: ${{ github.token }}
