@@ -24,6 +24,20 @@ jobs:
           args: --latest --strip header
         env:
           OUTPUT: ${{ runner.temp }}/NOTES.md
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      # Without these the notes have no GIFs, but the release still goes out.
+      - name: Install what makes the GIFs
+        continue-on-error: true
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends ffmpeg librsvg2-bin fonts-jetbrains-mono fonts-dejavu-core fonts-noto-color-emoji
+      - name: Add a GIF of each new feature to the notes
+        run: |
+          mkdir -p "$RUNNER_TEMP/gifs"
+          go run ./internal/tools/docs -release "$GITHUB_REF_NAME" -notes "$RUNNER_TEMP/NOTES.md" -gifs "$RUNNER_TEMP/gifs"
       # A draft until every binary is attached: `gh extension upgrade` and
       # `gh review update` would otherwise find a release without one.
       - name: Create release
@@ -33,6 +47,7 @@ jobs:
           pre=""
           [[ "$GITHUB_REF_NAME" == *-* ]] && pre="--prerelease"
           gh release create "$GITHUB_REF_NAME" $pre --draft --title "gh-review ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/NOTES.md"
+          find "$RUNNER_TEMP/gifs" -name "*.gif" -exec gh release upload "$GITHUB_REF_NAME" {} +
       - uses: cli/gh-extension-precompile@76961aa3bd1123d0a6fd42d0a41aca0696937c39 # v2.2.0
         with:
           go_version_file: go.mod

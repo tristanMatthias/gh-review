@@ -107,4 +107,9 @@ workflow writes the notes with [git-cliff](https://git-cliff.org) from the commi
 since the last tag, builds every platform, and attaches the binaries. Running
 copies see the new release on their next launch and offer to update.
 
+The notes start with a GIF of each feature that's `In` the release, recorded from
+the app like the clips it shows. Each pull request's `gifs` check has them
+attached, to look at beforehand. A feature that says it's in a later release than
+the tag stops the release.
+
 Preview the notes locally: `git cliff --unreleased`.

@@ -9,7 +9,7 @@ import (
 )
 
 // The clips at the top of a release's notes, put there by
-// internal/tools/clips, are between these.
+// internal/tools/docs -release, are between these.
 const (
 	ClipsStart = "<!-- clips -->"
 	ClipsEnd   = "<!-- /clips -->"
