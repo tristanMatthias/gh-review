@@ -16,6 +16,7 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/reviews"
 	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
+	"github.com/tristanmatthias/gh-review/internal/ui/backdrop"
 	"github.com/tristanmatthias/gh-review/internal/update"
 	"github.com/tristanmatthias/gh-review/internal/updates"
 	"github.com/tristanmatthias/gh-review/internal/whatsnew"
@@ -100,6 +101,7 @@ func run(client *gh.Client, start *gh.Ref, news *whatsnew.News) {
 	if start != nil {
 		m.Open(*start)
 	}
+	backdrop.Live = true
 	if _, err := tea.NewProgram(m, tea.WithFilter(app.Filter)).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

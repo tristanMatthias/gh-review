@@ -39,8 +39,9 @@ type painter interface {
 
 // moment is when a frame is of.
 type moment struct {
-	t    float64 // seconds into the day
-	hour float64 // of the day, with its fraction
+	t    float64 // seconds into the day, in UTC
+	hour float64 // of the day, with its fraction, where you are
+	year float64 // how far through the year it is, 0–1
 	// seconds since the last Nudge and Cheer, or long ago if never
 	nudge, cheer float64
 	hand         hand
@@ -71,6 +72,7 @@ const (
 	Meadow   = "meadow"
 	Dunes    = "dunes"
 	Jungle   = "jungle"
+	Globe    = "globe"
 )
 
 // Scenes is every scene, as listed in the picker.
@@ -85,13 +87,14 @@ var Scenes = []Scene{
 	{ID: Meadow, Name: "Meadow", Icon: "🌾", About: "long grass; at dusk, fireflies that follow your mouse", Strength: 0.65, Hover: true, new: newMeadow},
 	{ID: Dunes, Name: "Dunes", Icon: "🐪", About: "flying low over the Sahara, at your time of day", Strength: 0.6, new: newDunes},
 	{ID: Jungle, Name: "Jungle", Icon: "🦜", About: "drifting through the flooded Amazon, at your time of day", Strength: 0.65, new: newJungle},
+	{ID: Globe, Name: "Globe", Icon: "🌍", About: "the Earth right now, with its real sun, clouds and storms", Strength: 0.7, Hover: true, new: newGlobe},
 }
 
 // today is what Auto shows from each hour on.
 var today = []struct {
 	from int
 	id   string
-}{{0, Aurora}, {5, Clouds}, {7, Jungle}, {9, Canopy}, {11, Reef}, {13, Ocean}, {15, Dunes}, {18, Meadow}, {21, Campfire}, {23, Rain}}
+}{{0, Aurora}, {5, Clouds}, {7, Jungle}, {9, Canopy}, {11, Reef}, {12, Globe}, {13, Ocean}, {15, Dunes}, {18, Meadow}, {21, Campfire}, {23, Rain}}
 
 // At is the scene to show at an hour for id: id itself, unless it's Auto.
 func At(id string, hour int) string {
@@ -239,6 +242,7 @@ func (b *Backdrop) View(w, h int) string {
 	m := moment{
 		t:     float64(now.UnixMilli()%(24*3_600_000)) / 1000,
 		hour:  float64(now.Hour()) + float64(now.Minute())/60,
+		year:  float64(now.UTC().YearDay()) / 365.25,
 		nudge: since(b.nudged), cheer: since(b.cheered),
 		hand: hand{(float64(b.mouseX) + 0.5) / float64(h*2), (float64(b.mouseY) + 0.5) / float64(h), since(b.moved)},
 	}
