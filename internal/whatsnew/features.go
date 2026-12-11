@@ -13,7 +13,7 @@ import (
 // started, all of it, the oldest first, as a tour.
 var Features = []Feature{
 	{
-		ID: "feedback", In: "v0.13.3", At: "updates", Icon: "📣",
+		ID: "feedback", In: "v0.13.3", PR: 56, At: "updates", Icon: "📣",
 		Title: "Tell us what you think",
 		Text:  "`!` from anywhere files a bug, an idea or a question on gh-review. If someone's asked already, 👍 theirs instead. You see exactly what's sent, nothing of yours goes unless you tick it, and replies show in your updates.",
 		Clip: Clip{Show: "feedback", Height: 20, Trim: Trim{Top: 2, Right: 2, Bottom: 2, Left: 2},
