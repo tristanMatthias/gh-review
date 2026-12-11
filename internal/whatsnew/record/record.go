@@ -5,6 +5,7 @@ package record
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -133,14 +134,14 @@ func Clip(t uitest.TB, c whatsnew.Clip, dir string, w int) ui.Clip {
 	if h == 0 {
 		h = height
 	}
-	s.App.SetSize(w, h)
+	s.App.SetSize(cmp.Or(c.Width, w), h)
 	if c.On != "" {
 		s.Press(ui.K.App.GoTo.Press()...)
 		s.Type(c.On)
 		s.Press(ui.K.Nav.Enter.Press()...)
 	}
 
-	r := recorder{s: s, clip: c}
+	r := recorder{s: s, clip: c, w: w}
 	for _, st := range c.Before {
 		r.step(st, false)
 	}
@@ -157,6 +158,7 @@ type recorder struct {
 	s    *e2e.Session
 	clip whatsnew.Clip
 	out  ui.Clip
+	w    int // the room there is
 }
 
 func (r *recorder) step(st whatsnew.Step, film bool) {
@@ -183,6 +185,9 @@ func (r *recorder) step(st whatsnew.Step, film bool) {
 			roll(st.Busy) // before what it does is done
 		}
 		r.s.Run(cmd)
+	}
+	if st.Paste != "" {
+		r.s.Send(tea.PasteMsg{Content: st.Paste})
 	}
 	if st.Type != "" {
 		for _, c := range st.Type {
@@ -221,19 +226,22 @@ func (r *recorder) roll(d time.Duration, st whatsnew.Step) {
 
 // cut is the part of the screen the clip is of, nil if it isn't there.
 func (r *recorder) cut() []string {
-	r.s.App.Model.View()
-	l := r.s.App.Layer(r.clip.Show)
-	if l == nil {
-		return nil
+	content := r.s.App.Model.View().Content
+	if r.clip.Show != whatsnew.Screen {
+		l := r.s.App.Layer(r.clip.Show)
+		if l == nil {
+			return nil
+		}
+		content = l.GetContent()
 	}
-	lines, t := strings.Split(l.GetContent(), "\n"), r.clip.Trim
+	lines, t := strings.Split(content, "\n"), r.clip.Trim
 	if t.Top+t.Bottom >= len(lines) {
 		return nil
 	}
 	lines = lines[t.Top : len(lines)-t.Bottom]
 	out := make([]string, len(lines))
 	for i, s := range lines {
-		out[i] = ansi.Cut(s, t.Left, ansi.StringWidth(s)-t.Right)
+		out[i] = ansi.Cut(s, t.Left, min(ansi.StringWidth(s)-t.Right, t.Left+r.w))
 	}
 	return out
 }

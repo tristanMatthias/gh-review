@@ -63,6 +63,7 @@ func (p Panel) Render(lines []string, w int) string {
 // Modal is a box in front of everything: a title, a body and its keys.
 type Modal struct {
 	Title Line
+	Right Line     // on the title's line, at the other end
 	Body  []string // at Inner width
 	Keys  []Hint
 	Edge  color.Color
@@ -90,7 +91,7 @@ func (m Modal) Inner(w int) int { return m.panel().Inner(min(w-4, cmpOr(m.Width,
 // Render draws the modal for a screen w wide.
 func (m Modal) Render(w int) string {
 	inner := m.Inner(w)
-	lines := []string{m.Title.Render(inner, nil), ""}
+	lines := []string{Spread(m.Title, m.Right, inner, nil), ""}
 	lines = append(lines, m.Body...)
 	if len(m.Keys) > 0 {
 		lines = append(lines, "", Hints(m.Keys...).Render(inner, nil))

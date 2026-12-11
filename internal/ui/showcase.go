@@ -28,6 +28,7 @@ type Showcase struct {
 type Slide struct {
 	Icon, Title, Text string
 	In                string // the version it came in
+	Repo              string // the URL of the one #12 in Text is in
 	Clip              Clip
 }
 
@@ -120,7 +121,7 @@ func (s *Showcase) View(w, h int) string {
 	words := make([][]string, len(s.Slides))
 	clipH, textH, listH := 0, 0, 0 // the tallest clip, text under one, and text alone
 	for i, sl := range s.Slides {
-		words[i] = Markdown{}.Lines(sl.Text, inner)
+		words[i] = Markdown{Repo: sl.Repo}.Lines(sl.Text, inner)
 		cw, ch := sl.Clip.Size()
 		if ch == 0 {
 			listH = max(listH, len(words[i]))

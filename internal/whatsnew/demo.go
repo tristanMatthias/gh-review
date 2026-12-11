@@ -2,21 +2,16 @@ package whatsnew
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/update"
 )
 
-// DemoReleases is a Lister of releases like the real ones, the first with
-// whatever is newest in Features.
-func DemoReleases() ([]update.Release, error) {
-	ago := func(d int) time.Time { return ui.Now().Add(-time.Duration(d*24)*time.Hour - time.Hour) }
-	newest := update.Release{Tag: Features[0].In, At: ago(0), Notes: "### 🚀 Features\n\n"}
-	for _, f := range In(newest.Tag) {
-		newest.Notes += fmt.Sprintf("- %s (#%d)\n", f.Title, f.PR)
-	}
-	newest.Notes += `- Copy a pull request's branch name with B (#32)
+// demoNotes is what else was in some of the demo's releases.
+var demoNotes = map[string]string{
+	Features[0].In: `- Copy a pull request's branch name with B (#32)
 
 ### 🐛 Fixes
 
@@ -25,13 +20,41 @@ func DemoReleases() ([]update.Release, error) {
 
 ### ⚡ Performance
 
-- **conversation:** Long threads scroll without a stutter (#40)`
-	return []update.Release{
-		newest,
-		{Tag: "v0.13.1", At: ago(2), Notes: "### 🐛 Fixes\n\n- **merge:** Merge pull requests that are in a GitHub stack (#44)"},
-		{Tag: "v0.13.0", At: ago(5), Notes: "### 🚀 Features\n\n- Zen mode, a full-screen review game (#34)\n- A markdown viewer with tickable tasks (#33)"},
-		{Tag: "v0.12.0", At: ago(9), Notes: "### 🚀 Features\n\n- Edit comments, reviews, descriptions and titles (#31)"},
-		{Tag: "v0.11.0", At: ago(16), Notes: "### 🚀 Features\n\n- The Updates home screen: a card for each thing that needs you (#28)"},
-		{Tag: "v0.10.0", At: ago(24), Notes: "### 🚀 Features\n\n- **checks:** A tab for the checks, with their logs (#25)"},
-	}, nil
+- **conversation:** Long threads scroll without a stutter (#40)`,
+	"v0.13.1": "\n### 🐛 Fixes\n\n- **merge:** Merge pull requests that are in a GitHub stack (#44)",
+}
+
+// plain is the releases with nothing in Features.
+var plain = []update.Release{
+	{Tag: "v0.6.1", Notes: "### 🐛 Fixes\n\n- **update:** Never offer a release before its binaries are attached (#24)"},
+	{Tag: "v0.4.1", Notes: "### 🐛 Fixes\n\n- **ui:** No hardcoded colours: everything from the terminal (#19)"},
+	{Tag: "v0.2.0", Notes: "### 🚀 Features\n\n- **update:** Verify downloads against release checksums (#7)"},
+	{Tag: "v0.1.1", Notes: "### 🐛 Fixes\n\n- **update:** Match release assets by their real names (#5)"},
+}
+
+// DemoReleases is a Lister of every release, a few days apart.
+func DemoReleases() ([]update.Release, error) {
+	var out []update.Release
+	for _, f := range Features {
+		if len(out) == 0 || out[len(out)-1].Tag != f.In {
+			out = append(out, update.Release{Tag: f.In, Notes: "### 🚀 Features\n\n"})
+		}
+		if f.PR != 0 {
+			out[len(out)-1].Notes += fmt.Sprintf("- %s (#%d)\n", f.Title, f.PR)
+		}
+	}
+	for i := range out {
+		out[i].Notes += demoNotes[out[i].Tag]
+	}
+	out = append(out, plain...)
+	slices.SortFunc(out, func(a, b update.Release) int {
+		if update.Newer(a.Tag, b.Tag) {
+			return -1
+		}
+		return 1
+	})
+	for i := range out {
+		out[i].At = ui.Now().Add(-time.Duration(i*4*24)*time.Hour - time.Hour)
+	}
+	return out, nil
 }

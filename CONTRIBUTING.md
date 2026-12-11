@@ -85,9 +85,13 @@ same files, with a page and an animation per feature.
   update, and in the list of releases (`v` on Updates), a release's features
   are shown together, and the rest of its notes on the last page.
 
+  Who it comes up for is worked out. Someone who's been using gh-review sees
+  what's newer than they had; someone new sees everything, one thing at a
+  time, the oldest first. Without an `At`, it's only shown with its release.
+
   `At` is the route it comes up on: `updates`, `reviews`, `inbox`,
   `pullrequest`, or one tab of it, like `pullrequest/diff`. `Show` is the ID of
-  the layer to film. The clip is recorded from the app itself when it's
+  the layer to film, or `Screen` for all of it. The clip is recorded from the app itself when it's
   needed, so there's no file to keep up to date. `gh review --demo` shows
   every one of them, every time.
 

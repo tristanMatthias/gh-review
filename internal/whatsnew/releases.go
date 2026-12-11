@@ -19,10 +19,7 @@ type releases struct {
 	list    ui.List
 }
 
-const (
-	releasesShown = 14
-	releasesWidth = 92
-)
+const releasesWidth = 92
 
 var releasesTable = ui.Table[update.Release]{MinFlex: 20, Columns: []ui.Column[update.Release]{
 	{Title: "VERSION", Width: 10, Cell: func(r update.Release) ui.Line { return ui.L(ui.S(r.Tag, ui.FgS(ui.Teal).Bold(true))) }},
@@ -71,16 +68,22 @@ func (l *releases) update(k tea.KeyPressMsg) (picked *update.Release, closed boo
 func (l *releases) view(w, h int) string {
 	m := ui.Modal{Title: ui.L(ui.S("✦ Releases", ui.FgS(ui.Teal).Bold(true))), Sheen: true, Width: releasesWidth,
 		Keys: []ui.Hint{{Key: "j/k", Label: "move"}, {Key: ui.K.Nav.Enter.Label(), Label: "what's new"}, {Key: ui.K.Showcase.Close.Label(), Label: "close"}}}
+	switch {
+	case l.opening != "":
+		m.Right = ui.Busy("opening " + l.opening)
+	case l.on != "":
+		m.Right = ui.L(ui.S("you're on ", ui.Dim), ui.S(l.on, ui.FgS(ui.Teal).Bold(true)))
+	}
 	inner := m.Inner(w)
-	const mark = 2 // the bar down the side of the selected row
-	tall := max(3, min(releasesShown, h-12))
+	const mark = 2       // the bar down the side of the selected row
+	tall := max(3, h-12) // all of them, if there's room
 	l.list.Resize(min(tall, max(1, l.list.Len())))
 	rw := l.list.Inner(inner)
 	ws := releasesTable.Widths(rw - mark)
 	m.Body = []string{strings.Repeat(" ", mark) + releasesTable.Header(ws), ""}
 	switch {
 	case l.loading:
-		m.Body = append(m.Body, releasesTable.Skeleton(ws, tall, 1)...)
+		m.Body = append(m.Body, releasesTable.Skeleton(ws, min(tall, 14), 1)...)
 	case l.err != nil:
 		m.Body = append(m.Body, ui.Failed(l.err, inner))
 	case l.list.Empty():
@@ -92,13 +95,5 @@ func (l *releases) view(w, h int) string {
 			return []string{ui.L(bar, ui.Gap(1)).Render(mark, bg) + releasesTable.Row(ws, r, bg)}
 		}), "\n")...)
 	}
-	note := ui.L()
-	switch {
-	case l.opening != "":
-		note = ui.Busy("opening " + l.opening)
-	case l.on != "" && !l.loading:
-		note = ui.L(ui.S("you're on "+l.on, ui.Dim))
-	}
-	m.Body = append(m.Body, "", note.Render(inner, nil))
 	return m.Render(w)
 }

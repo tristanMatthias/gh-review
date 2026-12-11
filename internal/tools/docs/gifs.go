@@ -25,26 +25,58 @@ const gifWidth = 76
 // releaseGIFs makes a GIF of each new feature in a release, in dir, and puts
 // them at the top of its notes. It's what the release workflow runs, with
 // Chrome and ffmpeg installed. A GIF that can't be made is left out:
-// the release goes ahead with the words. The tag "next" is the newest that
-// any feature is in.
+// the release goes ahead with the words.
+//
+// The tag "next" is the newest that any feature is in, if it isn't out yet.
+// "all" is every release, each in a directory of its own, with the clips'
+// part of its notes: for bringing the ones that are out up to date.
 func releaseGIFs(tag, notesFile, dir string) error {
-	if tag == "next" {
-		tag = whatsnew.Features[0].In
+	switch tag {
+	case "all":
+		done := map[string]bool{}
 		for _, f := range whatsnew.Features {
-			if update.Newer(f.In, tag) {
-				tag = f.In
+			if done[f.In] {
+				continue
 			}
+			done[f.In] = true
+			clips, err := clipNotes(f.In, filepath.Join(dir, f.In))
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(dir, f.In, "CLIPS.md"), []byte(clips), 0o644); err != nil {
+				return err
+			}
+		}
+		return nil
+	case "next":
+		tag = whatsnew.Features[0].In
+		if out, err := update.Latest(); err == nil && !update.Newer(tag, out.Tag) {
+			fmt.Println("nothing new since", out.Tag)
+			return nil
 		}
 	}
 	if err := checkReleases(tag); err != nil {
 		return err
 	}
-	fs := whatsnew.In(tag)
-	if len(fs) == 0 {
+	if len(whatsnew.In(tag)) == 0 {
 		return nil
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	clips, err := clipNotes(tag, dir)
+	if err != nil {
 		return err
+	}
+	notes, err := os.ReadFile(notesFile)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(notesFile, append([]byte(clips), notes...), 0o644)
+}
+
+// clipNotes makes a release's GIFs in dir: the part of its notes that shows
+// them.
+func clipNotes(tag, dir string) (string, error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
 	}
 	bg, _ := colorful.Hex(bgColor)
 	fg, _ := colorful.Hex(fgColor)
@@ -56,8 +88,8 @@ func releaseGIFs(tag, notesFile, dir string) error {
 
 	var b strings.Builder
 	b.WriteString(whatsnew.ClipsStart + "\n")
-	for _, f := range fs {
-		fmt.Fprintf(&b, "### %s %s\n\n%s\n\n", f.Icon, f.Title, f.Text)
+	for _, f := range whatsnew.In(tag) {
+		fmt.Fprintf(&b, "### %s %s\n\n%s\n\n", f.Icon, f.Title, f.Words())
 		name := "new-" + f.ID + ".gif"
 		if err := gif(f, filepath.Join(dir, name)); err != nil {
 			fmt.Fprintf(os.Stderr, "docs: no GIF of %s: %v\n", f.ID, err)
@@ -66,11 +98,7 @@ func releaseGIFs(tag, notesFile, dir string) error {
 		fmt.Fprintf(&b, "![%s](https://github.com/%s/releases/download/%s/%s)\n\n", f.Title, update.Repo, tag, name)
 	}
 	b.WriteString(whatsnew.ClipsEnd + "\n\n")
-	notes, err := os.ReadFile(notesFile)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(notesFile, append([]byte(b.String()), notes...), 0o644)
+	return b.String(), nil
 }
 
 // checkReleases is whether every feature says it's in this release or one

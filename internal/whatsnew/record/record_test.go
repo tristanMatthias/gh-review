@@ -18,7 +18,7 @@ func TestEveryClip(t *testing.T) {
 				t.Error("another has the same ID")
 			}
 			seen[f.ID] = true
-			if f.At != f.Clip.Show && !slices.Contains(routes, f.At) {
+			if f.At != "" && f.At != f.Clip.Show && !slices.Contains(routes, f.At) {
 				t.Errorf("comes up at %q, which is nowhere", f.At)
 			}
 			if f.Title == "" || f.Text == "" || f.Icon == "" {

@@ -29,7 +29,7 @@ func TestReleaseGIFsWithoutTools(t *testing.T) {
 	if err := checkReleases("v0.0.1"); err == nil {
 		t.Error("released features that say they're in a later one")
 	}
-	if err := releaseGIFs("next", notes, t.TempDir()); err != nil {
+	if err := releaseGIFs(whatsnew.Features[0].In, notes, t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	b, _ := os.ReadFile(notes)

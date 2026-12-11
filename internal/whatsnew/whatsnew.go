@@ -16,9 +16,11 @@
 package whatsnew
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,7 +35,7 @@ import (
 // Feature is one thing to tell people about.
 type Feature struct {
 	ID    string // how it's remembered that it's been seen: never change it
-	At    string // where it comes up
+	At    string // where it comes up; only with its release if empty
 	In    string // the release it came in: "v0.13.2"
 	PR    int    // its pull request, to leave it out of the rest of that release's notes
 	Icon  string
@@ -47,10 +49,24 @@ type Clip struct {
 	On     string        // the simulated pull request it's on: "acme/api#412"; the first page if none
 	Show   string        // the ID of the layer to cut out
 	Trim   Trim          // what to leave off it
+	Width  int           // of the terminal, the room there is if 0: what doesn't fit is off the right
 	Height int           // of the terminal, for something that fills it; 40 if 0
 	Every  time.Duration // from one frame to the next, for a big picture; 60ms if 0
 	Before []Step        // done before it starts
 	Steps  []Step
+}
+
+// Screen is what to Show for all of it, not one layer.
+const Screen = "screen"
+
+const repoURL = "https://github.com/" + update.Repo
+
+// Words is the text, with the pull request to read more in.
+func (f Feature) Words() string {
+	if f.PR == 0 {
+		return f.Text
+	}
+	return fmt.Sprintf("%s (#%d)", f.Text, f.PR)
 }
 
 // Trim is cells off each side.
@@ -61,6 +77,7 @@ type Trim struct{ Top, Right, Bottom, Left int }
 type Step struct {
 	Key   ui.Key
 	Type  string
+	Paste string
 	World func(*sim.World)
 	Say   string        // a word or two on it
 	Busy  time.Duration // how long what the key started takes
@@ -69,6 +86,10 @@ type Step struct {
 
 // How often people hear from us.
 const (
+	// the last release that couldn't say what's new: what anyone who was
+	// here before had, at most
+	before = "v0.13.1"
+
 	catchUp = 3              // releases at once, after skipping some
 	atOnce  = 3              // pages at a time
 	pause   = 20 * time.Hour // from one time to the next
@@ -110,9 +131,10 @@ type News struct {
 }
 
 // New is the news for whoever's running gh-review. Someone who has just
-// started using it hears of one thing at a time: it's all new to them.
+// started using it hears of one thing at a time, old and new: it's all new to
+// them.
 func New(r Recorder, rs Lister) *News {
-	n := &News{features: Features, record: r, releases: rs, perVisit: atOnce, seen: seenSetting.Get(nil), was: lastRun.Get("")}
+	n := &News{record: r, releases: rs, perVisit: atOnce, seen: seenSetting.Get(nil), was: lastRun.Get("")}
 	if v := update.Version(); v != "dev" {
 		n.version = v
 	}
@@ -124,8 +146,15 @@ func New(r Recorder, rs Lister) *News {
 		}
 		seenSetting.Set(n.seen)
 	}
-	if newcomer.Get(false) {
+	for _, f := range Features {
+		if update.Newer(f.In, before) {
+			n.features = append(n.features, f)
+		}
+	}
+	if newcomer.Get(false) { // a tour, from what's been here longest
 		n.perVisit = 1
+		n.features = slices.Clone(Features)
+		slices.Reverse(n.features)
 	}
 	if n.version == "" || n.was != "" && !update.Newer(n.version, n.was) {
 		n.launched = true
@@ -139,7 +168,7 @@ func New(r Recorder, rs Lister) *News {
 // Rehearse shows everything, every time, for the demo and for trying out
 // a new one.
 func Rehearse(r Recorder, rs Lister) *News {
-	return &News{features: Features, record: r, releases: rs, version: update.Version(), perVisit: len(Features), seen: map[string]time.Time{}, forget: true}
+	return &News{features: In(update.Version()), record: r, releases: rs, version: update.Version(), perVisit: len(Features), seen: map[string]time.Time{}, forget: true}
 }
 
 // Hush has nothing come up by itself: the releases still open when asked for.
@@ -170,7 +199,7 @@ func (n *News) due(on func(place string) bool) []Feature {
 	}
 	var out []Feature
 	for _, f := range n.features {
-		if _, seen := n.seen[f.ID]; !seen && len(out) < n.perVisit && on(f.At) {
+		if _, seen := n.seen[f.ID]; !seen && f.At != "" && len(out) < n.perVisit && on(f.At) {
 			out = append(out, f)
 		}
 	}
@@ -220,7 +249,7 @@ func (n *News) slides(fs []Feature, w int) []ui.Slide {
 	var wg sync.WaitGroup
 	for i, f := range fs {
 		wg.Go(func() {
-			out[i] = ui.Slide{Icon: f.Icon, Title: f.Title, Text: f.Text, In: f.In, Clip: n.clip(f, w)}
+			out[i] = ui.Slide{Icon: f.Icon, Title: f.Title, Text: f.Words(), Repo: repoURL, In: f.In, Clip: n.clip(f, w)}
 		})
 	}
 	wg.Wait()
@@ -232,9 +261,15 @@ func (n *News) release(r update.Release, w int) []ui.Slide {
 	fs := In(r.Tag)
 	out := n.slides(fs, w)
 	if text := rest(r.Notes, fs); text != "" || len(fs) == 0 {
-		s := ui.Slide{Icon: "📋", Title: "Everything else", Text: text, In: r.Tag}
+		s := ui.Slide{Icon: "📋", Title: "Everything else", Text: text, Repo: repoURL, In: r.Tag}
 		if len(fs) == 0 {
 			s.Title = "What changed"
+		}
+		// one kind of thing: its heading is title enough
+		if head, body, ok := strings.Cut(text, "\n\n"); ok && strings.HasPrefix(head, "#") && !strings.Contains(body, "\n#") {
+			if icon, title, ok := strings.Cut(strings.TrimLeft(head, "# "), " "); ok {
+				s.Icon, s.Title, s.Text = icon, title, body
+			}
 		}
 		if text == "" {
 			s.Text = "_This release has no notes._"
