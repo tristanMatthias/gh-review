@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
@@ -19,22 +20,36 @@ func clips(id string, _ int) (ui.Clip, error) {
 
 func offline() ([]update.Release, error) { return nil, errors.New("offline") }
 
+// asOf has the app be the given release, with nothing announced since, so
+// what these tests expect doesn't change each time a feature is added.
+func asOf(t *testing.T, tag string) {
+	t.Helper()
+	all, version := whatsnew.Features, DemoVersion
+	i := slices.IndexFunc(all, func(f whatsnew.Feature) bool { return f.In == tag })
+	if i < 0 {
+		t.Fatalf("no feature in %s", tag)
+	}
+	whatsnew.Features, DemoVersion = all[i:], tag
+	t.Cleanup(func() { whatsnew.Features, DemoVersion = all, version })
+}
+
 // Being on the page is enough, on any of its tabs, and what's been shown
 // after an update is shown again where it is.
 func TestWhatsNew(t *testing.T) {
+	asOf(t, "v0.13.2")
 	s := Start(t, t.TempDir())
 	s.App.WhatsNew(whatsnew.Rehearse(clips, whatsnew.DemoReleases))
 	s.Press("j") // anything: the update comes first
-	s.Contains("✦ New features in "+DemoVersion+" ✦", "1 of 2", "a clip of store")
-	s.Press("right", "right")
-	s.Contains("2 of 2", "Everything else", "branch name with B")
-	s.Lacks("No more waiting") // it had a page
+	s.Contains("✦ New features in "+DemoVersion+" ✦", "1 of 5", "a clip of reviewers")
+	s.Press("right", "right", "right", "right")
+	s.Contains("5 of 5", "Everything else", "branch name with B")
+	s.Lacks("See who has reviewed") // it had a page
 	s.Press("enter", "j")
 	s.Lacks("✦ New") // no more, until you go somewhere else
 	s.Press("P")
 	s.Lacks("✦ New")
 	s.Press("U")
-	s.Contains("a clip of backdrops", "✦ New feature in v0.13.2 ✦")
+	s.Contains("a clip of backdrops", "✦ New feature in "+DemoVersion+" ✦")
 	s.Press("enter", "P")
 	s.Lacks("✦ New")
 	s.Press("enter")
@@ -52,6 +67,7 @@ func TestWhatsNew(t *testing.T) {
 // After an update everything in it is shown, once, even offline; and then
 // each thing once where it is.
 func TestWhatsNewIsShownOnce(t *testing.T) {
+	asOf(t, "v0.13.2")
 	dir := t.TempDir()
 	visit := func(keys ...string) *Session {
 		s := Start(t, dir)
@@ -63,7 +79,7 @@ func TestWhatsNewIsShownOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := visit("j")
-	s.Contains("in "+DemoVersion, "No more waiting") // without its clip
+	s.Contains("in "+DemoVersion, "1 of 4", "See who has reviewed") // without its clip
 	s.Press("esc")
 	s.Press("P", "enter")
 	s.Contains("1 of 3") // and not what they've had for ages
@@ -85,6 +101,7 @@ func TestWhatsNewToANewcomer(t *testing.T) {
 }
 
 func TestReleases(t *testing.T) {
+	asOf(t, "v0.13.2")
 	s := Start(t, t.TempDir())
 	s.Contains("✦ " + DemoVersion)
 	s.Press("v")

@@ -9,9 +9,8 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/update"
 )
 
-// demoNotes is what else was in some of the demo's releases.
-var demoNotes = map[string]string{
-	Features[0].In: `- Copy a pull request's branch name with B (#32)
+// newestNotes is what else was in the demo's newest release.
+const newestNotes = `- Copy a pull request's branch name with B (#32)
 
 ### 🐛 Fixes
 
@@ -20,7 +19,10 @@ var demoNotes = map[string]string{
 
 ### ⚡ Performance
 
-- **conversation:** Long threads scroll without a stutter (#40)`,
+- **conversation:** Long threads scroll without a stutter (#40)`
+
+// demoNotes is what else was in some of the demo's older releases.
+var demoNotes = map[string]string{
 	"v0.13.1": "\n### 🐛 Fixes\n\n- **merge:** Merge pull requests that are in a GitHub stack (#44)",
 }
 
@@ -46,6 +48,7 @@ func DemoReleases() ([]update.Release, error) {
 	for i := range out {
 		out[i].Notes += demoNotes[out[i].Tag]
 	}
+	out[0].Notes += newestNotes // Features is newest first
 	out = append(out, plain...)
 	slices.SortFunc(out, func(a, b update.Release) int {
 		if update.Newer(a.Tag, b.Tag) {
