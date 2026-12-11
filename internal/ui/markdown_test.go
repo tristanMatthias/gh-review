@@ -170,7 +170,9 @@ func TestMarkdownIsQuick(t *testing.T) {
 	} {
 		start := time.Now()
 		Markdown{}.Render(src, 80)
-		if d := time.Since(start); d > 3*time.Second {
+		// about 0.1s, but CI's machines with -race and coverage take 40 times
+		// that; something that grows with the square of the length takes minutes
+		if d := time.Since(start); d > 15*time.Second {
 			t.Errorf("%s took %s", name, d)
 		}
 	}
