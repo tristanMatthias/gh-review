@@ -69,10 +69,11 @@ type Composer struct {
 	Open bool
 
 	stage stage
-	run   int    // counts them, to tell a late answer from this one's
-	says  string // while running, and when it's finished
-	err   string // all of it
-	view  Pager  // of the error
+	run   int       // counts them, to tell a late answer from this one's
+	says  string    // while running, and when it's finished
+	err   string    // all of it
+	since time.Time // it finished
+	view  Pager     // of the error
 	h     int
 }
 
@@ -135,7 +136,7 @@ func (c *Composer) ran(msg ranMsg) tea.Cmd {
 		c.view = NewPager()
 		return nil
 	}
-	c.stage, c.says = finished, msg.done
+	c.stage, c.says, c.since = finished, msg.done, Now()
 	return tea.Batch(Toast(msg.done), msg.then, tea.Tick(finishedFor, func(time.Time) tea.Msg { return closeMsg{msg.run} }))
 }
 
@@ -234,11 +235,11 @@ func (c *Composer) progress(w int) []string {
 	keys := []HelpItem{{Key: K.Nav.Cancel.Label(), Desc: "close"}}
 	switch c.stage {
 	case running:
-		put(Merging(w, false)...)
+		put(Merging(w, false, 0)...)
 		put(Busy(c.says))
 		keys[0].Desc = "close, and let it carry on"
 	case finished:
-		put(Merging(w, true)...)
+		put(Merging(w, true, float64(Now().Sub(c.since))/float64(finishedFor))...)
 		put(L(S("✓ "+c.says, FgS(Green).Bold(true))))
 	case failed:
 		var lines []string
