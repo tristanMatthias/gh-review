@@ -30,18 +30,20 @@ Usage:
   gh review version    print the version
   gh review --demo     try it on a simulated project (no login needed)
 
-Set GH_REVIEW_NO_UPDATE_CHECK=1 to skip the update check on launch.
+Set GH_REVIEW_NO_UPDATE_CHECK=1 to skip the update check on launch, and
+GH_REVIEW_NO_NEWS=1 not to be shown new features.
 `
 
 func main() {
 	update.Cleanup()
 	if len(os.Args) > 1 && os.Args[1] == "--demo" {
+		update.SetVersion(whatsnew.Features[0].In)
 		w := sim.New()
 		w.Latency = 150 * time.Millisecond // enough to see loading states
 		w.MergeTime = 4 * time.Second
 		_ = os.Setenv("GH_REVIEW_NO_UPDATE_CHECK", "1")
 		_ = os.Setenv("GH_REVIEW_STATE_DIR", filepath.Join(os.TempDir(), "gh-review-demo"))
-		run(w.Client(), nil, whatsnew.Rehearse(record.Self))
+		run(w.Client(), nil, news(whatsnew.Rehearse(record.Self, whatsnew.DemoReleases)))
 		return
 	}
 	var start *gh.Ref
@@ -74,7 +76,15 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	run(client, start, whatsnew.New(record.Self))
+	run(client, start, news(whatsnew.New(record.Self, update.Releases)))
+}
+
+// news is n, or with GH_REVIEW_NO_NEWS one that waits to be asked.
+func news(n *whatsnew.News) *whatsnew.News {
+	if os.Getenv("GH_REVIEW_NO_NEWS") != "" {
+		n.Hush()
+	}
+	return n
 }
 
 // run opens the app, on a pull request if start names one.

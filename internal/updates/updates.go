@@ -21,6 +21,7 @@ import (
 	statedir "github.com/tristanmatthias/gh-review/internal/state"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/ui/backdrop"
+	"github.com/tristanmatthias/gh-review/internal/update"
 )
 
 const (
@@ -153,6 +154,8 @@ var keys = ui.Keymap[*Model]{
 		Doc: "Dismisses the card: you've seen it and there's nothing to do. It stays gone until something new happens on that pull request. `u` brings it back."},
 	{Key: ui.K.Updates.Backdrop, Help: "background", Icon: "🏞️", Do: (*Model).pickBackdrop, ShotThen: []string{"j", "enter"},
 		Doc: "Picks what moves behind the cards, and remembers; each shows as you move to it. An ocean, a sunlit canopy, rain on a city window, the aurora, a coral reef, a sea of clouds or a campfire. Auto changes with the time of day, and None saves a little battery. They notice things, too: try dismissing a card, or getting an approval."},
+	{Key: ui.K.Updates.Releases, Help: "releases", Icon: "🎁", Do: func(*Model) tea.Cmd { return ui.Emit(ui.ReleasesMsg{}) }, ShotThen: []string{"enter"},
+		Doc: "Every release of gh-review and when it came out, with the one you're on selected. `enter` opens what's new in one: a clip of each new feature, then the rest as a list. The version in the corner opens it too, and after an update what's new comes up by itself."},
 	{Key: ui.K.Updates.Undo, Help: "undo", Icon: "↩️", When: func(m *Model) bool { return len(m.undo) > 0 }, Do: (*Model).undoDismiss, ShotSetup: []string{"x"},
 		Doc: "Brings back the last card you dismissed."},
 	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads now. It also refreshes by itself every couple of minutes.", Do: (*Model).load},
@@ -204,6 +207,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		cmd, _ := keys.Handle(m, msg)
 		return cmd
 	case ui.ClickMsg:
+		if msg.Kind == "releases" {
+			return ui.Emit(ui.ReleasesMsg{})
+		}
 		if msg.Kind == "card" && msg.Index < len(m.cards) {
 			m.sel = msg.Index
 			if msg.Double {
@@ -492,9 +498,11 @@ func (m *Model) View() *lipgloss.Layer {
 		m.backdrop.Show = *m.peek
 	}
 	if scene := m.backdrop.View(m.w, m.h); scene != "" {
-		root.AddLayers(lipgloss.NewLayer(scene).Z(-1)) // behind everything
+		root.AddLayers(lipgloss.NewLayer(scene).Z(-1).ID("backdrop")) // behind everything
 	}
 	credit := ui.Hyperlink("gh-review", Repo, ui.Soft.Bold(true)) + ui.Hyperlink(" by Tristan Matthias", Repo, ui.Dim)
+	button := ui.L(ui.S(" ✦ "+update.Version()+" ", ui.FgS(ui.Teal).Bold(true)), ui.S(ui.K.Updates.Releases.Label()+" ", ui.Dim))
+	root.AddLayers(lipgloss.NewLayer(button.Render(button.Width(), ui.BgRaised)).X(max(0, m.w-button.Width()-1)).Y(max(0, m.h-1)).Z(1).ID("releases"))
 	return root.AddLayers(lipgloss.NewLayer(credit).X(max(0, (m.w-lipgloss.Width(credit))/2)).Y(max(0, m.h-1)))
 }
 

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -50,6 +51,10 @@ type Release struct {
 	Notes  string  `json:"body"`
 	URL    string  `json:"html_url"`
 	Assets []Asset `json:"assets"`
+
+	At         time.Time `json:"published_at"`
+	Draft      bool      `json:"draft"`
+	Prerelease bool      `json:"prerelease"`
 }
 
 type Asset struct {
@@ -66,6 +71,31 @@ func Latest() (Release, error) {
 	var r Release
 	err = c.Get("repos/"+Repo+"/releases/latest", &r)
 	return r, err
+}
+
+// Releases is every release, newest first.
+func Releases() ([]Release, error) {
+	c, err := api.DefaultRESTClient()
+	if err != nil {
+		return nil, err
+	}
+	var all []Release
+	for page := 1; ; page++ {
+		var rs []Release
+		if err := c.Get(fmt.Sprintf("repos/%s/releases?per_page=100&page=%d", Repo, page), &rs); err != nil {
+			return nil, err
+		}
+		for _, r := range rs {
+			if !r.Draft && !r.Prerelease {
+				all = append(all, r)
+			}
+		}
+		if len(rs) < 100 {
+			break
+		}
+	}
+	slices.SortStableFunc(all, func(a, b Release) int { return b.At.Compare(a.At) })
+	return all, nil
 }
 
 // Check returns the latest release if it is newer than the running build and

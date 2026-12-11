@@ -168,7 +168,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	_, cmd := m.handle(msg)
-	cmd = tea.Batch(cmd, m.news.Check(m.calm(), m.shows, m.w))
+	cmd = tea.Batch(cmd, m.news.Check(m.calm(), ui.Route(m.top()), m.shows, m.w))
 	if m.w > 0 && m.body != m.bodyH() { // zen mode came or went
 		m.resize()
 	}
@@ -203,6 +203,11 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case whatsnew.ReadyMsg:
 		m.news.Show(msg, m.calm() && time.Since(m.lastKey) > handsOff, m.shows)
 		return m, nil
+	case whatsnew.LoadedMsg:
+		m.news.Loaded(msg)
+		return m, nil
+	case ui.ReleasesMsg:
+		return m, m.news.Releases()
 	case updateTickMsg:
 		return m, tea.Batch(checkUpdate, pollUpdates())
 	case updateDoneMsg:
@@ -260,8 +265,7 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 		if m.news.Open() {
-			m.news.Update(msg)
-			return m, nil
+			return m, m.news.Update(msg, m.w)
 		}
 		if m.composer.Open {
 			return m, m.composer.Update(msg)

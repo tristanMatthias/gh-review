@@ -17,7 +17,7 @@ Set TypingSpeed 60ms
 Type "gh review --demo" Sleep 400ms
 Hide
 Ctrl+U
-Type "bin/gh-review --demo" Enter
+Type "GH_REVIEW_NO_NEWS=1 bin/gh-review --demo" Enter
 Wait+Screen /things need you/
 Show
 

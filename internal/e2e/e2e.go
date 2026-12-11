@@ -17,10 +17,11 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/ui/uitest"
 	"github.com/tristanmatthias/gh-review/internal/update"
 	"github.com/tristanmatthias/gh-review/internal/updates"
+	"github.com/tristanmatthias/gh-review/internal/whatsnew"
 )
 
 // DemoVersion is the version the app reports in demos and screenshots.
-const DemoVersion = "v1.3.2"
+var DemoVersion = whatsnew.Features[0].In
 
 // Size is the terminal the app is driven at: wide enough for every column.
 const Width, Height = 150, 40
@@ -55,5 +56,8 @@ func Start(t uitest.TB, stateDir string) *Session {
 		app.Page{Title: "Reviews", Emoji: "👀", Key: ui.K.App.Reviews, Screen: reviews.New(c)},
 		app.Page{Title: "Inbox", Emoji: "📥", Key: ui.K.App.Inbox, Screen: inbox.New(c)},
 	)}
+	news := whatsnew.Rehearse(nil, whatsnew.DemoReleases)
+	news.Hush()
+	root.WhatsNew(news)
 	return &Session{Driver: uitest.NewRoot(t, root, Width, Height), World: w, App: root}
 }

@@ -72,7 +72,7 @@ same files, with a page and an animation per feature.
 
   ```go
   {
-  	ID: "reviewers", At: "pullrequest", Icon: "👀",
+  	ID: "reviewers", In: "v0.13.2", PR: 48, At: "pullrequest", Icon: "👀",
   	Title: "See who has reviewed",
   	Text:  "Everyone's answer is at the top of the pull request.",
   	Clip: Clip{On: "acme/api#412", Show: "pr-header", Steps: []Step{
@@ -80,6 +80,10 @@ same files, with a page and an animation per feature.
   	}},
   },
   ```
+
+  `In` is the release it comes out in and `PR` its pull request: after an
+  update, and in the list of releases (`v` on Updates), a release's features
+  are shown together, and the rest of its notes on the last page.
 
   `At` is the route it comes up on: `updates`, `reviews`, `inbox`,
   `pullrequest`, or one tab of it, like `pullrequest/diff`. `Show` is the ID of

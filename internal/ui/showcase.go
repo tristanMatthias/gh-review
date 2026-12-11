@@ -19,12 +19,15 @@ import (
 type Showcase struct {
 	Slides []Slide
 	at     int
+	off    int       // how far down a long text is
 	since  time.Time // the slide came up: its clip plays from here
 }
 
-// Slide is one page of a Showcase. Text is markdown.
+// Slide is one page of a Showcase. Text is markdown. One without a clip has
+// the clip's room for its text too, and scrolls.
 type Slide struct {
 	Icon, Title, Text string
+	In                string // the version it came in
 	Clip              Clip
 }
 
@@ -85,9 +88,13 @@ func (s *Showcase) Update(k tea.KeyPressMsg) bool {
 		}
 	case K.Showcase.Prev.Matches(k):
 		to = max(0, to-1)
+	case K.Nav.Down.Matches(k):
+		s.off++ // View stops it at the end
+	case K.Nav.Up.Matches(k):
+		s.off = max(0, s.off-1)
 	}
 	if to != s.at {
-		s.at, s.since = to, Now()
+		s.at, s.off, s.since = to, 0, Now()
 	}
 	return false
 }
@@ -110,70 +117,82 @@ func ShowcaseInner(w int) int {
 func (s *Showcase) View(w, h int) string {
 	KeepAnimating()
 	inner := ShowcaseInner(w)
-	clipH, textH := 0, 0
 	words := make([][]string, len(s.Slides))
+	clipH, textH, listH := 0, 0, 0 // the tallest clip, text under one, and text alone
 	for i, sl := range s.Slides {
 		words[i] = Markdown{}.Lines(sl.Text, inner)
+		cw, ch := sl.Clip.Size()
+		if ch == 0 {
+			listH = max(listH, len(words[i]))
+			continue
+		}
 		textH = max(textH, len(words[i]))
-		if cw, ch := sl.Clip.Size(); cw <= inner {
+		if cw <= inner {
 			clipH = max(clipH, ch)
 		}
 	}
-	const around = 2 + 2 + 2 + 3 + 2 + 2 // border, padding, heading, clip's caption, title, footer
-	if clipH+textH+around > h {
+	const around = 2 + 2 + 2 + 1 + 2 // border, padding, heading, title, footer
+	const caption = 3                // the clip's, and the space around it
+	room := max(3, h-around-2)
+	if clipH > 0 && clipH+caption+textH > room {
 		clipH = 0
 	}
+	body := textH // what's between the heading and the footer, but for the title
+	if clipH > 0 {
+		body += clipH + caption
+	} else {
+		body = max(body, listH)
+	}
+	body = min(max(body, min(listH, 16)), room)
 
 	var out []string
 	put := func(l Line) { out = append(out, l.Render(inner, nil)) }
-	sl := s.Slides[s.at]
+	sl, text := s.Slides[s.at], words[s.at]
 
-	count := L()
+	what := "New feature"
+	if len(s.Slides) > 1 {
+		what = "New features"
+	}
+	if sl.In != "" {
+		what += " in " + sl.In
+	}
+	head, count := S("✦ "+what+" ✦", FgS(Teal).Bold(true)), L()
 	if len(s.Slides) > 1 {
 		count = L(S(strconv.Itoa(s.at+1)+" of "+strconv.Itoa(len(s.Slides)), Dim))
 	}
-	head := S("✦ New feature ✦", FgS(Teal).Bold(true))
-	if len(s.Slides) > 1 {
-		head.Text = "✦ New features ✦"
-	}
-	left := (inner - L(head).Width()) / 2
-	out = append(out, Spread(L(Gap(left), head), count, inner, nil))
+	out = append(out, Spread(L(Gap((inner-L(head).Width())/2), head), count, inner, nil))
 	put(L())
 
-	if clipH > 0 {
-		f := sl.Clip.At(Now().Sub(s.since))
-		cw, ch := sl.Clip.Size()
-		if cw > inner {
-			f, ch = ClipFrame{}, 0
+	title := L(Raw(sl.Icon+" "), S(sl.Title, Title))
+	scrolls := false
+	if cw, ch := sl.Clip.Size(); clipH > 0 && ch > 0 {
+		out = append(out, s.stage(sl.Clip, cw, ch, inner, body-caption-textH)...)
+		put(title)
+		out = append(out, text...)
+		for range textH - len(text) {
+			put(L())
 		}
-		top := (clipH - ch) / 2
-		for y := range clipH {
-			line := ""
-			if y -= top; y >= 0 && y < len(f.Lines) {
-				line = f.Lines[y]
-			}
-			line = strings.Repeat(" ", max(0, inner-cw)/2) + line
-			out = append(out, line+strings.Repeat(" ", max(0, inner-ansi.StringWidth(line))))
+	} else {
+		put(title)
+		if sl.Clip.Frames == nil && body > 3 { // a list starts with a heading of its own
+			put(L())
+			body--
 		}
-		put(L())
-		cap := L()
-		if f.Key != "" {
-			cap = L(S(" "+f.Key+" ", FgS(Bg).Background(Blue).Bold(true)), Gap(1))
+		s.off = min(s.off, max(0, len(text)-body))
+		scrolls = len(text) > body
+		shown := text[s.off:min(len(text), s.off+body)]
+		out = append(out, shown...)
+		for range body - len(shown) {
+			put(L())
 		}
-		cap = append(cap, S(f.Say, Soft))
-		put(append(L(Gap((inner-cap.Width())/2)), cap...))
-		put(L())
-	}
-
-	put(L(Raw(sl.Icon+" "), S(sl.Title, Title)))
-	out = append(out, words[s.at]...)
-	for range textH - len(words[s.at]) {
-		put(L())
 	}
 	put(L())
 
 	var dots Line
 	next, hints := "done", []Hint{}
+	if scrolls {
+		hints = append(hints, Hint{K.Nav.Down.Label() + "/" + K.Nav.Up.Label(), "scroll"})
+	}
 	if len(s.Slides) > 1 {
 		for i := range s.Slides {
 			dot := S("○ ", Dim)
@@ -190,6 +209,36 @@ func (s *Showcase) View(w, h int) string {
 	hints = append(hints, Hint{K.Nav.Enter.Label(), next}, Hint{K.Showcase.Close.Label(), "close"})
 	out = append(out, Spread(dots, Hints(hints...), inner, nil))
 	return showcasePanel().Render(out, inner+2+2*showcasePanel().PadX)
+}
+
+// stage is the clip as it is now, cw×ch at most, in the middle of w×h, with
+// the key that was pressed and what it did under it.
+func (s *Showcase) stage(c Clip, cw, ch, w, h int) []string {
+	f := ClipFrame{}
+	if cw <= w {
+		f = c.At(Now().Sub(s.since))
+	}
+	var out []string
+	top, left := (h-ch)/2, strings.Repeat(" ", max(0, w-cw)/2)
+	for y := range h {
+		line := ""
+		if i := y - top; i >= 0 && i < len(f.Lines) {
+			line = left + f.Lines[i]
+		}
+		out = append(out, line+strings.Repeat(" ", max(0, w-ansi.StringWidth(line))))
+	}
+	blank := L().Render(w, nil)
+	return append(out, blank, f.Caption(w), blank)
+}
+
+// Caption is the key that led to a frame and what it did, centred in w.
+func (f ClipFrame) Caption(w int) string {
+	l := L()
+	if f.Key != "" {
+		l = L(S(" "+f.Key+" ", FgS(Bg).Background(Blue).Bold(true)), Gap(1))
+	}
+	l = append(l, S(f.Say, Soft))
+	return append(L(Gap(max(0, w-l.Width())/2)), l...).Render(w, nil)
 }
 
 // sheen is colours round a border that drift, like light on water.

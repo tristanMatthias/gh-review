@@ -1,7 +1,6 @@
 package app
 
 import (
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -9,6 +8,7 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/update"
 	"github.com/tristanmatthias/gh-review/internal/updates"
+	"github.com/tristanmatthias/gh-review/internal/whatsnew"
 )
 
 // The update prompt: on launch a background check looks for a newer release;
@@ -91,7 +91,7 @@ func updateView(u *updatePrompt, w, h int) string {
 	m := ui.Modal{Edge: ui.Green, Width: 90,
 		Title: ui.L(ui.S("⬆  ", ui.FgS(ui.Green)), ui.S("gh-review "+u.rel.Tag+" is available", ui.Title), ui.S("  · you have "+update.Version(), ui.Dim)),
 		Keys:  []ui.Hint{{Key: ui.K.Update.Upgrade.Label(), Label: "upgrade & restart"}, {Key: ui.K.Update.Skip.Label(), Label: "skip this version"}, {Key: ui.K.Update.Later.Label(), Label: "later"}}}
-	notes := strings.TrimSpace(u.rel.Notes)
+	notes := whatsnew.Words(u.rel.Notes)
 	if notes == "" {
 		notes = "_No release notes._"
 	}
