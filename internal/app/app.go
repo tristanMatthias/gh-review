@@ -52,9 +52,8 @@ type Model struct {
 	pick     *ui.Picker     // a list to choose from, in front of everything
 	ask      *ui.Asker      // a field to fill in, in front of everything
 	desc     *description   // the description being read, in front of everything
-	tasks    ui.TaskSaver
-	start    *gh.Ref // the pull request to open on
-	restart  bool    // quit to run the version just installed
+	start    *gh.Ref        // the pull request to open on
+	restart  bool           // quit to run the version just installed
 	// shimmering: a frame is on its way for the skeletons on screen
 	shimmering bool
 	help       ui.Help // the ? overlay
@@ -235,10 +234,8 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case foundMsg:
 		return m, m.found(msg)
-	case describedMsg:
-		return m, m.described(msg)
-	case untickedMsg:
-		return m, m.unticked(msg)
+	case store.ChangedMsg:
+		m.described() // then on to every screen
 	case tea.PasteMsg:
 		if m.ask != nil {
 			return m, m.askUpdate(msg)

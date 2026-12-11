@@ -57,6 +57,6 @@ func (m *Model) found(msg foundMsg) tea.Cmd {
 			return p.Goto(msg.ref.Place)
 		}
 	}
-	p := pullrequest.New(m.gh, msg.pr)
+	p := pullrequest.New(m.store, msg.pr)
 	return tea.Batch(ui.Push(p), p.Goto(msg.ref.Place))
 }

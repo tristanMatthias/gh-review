@@ -147,9 +147,9 @@ func TestEditsLeaveTheirInputAlone(t *testing.T) {
 	th := &gh.Thread{ID: "T"}
 	old := []gh.Inbox{{ID: "1", Body: "x", Thread: th}, {ID: "2", Mine: gh.Reactions{gh.ReactEyes}}}
 	s.Inbox.base, s.Inbox.Data, s.Inbox.Has = old, old, true
-	_, resolve := s.SetResolved("T", true)
-	_, react := s.React("2", gh.ReactThumbsUp, true)
-	for _, e := range []Edit{resolve, react, s.SetBody("1", "y")} {
+	s.SetResolved("PR", "T", true, "")
+	s.React("PR", "2", gh.ReactThumbsUp, true, "")
+	for _, e := range s.body("PR", "1", func(string) string { return "y" }) {
 		e.apply()
 	}
 	if d := s.Inbox.Data; !d[0].Thread.IsResolved || d[0].Body != "y" || !d[1].Mine.Has(gh.ReactThumbsUp) || !d[1].Mine.Has(gh.ReactEyes) {

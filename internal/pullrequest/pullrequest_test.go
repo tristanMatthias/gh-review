@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/tristanmatthias/gh-review/internal/github/githubtest"
+	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui/uitest"
 )
 
@@ -16,7 +17,8 @@ func open(t *testing.T) (*uitest.Driver, *githubtest.Server) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return uitest.New(t, New(c, prs[0]), 140, 40), f
+	st := store.New(c)
+	return uitest.New(t, store.Host{Screen: New(st, prs[0]), Store: st}, 140, 40), f
 }
 
 // lastMutation returns the last mutation's operation and input.

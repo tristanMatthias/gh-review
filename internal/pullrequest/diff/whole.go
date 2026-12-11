@@ -9,7 +9,6 @@ import (
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
 
 	gh "github.com/tristanmatthias/gh-review/internal/github"
-	"github.com/tristanmatthias/gh-review/internal/pullrequest/session"
 	"github.com/tristanmatthias/gh-review/internal/state"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
@@ -33,14 +32,6 @@ type contents struct {
 	loading bool
 }
 
-// WholeMsg is a file's contents, for the diff of S.
-type WholeMsg struct {
-	S    *session.Session
-	key  string
-	text string
-	err  error
-}
-
 func (m *Model) toggleWhole() tea.Cmd {
 	m.whole.on = !m.whole.on
 	wholeSetting.Set(m.whole.on)
@@ -59,33 +50,34 @@ func (m *Model) wholeKey(f *gitdiff.File) string { return m.s.PR.HeadSHA + ":" +
 // aren't here.
 func (m *Model) Fetch() tea.Cmd {
 	m.ensure()
-	if !m.whole.on || len(m.s.Files) == 0 || m.s.PR.HeadSHA == "" {
+	if !m.whole.on || len(m.s.Files) == 0 || m.s.PR.HeadSHA == "" || m.s.DiffMoved() {
 		return nil
 	}
 	f := m.s.Files[m.file]
 	key := m.wholeKey(f)
-	if !partial(f) || m.whole.text[key] != nil {
+	c := m.whole.text[key]
+	if !partial(f) || c != nil && !c.loading {
 		return nil
 	}
-	m.whole.text[key] = &contents{loading: true}
-	s, repo, sha, path := m.s, m.s.PR.Repo, m.s.PR.HeadSHA, f.NewName
-	return func() tea.Msg {
-		text, err := s.GH.File(repo, sha, path)
-		return WholeMsg{s, key, text, err}
-	}
-}
-
-func (m *Model) fetched(msg WholeMsg) tea.Cmd {
-	c := &contents{err: msg.err, lines: strings.Split(strings.TrimSuffix(msg.text, "\n"), "\n")}
-	m.whole.text[msg.key] = c
-	if c.err == nil && len(m.s.Files) > 0 {
-		if f := m.s.Files[m.file]; m.wholeKey(f) == msg.key && m.wholeHunk(f) == nil {
-			c.err = errors.New("it has changed since the diff: R to refresh")
+	q := m.s.File(f.NewName)
+	if c == nil || q.Err == nil {
+		m.whole.text[key] = &contents{loading: true}
+		if cmd := q.Use(); cmd != nil {
+			return cmd
 		}
+	}
+	if q.Loading() {
+		return nil
+	}
+	c = &contents{err: q.Err, lines: strings.Split(strings.TrimSuffix(q.Data, "\n"), "\n")}
+	m.whole.text[key] = c
+	if c.err == nil && m.wholeHunk(f) == nil {
+		c.err = errors.New("it has changed since the diff: R to refresh")
 	}
 	if c.err != nil {
 		return ui.Fail(fmt.Errorf("couldn't show the whole file: %w", c.err))
 	}
+	m.ensure() // lay it out
 	return nil
 }
 

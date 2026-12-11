@@ -76,3 +76,43 @@ func TestMarkingInTheInboxUpdatesTheCards(t *testing.T) {
 	s.Press("I", ui.K.Mark.AllDone.Press()[0], "y", "U")
 	s.Contains("1 mentions")
 }
+
+// A pull request you've had open is there at once when you come back, even
+// with GitHub out of reach, and so are the comments you hadn't sent.
+func TestReopeningIsInstant(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Press("P")
+	openPR(s, "Paginate")
+	s.Press("2")
+	s.Press("c")
+	if !s.App.Typing() {
+		s.Press("j", "c")
+	}
+	s.Type("Not sent yet")
+	s.Press("ctrl+s")
+	s.Contains("1 pending")
+	s.Press("esc")
+	s.World.Down = "no network"
+	s.Press("enter")
+	s.Contains("1 pending", "Conversation", "@priya")
+	s.Press("2")
+	s.Contains("Not sent yet")
+	if n := s.World.Asked("Diff"); n != 1 {
+		t.Errorf("the diff was downloaded %d times", n)
+	}
+}
+
+// What GitHub won't take goes back to how it was, everywhere, and says why.
+func TestRefusedReviewIsUndone(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.World.Refuse = "Review cannot be submitted"
+	s.Contains("2 to review")
+	s.Press("enter")
+	s.Press(ui.K.PR.Submit.Press()...)
+	s.Press(ui.K.PR.Approve.Press()...)
+	s.Contains("Review cannot be submitted")
+	for s.App.Depth() > 1 {
+		s.Press("esc")
+	}
+	s.Contains("2 to review")
+}

@@ -213,15 +213,6 @@ type findQuery struct {
 	} `graphql:"repository(owner: $owner, name: $name)"`
 }
 
-type descriptionQuery struct {
-	Node struct {
-		PullRequest struct {
-			Body            string
-			ViewerCanUpdate bool
-		} `graphql:"... on PullRequest"`
-	} `graphql:"node(id: $id)"`
-}
-
 type detailQuery struct {
 	Node struct {
 		PullRequest prDetail `graphql:"... on PullRequest"`

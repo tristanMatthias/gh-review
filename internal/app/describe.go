@@ -12,75 +12,49 @@ import (
 // description is a pull request's, being read in front of the screen.
 type description struct {
 	*ui.Reader
-	pr gh.PullRequest
+	pr    gh.PullRequest
+	shown bool
 }
 
-type (
-	describedMsg struct {
-		id, body string
-		canEdit  bool
-		err      error
-	}
-	// untickedMsg puts back a task GitHub wouldn't take.
-	untickedMsg struct {
-		id, body string // as it was
-		err      error
-	}
-)
-
-// describe opens the description of pr, loading it as it is now.
+// describe opens the description of pr, as it is now.
 func (m *Model) describe(pr gh.PullRequest) tea.Cmd {
 	title := ui.L(ui.PRBadge(pr).Seg(), ui.S(" "+pr.Title, ui.Title))
 	by := append(ui.L(ui.S(fmt.Sprintf("%s#%d", pr.Repo, pr.Number), ui.FgS(ui.Teal)), ui.S(" · ", ui.Dim), ui.User(pr.Author), ui.S(" · ", ui.Dim)), ui.Diffstat(pr.Additions, pr.Deletions)...)
-	m.desc = &description{ui.NewReader(title, by, ui.Markdown{Repo: pr.RepoURL()}), pr}
+	m.desc = &description{ui.NewReader(title, by, ui.Markdown{Repo: pr.RepoURL()}), pr, false}
 	m.desc.SetSize(m.w, m.h)
-	return func() tea.Msg {
-		body, can, err := m.gh.Description(pr.ID)
-		return describedMsg{pr.ID, body, can, err}
+	load := m.store.PR(pr).Detail.Refresh()
+	m.described()
+	return load
+}
+
+// described shows the description as the store has it.
+func (m *Model) described() {
+	if m.desc == nil {
+		return
+	}
+	q := m.store.PR(m.desc.pr).Detail
+	switch {
+	case !q.Has && q.Err != nil:
+		m.desc.Fail(q.Err)
+	case !q.Has:
+	case !m.desc.shown:
+		m.desc.shown = true
+		var tick func(ui.MarkdownPart, bool) tea.Cmd
+		if q.Data.CanUpdate {
+			tick = m.tickTask
+		}
+		m.desc.Show(q.Data.Body, tick)
+	case m.desc.Text() != q.Data.Body:
+		m.desc.SetText(q.Data.Body)
 	}
 }
 
-func (m *Model) described(msg describedMsg) tea.Cmd {
-	if m.desc == nil || m.desc.pr.ID != msg.id {
-		return nil // closed already
-	}
-	if msg.err != nil {
-		m.desc.Fail(msg.err)
-		return nil
-	}
-	var tick func(ui.MarkdownPart, bool) tea.Cmd
-	if msg.canEdit {
-		tick = m.tickTask
-	}
-	m.desc.Show(msg.body, tick)
-	return nil
-}
-
-// tickTask sets a task of the description on screen, here at once and on
-// GitHub in the background.
+// tickTask sets a task of the description on screen.
 func (m *Model) tickTask(p ui.MarkdownPart, on bool) tea.Cmd {
 	id := m.desc.pr.ID
-	was := m.desc.Text()
-	body, ok := ui.SetTask(was, p, on)
-	if !ok {
-		return nil
-	}
-	m.desc.SetText(body)
-	save := m.tasks.Save(id, p, on, m.gh.Body, m.gh.EditDescription)
-	return tea.Batch(ui.Emit(ui.DescribedMsg{ID: id, Body: body}), func() tea.Msg {
-		if _, err := save(); err != nil {
-			return untickedMsg{id, was, err}
-		}
-		return nil
-	})
-}
-
-// unticked puts it back here, and on the pull request's screen if it's open.
-func (m *Model) unticked(msg untickedMsg) tea.Cmd {
-	if m.desc != nil && m.desc.pr.ID == msg.id {
-		m.desc.SetText(msg.body)
-	}
-	return tea.Batch(ui.Emit(ui.DescribedMsg{ID: msg.id, Body: msg.body}), ui.Fail(msg.err))
+	cmd := m.store.SetTask(id, id, p, on, m.gh.EditDescription)
+	m.described()
+	return cmd
 }
 
 // descriptionClick ticks what's clicked; beside the box, it closes it.

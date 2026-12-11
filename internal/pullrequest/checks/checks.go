@@ -14,11 +14,9 @@ import (
 
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest/session"
+	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
-
-// Poll is how often the checks reload while any are running.
-const Poll = 10 * time.Second
 
 type kind int
 
@@ -37,13 +35,6 @@ type row struct {
 	wf, job, step, ext int
 }
 
-// JobsMsg is an earlier run's jobs, loaded to show it.
-type JobsMsg struct {
-	Run  int64
-	Jobs []gh.Job
-	Err  error
-}
-
 type Model struct {
 	s       *session.Session
 	list    ui.List
@@ -59,13 +50,14 @@ type Model struct {
 	log   ui.Pager
 	logs  map[int64]*log
 
-	sha  string             // the commit shown; "" = the latest
-	runs map[int64][]gh.Job // earlier runs' jobs, loaded; nil while loading
-	w, h int
+	sha   string                // the commit shown; "" = the latest
+	runs  map[int64][]gh.Job    // earlier runs' jobs, loaded; nil while loading
+	asked map[int64]gh.Workflow // the ones loading
+	w, h  int
 }
 
 func New(s *session.Session) *Model {
-	m := &Model{s: s, folds: ui.Folds{}, version: -1, logs: map[int64]*log{}, runs: map[int64][]gh.Job{},
+	m := &Model{s: s, folds: ui.Folds{}, version: -1, logs: map[int64]*log{}, runs: map[int64][]gh.Job{}, asked: map[int64]gh.Workflow{},
 		log: ui.NewPager(), search: ui.NewSearch("search", "workflow, job or step…")}
 	m.log.WithCursor()
 	return m
@@ -81,24 +73,6 @@ func Count(s *session.Session) int {
 		n += len(w.Jobs)
 	}
 	return n
-}
-
-// Running is whether anything hasn't finished: the tab keeps reloading.
-func Running(c *gh.Checks) bool {
-	if c == nil {
-		return false
-	}
-	for _, w := range c.Workflows {
-		if !w.Outcome.Done() {
-			return true
-		}
-	}
-	for _, e := range c.External {
-		if !e.Outcome.Done() {
-			return true
-		}
-	}
-	return false
 }
 
 // keys work in the tree.
@@ -182,17 +156,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 
 func (m *Model) update(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
-	case LogMsg:
-		m.gotLog(msg)
-		return nil, true
-	case JobsMsg:
-		m.runs[msg.Run] = msg.Jobs
-		if msg.Err != nil {
-			delete(m.runs, msg.Run)
-			return ui.Fail(msg.Err), true
-		}
-		m.relayout()
-		return nil, true
+	case store.ChangedMsg:
+		return m.gotRuns(), true
 	case tea.KeyPressMsg:
 		switch {
 		case m.inLog && m.log.Typing():
@@ -632,7 +597,6 @@ func (m *Model) showCommit(sha string) tea.Cmd {
 		m.sha = ""
 	}
 	var cmds []tea.Cmd
-	repo := m.s.PR.Repo
 	for _, w := range m.s.Checks.Workflows {
 		i := m.runIndex(w)
 		if i <= 0 {
@@ -643,14 +607,31 @@ func (m *Model) showCommit(sha string) tea.Cmd {
 			continue
 		}
 		m.runs[run.ID] = nil
-		cmds = append(cmds, func() tea.Msg {
-			jobs, err := m.s.GH.Jobs(repo, run.ID)
-			return JobsMsg{Run: run.ID, Jobs: jobs, Err: err}
-		})
+		m.asked[run.ID] = run
+		cmds = append(cmds, m.s.Jobs(run).Use())
 	}
 	m.landed = false // land on its first failure
+	return tea.Batch(append(cmds, m.gotRuns())...)
+}
+
+// gotRuns takes the jobs that have arrived.
+func (m *Model) gotRuns() tea.Cmd {
+	var failed tea.Cmd
+	for id, run := range m.asked {
+		q := m.s.Jobs(run)
+		if q.Loading() {
+			continue
+		}
+		delete(m.asked, id)
+		if !q.Has {
+			delete(m.runs, id)
+			failed = ui.Fail(q.Err)
+			continue
+		}
+		m.runs[id] = append([]gh.Job{}, q.Data...) // not nil, even with none
+	}
 	m.relayout()
-	return tea.Batch(cmds...)
+	return failed
 }
 
 // Goto opens the run, job, step or log line a link goes to, on the commit

@@ -27,8 +27,6 @@ import (
 
 type (
 	allDoneMsg []string // item IDs, once you've said yes
-	changedMsg struct{ text string }
-	editedMsg  struct{ id, body string }
 )
 
 // status is where a comment stands on your list.
@@ -184,11 +182,6 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			m.build()
 		}
 		return nil
-	case editedMsg: // it's on GitHub: show it without waiting for that to load
-		saved := func() error { return nil }
-		return m.store.Write(saved, ui.ToastMsg{Text: "✓ comment saved"}, m.store.SetBody(msg.id, msg.body))
-	case changedMsg:
-		return ui.Toast("✓ " + msg.text)
 	case allDoneMsg:
 		var ts []*item
 		for _, id := range msg {
@@ -556,7 +549,7 @@ func (m *Model) markDone(ts []*item, on bool) []tea.Cmd {
 		case it.Thread != nil:
 			if t := it.Thread; !resolved[t.ID] && t.IsResolved != on {
 				resolved[t.ID] = true
-				cmds = append(cmds, m.resolve(t, on))
+				cmds = append(cmds, m.resolve(it.PR.ID, t, on))
 			}
 		case it.mine:
 		default:
@@ -614,13 +607,11 @@ func (m *Model) react(it *item, r gh.Reaction, on bool) tea.Cmd {
 	if it.Mine.Has(r) == on {
 		return nil
 	}
-	write, edit := m.store.React(it.ID, r, on)
-	return m.store.Write(write, nil, edit)
+	return m.store.React(it.PR.ID, it.ID, r, on, "")
 }
 
-func (m *Model) resolve(t *gh.Thread, on bool) tea.Cmd {
-	write, edit := m.store.SetResolved(t.ID, on)
-	return m.store.Write(write, nil, edit)
+func (m *Model) resolve(pr string, t *gh.Thread, on bool) tea.Cmd {
+	return m.store.SetResolved(pr, t.ID, on, "")
 }
 
 func (m *Model) find(id string) *item {
@@ -640,7 +631,7 @@ func (m *Model) find(id string) *item {
 func (m *Model) open() tea.Cmd {
 	r := m.cur()
 	if r.item < 0 {
-		return ui.Push(pullrequest.New(m.gh, m.groups[r.group].pr))
+		return ui.Push(pullrequest.New(m.store, m.groups[r.group].pr))
 	}
 	e := m.curItem()
 	key := e.ID
@@ -650,7 +641,7 @@ func (m *Model) open() tea.Cmd {
 	case e.Kind == gh.ActReview:
 		key = "review:" + e.ID
 	}
-	return ui.Push(pullrequest.New(m.gh, e.PR).FocusComment(key, e.ID))
+	return ui.Push(pullrequest.New(m.store, e.PR).FocusComment(key, e.ID))
 }
 
 func (m *Model) reply() tea.Cmd {
@@ -666,7 +657,7 @@ func (m *Model) reply() tea.Cmd {
 			Title:   fmt.Sprintf("Reply on %s · %s:%d", where, t.Path, t.Line),
 			Context: ctx,
 			Actions: []ui.ComposeAction{{Key: ui.K.Write.Send, Label: "reply", Do: func(b string) tea.Cmd {
-				return m.write("reply posted", func() error { return m.gh.Reply(t.ID, b) })
+				return m.store.Reply(e.PR, t.ID, b, "reply posted")
 			}}},
 		})
 	}
@@ -680,7 +671,7 @@ func (m *Model) reply() tea.Cmd {
 		Title:   "Reply on " + where,
 		Initial: quote.String() + "\n",
 		Actions: []ui.ComposeAction{{Key: ui.K.Write.Send, Label: "comment", Do: func(b string) tea.Cmd {
-			return m.write("comment posted", func() error { return m.gh.Comment(e.PR.ID, b) })
+			return m.store.Comment(e.PR, b, "comment posted")
 		}}},
 	})
 }
@@ -692,17 +683,10 @@ func (m *Model) edit() tea.Cmd {
 		Title: fmt.Sprintf("Edit %s on %s#%d", ui.Whose(e.Yours, e.Author, "comment"), e.PR.Repo, e.PR.Number),
 		Text:  e.Body,
 		Save:  func(b string) error { return save(e.ID, b) },
-		Saved: func(b string) tea.Msg { return editedMsg{e.ID, b} },
+		Saved: func(b string) tea.Msg {
+			return tea.BatchMsg{m.store.SavedBody(e.PR.ID, e.ID, b), ui.Toast("✓ comment saved")}
+		},
 	})
-}
-
-func (m *Model) write(done string, f func() error) tea.Cmd {
-	return func() tea.Msg {
-		if err := f(); err != nil {
-			return ui.ToastMsg{Text: err.Error(), Err: true}
-		}
-		return changedMsg{done}
-	}
 }
 
 // ---- view ----

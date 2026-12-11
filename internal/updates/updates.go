@@ -77,7 +77,9 @@ type ciInfo struct {
 	where  string // "test (ubuntu-latest) › Run tests"
 	errors []string
 	run    int64
+	job    int64
 	err    error
+	ready  bool // there's no more to come
 }
 
 // key names a card so dismissing it lasts until something new happens.
@@ -103,15 +105,10 @@ var dismissedSetting = statedir.Setting[map[string]bool]{Key: "updates.dismissed
 
 type (
 	rerunMsg string // the card whose jobs are running again
-	ciMsg    struct {
-		pr   string
-		info ciInfo
-	}
 )
 
 type Model struct {
 	store     *store.Store
-	gh        *gh.Client
 	all       []card // every update, dismissed or not
 	cards     []card // shown
 	ci        map[string]*ciInfo
@@ -129,7 +126,7 @@ func New(st *store.Store) *Model {
 	if d == nil {
 		d = map[string]bool{}
 	}
-	return &Model{store: st, gh: st.GH, ci: map[string]*ciInfo{}, dismissed: d}
+	return &Model{store: st, ci: map[string]*ciInfo{}, dismissed: d}
 }
 
 var keys = ui.Keymap[*Model]{
@@ -193,10 +190,6 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.dismissed[string(msg)] = true
 		dismissedSetting.Set(m.dismissed)
 		return tea.Batch(m.apply(), ui.Toast("🔁 re-running"))
-	case ciMsg:
-		info := msg.info
-		m.ci[msg.pr] = &info
-		return nil
 	case tea.KeyPressMsg:
 		cmd, _ := keys.Handle(m, msg)
 		return cmd
@@ -316,38 +309,48 @@ func (m *Model) apply() tea.Cmd {
 	m.sel = max(0, min(m.sel, len(m.cards)-1))
 	var cmds []tea.Cmd
 	for _, c := range m.cards {
-		if c.kind != ciFailed || m.ci[c.pr.ID] != nil {
-			continue
+		if c.kind == ciFailed {
+			cmds = append(cmds, m.loadCI(c.pr))
 		}
-		m.ci[c.pr.ID] = &ciInfo{} // asked
-		p := c.pr
-		cmds = append(cmds, func() tea.Msg { return ciMsg{p.ID, m.loadCI(p)} })
 	}
 	return tea.Batch(cmds...)
 }
 
-// loadCI finds the first job that failed on p and the errors in its log.
-func (m *Model) loadCI(p gh.PullRequest) ciInfo {
-	cs, err := m.gh.Checks(p.Repo, p.HeadSHA, p.HeadRef)
-	if err != nil {
-		return ciInfo{err: err}
+// loadCI finds the first job that failed on p and the errors in its log, as
+// far as they're here, and loads what isn't.
+func (m *Model) loadCI(p gh.PullRequest) tea.Cmd {
+	q := m.store.PR(p).Checks
+	if cmd := q.Use(); cmd != nil {
+		return cmd
 	}
-	for _, w := range cs.Workflows {
+	old := m.ci[p.ID]
+	info := &ciInfo{err: q.Err, ready: q.Err != nil}
+	if q.Has {
+		info.err, info.ready = nil, true
+	}
+	defer func() { m.ci[p.ID] = info }()
+	for _, w := range q.Data.Workflows {
 		for _, j := range w.Jobs {
 			if j.Outcome != gh.OutcomeFailure {
 				continue
 			}
-			info := ciInfo{where: j.Name, run: w.ID}
+			info.where, info.run, info.job = j.Name, w.ID, j.ID
 			if i := j.FailedStep(); i >= 0 {
 				info.where += " › " + j.Steps[i].Name
 			}
-			if log, err := m.gh.JobLog(p.Repo, j.ID); err == nil {
-				info.errors = checks.FirstErrors(log, 2)
+			log := m.store.Log(p.Repo, j)
+			switch {
+			case old != nil && old.job == j.ID && old.errors != nil:
+				info.errors = old.errors // it's long: read it once
+			case log.Has:
+				info.errors = append([]string{}, checks.FirstErrors(log.Data, 2)...)
+			case log.Err == nil:
+				return log.Use()
 			}
-			return info
+			return nil
 		}
 	}
-	return ciInfo{}
+	return nil
 }
 
 // ---- actions ----
@@ -358,7 +361,7 @@ func (m *Model) cur() card { return m.cards[m.sel] }
 
 func (m *Model) open() tea.Cmd {
 	c := m.cur()
-	pr := pullrequest.New(m.gh, c.pr)
+	pr := pullrequest.New(m.store, c.pr)
 	switch c.kind {
 	case ciFailed:
 		pr.ShowChecks()
@@ -386,12 +389,8 @@ func (m *Model) canRerun() bool {
 func (m *Model) rerun() tea.Cmd {
 	c := m.cur()
 	run := m.ci[c.pr.ID].run
-	return ui.Confirm("Re-run failed jobs?", fmt.Sprintf("Re-runs the failed jobs on %s#%d.", c.pr.Repo, c.pr.Number), func() tea.Msg {
-		if err := m.gh.RerunFailed(c.pr.Repo, run); err != nil {
-			return ui.ToastMsg{Text: err.Error(), Err: true}
-		}
-		return rerunMsg(c.key())
-	})
+	return ui.Confirm("Re-run failed jobs?", fmt.Sprintf("Re-runs the failed jobs on %s#%d.", c.pr.Repo, c.pr.Number),
+		m.store.Rerun(c.pr, run, rerunMsg(c.key())))
 }
 
 func (m *Model) dismiss() tea.Cmd {
@@ -637,7 +636,7 @@ func (m *Model) what(c card, w int, bg color.Color) []string {
 	case ciFailed:
 		ci := m.ci[c.pr.ID]
 		switch {
-		case ci == nil || (ci.where == "" && ci.err == nil && ci.run == 0 && len(ci.errors) == 0):
+		case ci == nil || !ci.ready:
 			return []string{ui.L(ui.Raw(ui.SkelTextOn(w*2/3, 1, bg))).Render(w, bg), ui.L(ui.Raw(ui.SkelTextOn(w/2, 2, bg))).Render(w, bg)}
 		case ci.err != nil:
 			return []string{ui.L(ui.S("couldn't load the checks", ui.Dim)).Render(w, bg)}

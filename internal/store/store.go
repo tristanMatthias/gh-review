@@ -7,6 +7,8 @@
 //     different.
 //   - Write changes something on GitHub, and what's here at once: it's undone
 //     if GitHub says no.
+//   - A PR is everything about one pull request, as queries of its own. It's
+//     kept when you leave it, so opening it again is instant.
 //   - Anything written through the client, by whatever means, has what it may
 //     have changed loaded again (see Sync).
 //
@@ -36,7 +38,15 @@ type Store struct {
 	PRs   *Query[[]gh.PullRequest] // the open ones you have a part in
 	Inbox *Query[[]gh.Inbox]       // the comments on them
 
+	prs   cache[*PR]
+	logs  cache[*Query[string]]
+	jobs  cache[*Query[[]gh.Job]]
+	files cache[*Query[string]]
+
+	tasks         ui.TaskSaver
 	wrote, marked int64 // the client's changes that have been dealt with
+	writing       int   // changes shown here that GitHub hasn't answered yet
+	ids           int   // made up for what it hasn't got yet
 }
 
 func New(c *gh.Client) *Store {
@@ -51,12 +61,20 @@ func New(c *gh.Client) *Store {
 		}),
 		PRs:   query(refreshEvery, c.PullRequests),
 		Inbox: query(refreshEvery, c.Inbox),
+		prs:   cache[*PR]{most: keepPRs, keep: func(p *PR) bool { return len(p.drafts) > 0 }},
+		logs:  cache[*Query[string]]{most: keepLogs},
+		jobs:  cache[*Query[[]gh.Job]]{most: keepJobs},
+		files: cache[*Query[string]]{most: keepFiles},
 	}
 }
 
 // ChangedMsg tells every screen that something here is different. Loaded is
 // the query that has just been loaded, or nil for a change made here.
 type ChangedMsg struct{ Loaded any }
+
+// StaleMsg is that something has been written to GitHub: whatever pull
+// request a screen has open may have changed.
+type StaleMsg struct{}
 
 // doMsg brings what happened elsewhere back to Update.
 type doMsg struct{ do func() tea.Cmd }
@@ -71,13 +89,14 @@ func (s *Store) Update(msg tea.Msg) (cmd tea.Cmd, mine bool) {
 
 // Sync loads again what's out of date, once something has been written to
 // GitHub. The client counts what it writes, so nothing has to say so. The app
-// calls it after every message.
+// calls it after every message. While a change is being sent it waits, as a
+// load then might or might not have it.
 func (s *Store) Sync() tea.Cmd {
 	wrote, marked := s.GH.Wrote(), s.GH.Marked()
-	if wrote == s.wrote && marked == s.marked {
+	if s.writing > 0 || wrote == s.wrote && marked == s.marked {
 		return nil
 	}
-	cmds := []tea.Cmd{s.Inbox.Invalidate()}
+	cmds := []tea.Cmd{s.Inbox.Invalidate(), ui.Emit(StaleMsg{})}
 	if wrote != s.wrote { // your 👀 and 👍 are only on the comments
 		cmds = append(cmds, s.PRs.Invalidate())
 	}
@@ -93,15 +112,25 @@ type Edit struct {
 }
 
 // Write makes edits here at once, and runs write in the background. If that
-// fails they're undone, and it says why; if not, done is sent, if any.
+// fails they're undone, and it says why; if not, done is sent, if any. With
+// edits, what it returns must be run.
 func (s *Store) Write(write func() error, done tea.Msg, edits ...Edit) tea.Cmd {
+	if len(edits) > 0 {
+		s.writing++
+	}
 	for _, e := range edits {
 		e.apply()
 	}
 	changed := ui.Emit(ChangedMsg{})
+	finish := func() {
+		if len(edits) > 0 {
+			s.writing--
+		}
+	}
 	run := func() tea.Msg {
 		if err := write(); err != nil {
 			return doMsg{func() tea.Cmd {
+				finish()
 				for _, e := range edits {
 					e.undo()
 				}
@@ -113,6 +142,7 @@ func (s *Store) Write(write func() error, done tea.Msg, edits ...Edit) tea.Cmd {
 			settle[i] = e.sent()
 		}
 		return doMsg{func() tea.Cmd {
+			finish()
 			for _, f := range settle {
 				f()
 			}

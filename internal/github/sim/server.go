@@ -3,6 +3,7 @@ package sim
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -55,10 +56,14 @@ func (w *World) RoundTrip(r *http.Request) (*http.Response, error) {
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.Down != "" {
+		return nil, errors.New(w.Down)
+	}
 
 	if m := pullPath.FindStringSubmatch(r.URL.Path); m != nil {
 		n, _ := strconv.Atoi(m[2])
 		if p := w.prByNumber(m[1], n); p != nil {
+			w.count("Diff")
 			return reply(r, 200, p.Diff()), nil
 		}
 		return reply(r, 404, `{"message":"Not Found"}`), nil
@@ -99,7 +104,11 @@ func (w *World) RoundTrip(r *http.Request) (*http.Response, error) {
 		err  error
 	)
 	if m[1] == "mutation" {
-		err = w.mutate(m[2], req.Variables["input"])
+		if w.Refuse != "" {
+			err = errors.New(w.Refuse)
+		} else {
+			err = w.mutate(m[2], req.Variables["input"])
+		}
 		data = map[string]any{}
 	} else {
 		data, err = w.query(m[2], req.Variables)
@@ -125,10 +134,7 @@ func reply(r *http.Request, code int, body string) *http.Response {
 // ---- queries ----
 
 func (w *World) query(op string, vars map[string]any) (any, error) {
-	if w.asked == nil {
-		w.asked = map[string]int{}
-	}
-	w.asked[op]++
+	w.count(op)
 	switch op {
 	case "Viewer":
 		return obj{"viewer": obj{"login": w.Viewer.Login, "name": w.Viewer.Name}}, nil
@@ -150,13 +156,6 @@ func (w *World) query(op string, vars map[string]any) (any, error) {
 	case "Stack":
 		id, _ := vars["id"].(string)
 		return obj{"node": w.stackNode(id)}, nil
-	case "Description":
-		id, _ := vars["id"].(string)
-		p := w.pr(id)
-		if p == nil {
-			return nil, fmt.Errorf("could not resolve to a node with the global id of '%s'", id)
-		}
-		return obj{"node": obj{"body": p.Body, "viewerCanUpdate": true}}, nil
 	case "Body":
 		id, _ := vars["id"].(string)
 		if p := w.pr(id); p != nil {
@@ -184,7 +183,14 @@ func (w *World) query(op string, vars map[string]any) (any, error) {
 	return nil, fmt.Errorf("sim: unsupported query %s", op)
 }
 
-// Asked is how many times a query has been run.
+func (w *World) count(op string) {
+	if w.asked == nil {
+		w.asked = map[string]int{}
+	}
+	w.asked[op]++
+}
+
+// Asked is how many times a query has been run, or a "Diff" downloaded.
 func (w *World) Asked(op string) int {
 	w.mu.Lock()
 	defer w.mu.Unlock()

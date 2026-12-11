@@ -103,7 +103,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			case e.header() && (msg.Double || msg.X < 3): // double-click, or click the ▾ glyph
 				return m.toggleFold()
 			case table.At(msg.X, m.w-2) == "CI" && m.hasSelection(): // straight to its checks
-				return ui.Push(pullrequest.New(m.gh, m.selected()).ShowChecks())
+				return ui.Push(pullrequest.New(m.store, m.selected()).ShowChecks())
 			case msg.Double:
 				return m.open()
 			}
@@ -199,7 +199,7 @@ func (m *Model) open() tea.Cmd {
 	if !m.hasSelection() {
 		return nil
 	}
-	return ui.Push(pullrequest.New(m.gh, m.selected()))
+	return ui.Push(pullrequest.New(m.store, m.selected()))
 }
 
 func (m *Model) SetSize(w, h int) { m.w, m.h = w, h; m.filter.SetWidth(w - 2); m.resize() }
