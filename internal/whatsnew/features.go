@@ -13,6 +13,18 @@ import (
 // started, all of it, the oldest first, as a tour.
 var Features = []Feature{
 	{
+		ID: "feedback", In: "v0.13.3", At: "updates", Icon: "📣",
+		Title: "Tell us what you think",
+		Text:  "`!` from anywhere files a bug, an idea or a question on gh-review. If someone's asked already, 👍 theirs instead. You see exactly what's sent, nothing of yours goes unless you tick it, and replies show in your updates.",
+		Clip: Clip{Show: "feedback", Height: 20, Trim: Trim{Top: 2, Right: 2, Bottom: 2, Left: 2},
+			Before: []Step{{Key: ui.K.App.Feedback}},
+			Steps: []Step{
+				{Type: "The diff jumps to the top", Say: "say what's wrong"},
+				{Key: ui.K.Nav.Enter, Say: "someone's asked already"},
+				{Key: ui.K.Feedback.Upvote, Say: "👍 theirs instead", Busy: 800 * time.Millisecond, Hold: 2200 * time.Millisecond},
+			}},
+	},
+	{
 		ID: "more-backdrops", In: "v0.13.3", PR: 55, At: "updates", Icon: "🌾",
 		Title: "Five new views",
 		Text:  "`w` has a meadow whose fireflies follow your mouse, the Sahara, the Amazon, the rice terraces of Sa Pa, and the Earth as it is right now. Every view moves more smoothly, too.",
