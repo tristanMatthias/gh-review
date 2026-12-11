@@ -263,3 +263,32 @@ func TestKeysNotText(t *testing.T) {
 		t.Errorf("keys %q", got)
 	}
 }
+
+// What happens on what you've filed shows in Updates, like the rest: a
+// reply, a label, closing it. ⏎ reads it on GitHub.
+func TestHearBack(t *testing.T) {
+	s := Start(t, t.TempDir())
+	to := browsed(t)
+	write(s, "Refresh loses my place", "It jumped.", "It stays.")
+	s.Press(ui.K.Write.Send.Press()...)
+	s.Press(ui.K.Write.Send.Press()...)
+	s.Press("esc")
+	s.Lacks("YOUR FEEDBACK")
+
+	s.World.Happen(home, 48, "tristanMatthias", "IssueComment", "Thanks! Fixed in the next one.\nMore here.")
+	s.Press(ui.K.List.Refresh.Press()...)
+	s.Contains("YOUR FEEDBACK", "Refresh loses my place", home+"#48", "tristanMatthias replied", "Thanks! Fixed in the next one.")
+	s.Lacks("More here.")
+	s.Press("enter")
+	if len(*to) != 1 || !strings.HasPrefix((*to)[0], "https://github.com/"+home+"/issues/48") {
+		t.Errorf("opened %v", *to)
+	}
+
+	s.World.Happen(home, 48, "alex", "IssueComment", "It does, thanks.") // you answered: dealt with
+	s.Press(ui.K.List.Refresh.Press()...)
+	s.Lacks("YOUR FEEDBACK")
+
+	s.World.Happen(home, 48, "tristanMatthias", "ClosedEvent", "COMPLETED")
+	s.Press(ui.K.List.Refresh.Press()...)
+	s.Contains("tristanMatthias closed it: done")
+}
