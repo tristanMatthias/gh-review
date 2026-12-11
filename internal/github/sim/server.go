@@ -169,6 +169,13 @@ func (w *World) query(op string, vars map[string]any) (any, error) {
 			return nil, fmt.Errorf("could not resolve to a node with the global id of '%s'", id)
 		}
 		return obj{"node": w.detail(p)}, nil
+	case "Reviewers":
+		id, _ := vars["id"].(string)
+		p := w.pr(id)
+		if p == nil {
+			return nil, fmt.Errorf("could not resolve to a node with the global id of '%s'", id)
+		}
+		return obj{"node": w.reviewers(p)}, nil
 	}
 	return nil, fmt.Errorf("sim: unsupported query %s", op)
 }

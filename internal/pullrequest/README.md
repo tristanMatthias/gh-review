@@ -7,6 +7,10 @@ unresolved threads, size, author and branches) above two tabs:
 [Files changed](diff/README.md). `1` and `2` switch between them, and
 `esc` goes back.
 
+Under that is who has reviewed, and who has been asked to: `✗` wants changes,
+`↻` approved but there are commits since, `✓` approved, `💬` only commented,
+and `◌` hasn't yet. Whoever needs something from you comes first.
+
 Reviewing works like on github.com: comment on lines as you read the diff,
 then submit them together as one review with your verdict.
 

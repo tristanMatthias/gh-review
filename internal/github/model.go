@@ -128,6 +128,14 @@ type Review struct {
 	Mine         Reactions // your reactions on it
 }
 
+// Reviewer is someone who has reviewed a pull request, or has been asked to.
+type Reviewer struct {
+	Name  string      // a login, or a team's name
+	Team  bool        // asked as a team, and nobody has yet
+	State ReviewState // their verdict, else that they commented; empty while they're being waited for
+	Stale bool        // there are commits since they approved
+}
+
 type Thread struct {
 	ID                     string
 	ReviewID               string // the review the thread was started in, if any
@@ -196,6 +204,7 @@ type Detail struct {
 	CanUpdate     bool          // you may merge it, or change its draft state
 	IssueComments []Comment
 	Reviews       []Review
+	Reviewers     []Reviewer // the ones to act on first
 	Threads       []Thread
 	Viewed        map[string]bool // file path → you marked it viewed
 }

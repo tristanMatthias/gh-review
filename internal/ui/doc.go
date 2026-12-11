@@ -45,6 +45,7 @@
 //	Pips         a level as circles; the highest is a rainbow     pips.go
 //	Metric       a number in a coloured block                    progress.go
 //	User         @name                                           people.go
+//	Reviewers    who has reviewed, or been asked to, on a line   people.go
 //	Diffstat     +12 -3                                          people.go
 //	Age          3h, dimmed                                      people.go
 //	Skel*        loading placeholders that shimmer               skeleton.go

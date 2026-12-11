@@ -76,16 +76,18 @@ func (s *Session) Load() tea.Cmd {
 			detail *gh.Detail
 			raw    string
 			stack  gh.Stack
+			who    []gh.Reviewer
 			e1, e2 error
 		)
 		wg.Go(func() { detail, e1 = s.GH.Detail(s.PR.ID) })
 		wg.Go(func() { raw, e2 = s.GH.Diff(s.PR.Repo, s.PR.Number) })
-		wg.Go(func() { stack, _ = s.GH.Stack(s.PR.ID) }) // merging asks again, and minds if it's wrong
+		wg.Go(func() { stack, _ = s.GH.Stack(s.PR.ID) })   // merging asks again, and minds if it's wrong
+		wg.Go(func() { who, _ = s.GH.Reviewers(s.PR.ID) }) // an extra: the page does without
 		wg.Wait()
 		if e1 != nil {
 			return LoadedMsg{S: s, Err: e1}
 		}
-		detail.Stack = stack
+		detail.Stack, detail.Reviewers = stack, who
 		if e2 != nil {
 			return LoadedMsg{S: s, Detail: detail, Err: fmt.Errorf("diff: %w", e2)}
 		}
