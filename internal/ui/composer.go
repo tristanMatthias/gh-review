@@ -2,7 +2,6 @@ package ui
 
 import (
 	"cmp"
-	"image/color"
 	"strings"
 	"time"
 
@@ -24,24 +23,6 @@ type ComposeAction struct {
 	// what to do next, or the whole error with the text kept to try again.
 	Run  func(body string) (done string, then tea.Cmd, err error)
 	Busy string
-}
-
-// stage is where a composer whose action Runs has got to.
-type stage int
-
-const (
-	writing stage = iota
-	running
-	failed
-	finished
-)
-
-// ranMsg is how composer run's action went.
-type ranMsg struct {
-	run  int
-	done string
-	then tea.Cmd
-	err  error
 }
 
 // closeMsg closes a composer that's finished, once you've seen it has.
@@ -67,14 +48,8 @@ type Composer struct {
 	ta   textarea.Model
 	tabs tabs // of the text it started with
 	Open bool
-
-	stage stage
-	run   int       // counts them, to tell a late answer from this one's
-	says  string    // while running, and when it's finished
-	err   string    // all of it
-	since time.Time // it finished
-	view  Pager     // of the error
-	h     int
+	send Sending // what an action that Runs is doing
+	h    int
 }
 
 func (c *Composer) Start(r ComposeRequest, w, h int) tea.Cmd {
@@ -86,8 +61,8 @@ func (c *Composer) Start(r ComposeRequest, w, h int) tea.Cmd {
 	r.Initial = plainLines(r.Initial)
 	c.tabs = tabsOf(r.Initial)
 	ta.SetValue(r.Initial)
-	c.req, c.ta, c.Open, c.stage = r, ta, true, writing
-	c.run++
+	c.req, c.ta, c.Open = r, ta, true
+	c.send.Forget()
 	c.resize(w, h)
 	return c.ta.Focus()
 }
@@ -111,65 +86,56 @@ func ComposerInner(w int) int { return composerW(w) - 4 }
 
 // Waiting is whether an action is still running, seen or not: its answer
 // comes to Update.
-func (c *Composer) Waiting() bool { return c.stage == running }
+func (c *Composer) Waiting() bool { return c.send.Busy() }
 
-// start runs a's action behind the animation.
-func (c *Composer) start(a ComposeAction, body string) tea.Cmd {
-	c.run++
-	c.stage, c.says = running, a.Busy
-	run := c.run
-	return func() tea.Msg {
-		done, then, err := a.Run(body)
-		return ranMsg{run, done, then, err}
-	}
-}
+// Failed is whether an action didn't work, and Error is why.
+func (c *Composer) Failed() bool  { return c.Open && c.send.Failed() }
+func (c *Composer) Error() string { return c.send.Error() }
 
-func (c *Composer) ran(msg ranMsg) tea.Cmd {
-	if msg.run != c.run { // something else has been opened since
-		if msg.err != nil {
-			return Fail(msg.err)
-		}
-		return tea.Batch(Toast(msg.done), msg.then)
+func (c *Composer) ran(msg tea.Msg) (tea.Cmd, bool) {
+	run := c.send.Run()
+	cmd, mine := c.send.Took(msg)
+	switch {
+	case !mine:
+	case c.send.Failed():
+		c.Open = true // back, if it was closed
+	case c.send.Sent():
+		cmd = tea.Batch(cmd, tea.Tick(finishedFor, func(time.Time) tea.Msg { return closeMsg{run} }))
 	}
-	if msg.err != nil {
-		c.stage, c.err, c.Open = failed, msg.err.Error(), true // back, if it was closed
-		c.view = NewPager()
-		return nil
-	}
-	c.stage, c.says, c.since = finished, msg.done, Now()
-	return tea.Batch(Toast(msg.done), msg.then, tea.Tick(finishedFor, func(time.Time) tea.Msg { return closeMsg{msg.run} }))
+	return cmd, mine
 }
 
 // key is a key while the text isn't being written.
 func (c *Composer) key(k tea.KeyPressMsg) tea.Cmd {
 	switch {
-	case c.stage == finished:
-		c.Open, c.stage = false, writing
+	case c.send.Sent():
+		c.Open = false
+		c.send.Reset()
 	case K.Nav.Cancel.Matches(k):
 		c.Open = false // what's running carries on
-	case c.stage == running:
+	case c.send.Busy():
 	case K.Nav.Open.Matches(k):
-		c.stage = writing
+		c.send.Reset()
 		return c.ta.Focus()
-	case K.App.CopyLink.Matches(k):
-		return copyText(c.err, "📋 copied the error")
 	default:
-		PagerKeys(func(c *Composer) *Pager { return &c.view }).Handle(c, k)
+		return c.send.Key(k)
 	}
 	return nil
 }
 
 func (c *Composer) Update(msg tea.Msg) tea.Cmd {
+	if cmd, mine := c.ran(msg); mine {
+		return cmd
+	}
 	switch msg := msg.(type) {
-	case ranMsg:
-		return c.ran(msg)
 	case closeMsg:
-		if msg.run == c.run && c.stage == finished {
-			c.Open, c.stage = false, writing
+		if msg.run == c.send.Run() && c.send.Sent() {
+			c.Open = false
+			c.send.Reset()
 		}
 		return nil
 	case tea.KeyPressMsg:
-		if c.stage != writing {
+		if !c.send.Idle() {
 			return c.key(msg)
 		}
 	}
@@ -186,7 +152,7 @@ func (c *Composer) Update(msg tea.Msg) tea.Cmd {
 						return Toast(cmp.Or(c.req.Label, "comment") + " is empty")
 					}
 					if a.Run != nil {
-						return c.start(a, body)
+						return c.send.Start(a.Busy, func() (string, tea.Cmd, error) { return a.Run(body) })
 					}
 					c.Open = false
 					return a.Do(body)
@@ -210,9 +176,8 @@ func (c *Composer) View(w int) string {
 	if len(c.req.Context) > 0 {
 		parts = append(parts, "")
 	}
-	if c.stage != writing {
-		edge := map[stage]color.Color{running: Blue, failed: Red, finished: Green}[c.stage]
-		return Panel{Edge: edge, PadX: 1}.Render(append(parts, c.progress(inner)...), inner+4)
+	if !c.send.Idle() {
+		return Panel{Edge: c.send.Edge(), PadX: 1}.Render(append(parts, c.progress(inner)...), inner+4)
 	}
 	parts = append(parts, TextBox(c.ta.View(), inner, c.ta.Focused(), cmp.Or(c.req.Label, "comment")), "")
 	var help []HelpItem
@@ -226,42 +191,13 @@ func (c *Composer) View(w int) string {
 
 // progress is what takes the text box's place once an action is running.
 func (c *Composer) progress(w int) []string {
-	var parts []string
-	put := func(ls ...Line) {
-		for _, l := range ls {
-			parts = append(parts, l.Render(w, nil))
-		}
-	}
-	// water is the animation with room around it, and what's happening in
-	// its top right corner, which the pipes leave empty.
-	water := func(pipes []Line, says Line) {
-		n := min(says.Width(), w*4/5)
-		parts = append(parts, "", pipes[0][:w-n].Render(w-n, nil)+says.Render(n, nil))
-		put(pipes[1:]...)
-		put(Line{})
-	}
 	keys := []HelpItem{{Key: K.Nav.Cancel.Label(), Desc: "close"}}
-	switch c.stage {
-	case running:
-		water(Merging(w, false, 0), Busy(c.says))
+	switch {
+	case c.send.Busy():
 		keys[0].Desc = "close, and let it carry on"
-	case finished:
-		water(Merging(w, true, float64(Now().Sub(c.since))/float64(finishedFor)), L(S("✓ "+c.says, FgS(Green).Bold(true))))
-	case failed:
-		var lines []string
-		for _, p := range strings.Split(strings.TrimSpace(c.err), "\n") {
-			for _, l := range wrap(L(S(p, Plain)), w-4) { // the pager's gutter and scrollbar
-				lines = append(lines, l.Render(w-4, nil))
-			}
-		}
-		put(L(S("✗ That didn't work", FgS(Red).Bold(true))), Line{})
-		c.view.SetLines(lines)
-		c.view.Resize(min(len(lines), max(4, c.h-len(c.req.Context)-12)))
-		parts = append(parts, strings.Split(c.view.View(w), "\n")...)
+	case c.send.Failed():
 		keys = append([]HelpItem{{Key: K.Nav.Open.Label(), Desc: "back to it"}, {Key: K.App.CopyLink.Label(), Desc: "copy the error"}}, keys...)
-		if c.view.Percent() < 100 || c.view.Offset() > 0 {
-			keys = append(keys, HelpItem{Key: "j/k", Desc: "scroll"})
-		}
 	}
-	return append(parts, "", HelpLine(keys, w).Render(w, nil))
+	leaving := float64(c.send.Since()) / float64(finishedFor)
+	return c.send.Lines(w, c.h-len(c.req.Context)-12, leaving, keys)
 }
