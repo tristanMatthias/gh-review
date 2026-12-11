@@ -13,6 +13,7 @@ import (
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/update"
+	"github.com/tristanmatthias/gh-review/internal/whatsnew"
 )
 
 const (
@@ -57,6 +58,8 @@ type Model struct {
 	shimmering bool
 	help       ui.Help // the ? overlay
 	update     updatePrompt
+	news       *whatsnew.News // what's new, in front of everything; nil says nothing
+	lastKey    time.Time
 	viewer     string
 	toast      ui.ToastMsg
 	toastID    int
@@ -165,6 +168,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	_, cmd := m.handle(msg)
+	cmd = tea.Batch(cmd, m.news.Check(m.calm(), m.shows, m.w))
 	if m.w > 0 && m.body != m.bodyH() { // zen mode came or went
 		m.resize()
 	}
@@ -195,6 +199,9 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.update = updatePrompt{rel: msg.rel, open: true, shown: msg.rel.Tag}
+		return m, nil
+	case whatsnew.ReadyMsg:
+		m.news.Show(msg, m.calm() && time.Since(m.lastKey) > handsOff, m.shows)
 		return m, nil
 	case updateTickMsg:
 		return m, tea.Batch(checkUpdate, pollUpdates())
@@ -248,8 +255,13 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyPressMsg:
+		m.lastKey = time.Now()
 		if ui.K.App.ForceQuit.Matches(msg) {
 			return m, tea.Quit
+		}
+		if m.news.Open() {
+			m.news.Update(msg)
+			return m, nil
 		}
 		if m.composer.Open {
 			return m, m.composer.Update(msg)
@@ -357,8 +369,27 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // modal is whether something in front of the screen has the keys.
 func (m *Model) modal() bool {
-	return m.composer.Open || m.confirm != nil || m.pick != nil || m.ask != nil || m.desc != nil || m.update.open || m.help.Open
+	return m.composer.Open || m.confirm != nil || m.pick != nil || m.ask != nil || m.desc != nil || m.update.open || m.help.Open || m.news.Open()
 }
+
+// handsOff is how long since a key before something may come up by itself.
+const handsOff = 700 * time.Millisecond
+
+// calm is whether nothing would be interrupted.
+func (m *Model) calm() bool {
+	return m.w > 0 && !m.modal() && !m.composer.Waiting() && !m.zen() && !m.top().Typing()
+}
+
+// shows is whether you're at a place: a route ("pullrequest", which all its
+// tabs are in, or "pullrequest/diff"), or the ID of a layer on screen
+// ("pr-header").
+func (m *Model) shows(place string) bool {
+	r := ui.Route(m.top())
+	return r == place || strings.HasPrefix(r, place+"/") || m.comp != nil && m.comp.GetLayer(place) != nil
+}
+
+// WhatsNew has n tell people about new features as they come across them.
+func (m *Model) WhatsNew(n *whatsnew.News) { m.news = n }
 
 func (m *Model) askUpdate(msg tea.Msg) tea.Cmd {
 	cmd, done := m.ask.Update(msg)
@@ -467,6 +498,9 @@ func (m *Model) View() tea.View {
 	}
 	if m.update.open {
 		layers = append(layers, ui.Center(updateView(&m.update, m.w, m.h), m.w, m.h, 30, "update"))
+	}
+	if m.news.Open() {
+		layers = append(layers, ui.Center(m.news.View(m.w, m.h), m.w, m.h, 25, "news"))
 	}
 	m.comp = lipgloss.NewCompositor(layers...)
 

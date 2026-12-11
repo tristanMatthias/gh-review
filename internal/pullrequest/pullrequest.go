@@ -316,6 +316,9 @@ func (m *Model) SetSize(w, h int) {
 	}
 }
 
+// Route is the open tab's: pullrequest/conversation, /diff or /checks.
+func (m *Model) Route() string { return ui.PkgOf(m.pane()) }
+
 func (m *Model) Crumb() string {
 	return fmt.Sprintf("%s#%d", m.s.PR.Repo, m.s.PR.Number)
 }
@@ -360,7 +363,7 @@ func (m *Model) View() *lipgloss.Layer {
 		lines = append(lines, append(ui.L(ui.Gap(1)), ui.Reviewers(d.Reviewers, inner-1)...).Render(inner, ui.BgRaised))
 	}
 	card := panel.Render(lines, m.w)
-	root.AddLayers(lipgloss.NewLayer(card))
+	root.AddLayers(lipgloss.NewLayer(card).ID("pr-header"))
 
 	// tab bar: a full-width shaded strip (z 0) with the tabs and status on it (z 1)
 	barY := m.headerH() - 2

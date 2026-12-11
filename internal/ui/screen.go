@@ -26,6 +26,19 @@ type Screen interface {
 // screen is sized to match.
 type Immersive interface{ Zen() bool }
 
+// Router is a Screen that says where in it you are, like its open tab.
+// Route has the rest.
+type Router interface{ Route() string }
+
+// Route is where you are: the package of what's on screen. "reviews",
+// "inbox", or "pullrequest/diff" for a pull request's changed files.
+func Route(s Screen) string {
+	if r, ok := s.(Router); ok {
+		return r.Route()
+	}
+	return PkgOf(s)
+}
+
 type (
 	PushMsg  struct{ Screen Screen }
 	PopMsg   struct{}
