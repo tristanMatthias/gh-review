@@ -133,7 +133,7 @@ var K = struct {
 		Title: key("E"), Merge: key("M"), Draft: key("D"), Submit: key("S"), Zen: key("Z"), Squash: key("ctrl+s"), MergeCommit: key("ctrl+g"), Rebase: key("ctrl+r"),
 		Approve: key("ctrl+y"), RequestChanges: key("ctrl+x"),
 	},
-	Reviews: struct{ FoldStack Key }{FoldStack: key("enter", "l", "space")},
+	Reviews: struct{ FoldStack Key }{FoldStack: key("space", "l")},
 	Inbox:   struct{ ByTime Key }{ByTime: key("T")},
 	Conversation: struct{ Read, ShowInDiff, Close, NextItem, PrevItem Key }{
 		Read: key("enter"), ShowInDiff: key("d"), Close: key("esc", "h", "left", "q"),
@@ -153,7 +153,7 @@ var K = struct {
 		Range:      key("v", "V"),
 		FileViewed: key("m"), HideViewed: key("H"),
 		NextUnviewed: key("n"), PrevUnviewed: key("p"), NextFile: key("J"), PrevFile: key("K"),
-		Split: key("s"), Layout: key("`"), Tree: key("t"), FoldThread: key("space", "enter"), Command: key(":"), WholeFile: key("f"),
+		Split: key("s"), Layout: key("`"), Tree: key("t"), FoldThread: key("space"), Command: key(":"), WholeFile: key("f"),
 
 		LineStart: key("0"), LineEnd: key("$"), BlockUp: key("{"), BlockDown: key("}"),
 		NextHunk: key("] ]"), PrevHunk: key("[ ["), NextChange: key("] c"), PrevChange: key("[ c"),

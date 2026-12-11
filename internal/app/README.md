@@ -84,7 +84,7 @@ Copies the branch name of the pull request you're on, ready for `git switch`: th
 
 <!-- featured: Read any pull request's description from wherever you are, without losing your place. -->
 
-Opens the description of the pull request you're on, in front of whatever you're doing: the one that's open, on any of its tabs and in zen mode, or the one selected in Updates, Reviews or the inbox. It's the description as you'd read it in the [conversation](../pullrequest/conversation/README.md): `/` finds, `]` and `enter` tick tasks and open sections. `i` again, or `esc`, puts you back where you were.
+Opens the description of the pull request you're on, in front of whatever you're doing: the one that's open, on any of its tabs and in zen mode, or the one selected in Updates, Reviews or the inbox. It's the description as you'd read it in the [conversation](../pullrequest/conversation/README.md): `/` finds, `]` and `space` tick tasks and fold sections. `i` again, or `esc`, puts you back where you were.
 
 ![Read the description](screenshots/description.svg)
 
