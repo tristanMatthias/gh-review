@@ -308,8 +308,13 @@ func (m *Model) ensure() {
 
 // relayout builds the rows, keeping the cursor on the same one; the first
 // time, it lands on the first failure. A search shows what matches and
-// what it's in, folded or not.
+// what it's in, folded or not. Until the checks come there are none: the
+// tab hears of everything in the store, from before they do.
 func (m *Model) relayout() {
+	if m.s.Checks == nil {
+		m.rows = m.rows[:0]
+		return
+	}
 	keep := ""
 	if r, ok := m.cur(); ok && m.landed && m.valid(r) {
 		keep = m.key(r)
