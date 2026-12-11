@@ -259,29 +259,33 @@ func (s *Store) Merged(pr gh.PullRequest, below []gh.PullRequest) tea.Cmd {
 	is := func(p gh.PullRequest) bool {
 		return p.ID == pr.ID || p.Repo == pr.Repo && slices.ContainsFunc(below, func(b gh.PullRequest) bool { return b.Number == p.Number })
 	}
-	return s.did(
-		s.detail(pr.ID, func(d *gh.Detail) { d.State = gh.StateMerged }),
-		s.PRs.Edit(func(all []gh.PullRequest) []gh.PullRequest { return slices.DeleteFunc(slices.Clone(all), is) }),
-		s.inbox(func(all []gh.Inbox) []gh.Inbox {
-			return slices.DeleteFunc(all, func(it gh.Inbox) bool { return is(it.PR) })
-		}))
+	return s.did(func() []Edit {
+		return []Edit{
+			s.detail(pr.ID, func(d *gh.Detail) { d.State = gh.StateMerged }),
+			s.PRs.Edit(func(all []gh.PullRequest) []gh.PullRequest { return slices.DeleteFunc(slices.Clone(all), is) }),
+			s.inbox(func(all []gh.Inbox) []gh.Inbox {
+				return slices.DeleteFunc(all, func(it gh.Inbox) bool { return is(it.PR) })
+			}),
+		}
+	})
 }
 
 // SavedBody is that a text of the pull request now says body: its
 // description, whose ID is the pull request's, a comment or a review.
 func (s *Store) SavedBody(pr, id, body string) tea.Cmd {
-	return s.did(s.body(pr, id, func(string) string { return body })...)
+	return s.did(func() []Edit { return s.body(pr, id, func(string) string { return body }) })
 }
 
 // SavedTitle is that the pull request is now called title.
 func (s *Store) SavedTitle(pr, title string) tea.Cmd {
-	return s.did(s.pr(pr, func(p *gh.PullRequest) { p.Title = title })...)
+	return s.did(func() []Edit { return s.pr(pr, func(p *gh.PullRequest) { p.Title = title }) })
 }
 
-// did makes edits GitHub already has.
-func (s *Store) did(edits ...Edit) tea.Cmd {
+// did makes edits GitHub already has. They're made in Update, as what's
+// said to have been done usually is from a command, off it.
+func (s *Store) did(edits func() []Edit) tea.Cmd {
 	return ui.Emit(doMsg{func() tea.Cmd {
-		for _, e := range edits {
+		for _, e := range edits() {
 			e.apply()
 			e.sent()()
 		}

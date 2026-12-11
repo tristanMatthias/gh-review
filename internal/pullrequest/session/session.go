@@ -162,8 +162,9 @@ func (s *Session) edit(id string, r ui.EditRequest) tea.Cmd {
 	if what == "" {
 		what = "comment"
 	}
+	pr := s.PR.ID // Saved runs off Update: nothing of the session is read there
 	r.Saved = func(body string) tea.Msg {
-		saved := s.store.SavedBody(s.pr.Now().ID, id, body)
+		saved := s.store.SavedBody(pr, id, body)
 		if r.OneLine {
 			saved = s.store.SavedTitle(id, body)
 		}

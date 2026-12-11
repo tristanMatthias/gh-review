@@ -250,3 +250,27 @@ func TestCacheDropsWhatWasUsedLongestAgo(t *testing.T) {
 		t.Errorf("made %d, holding %d", made, len(c.items))
 	}
 }
+
+// What's said to have been saved or merged is said from a command, off
+// Update, while Update goes on using the store: it mustn't be touched until
+// the message gets there. Run with -race.
+func TestSavedFromACommand(t *testing.T) {
+	s, _, p := world(t)
+	id := p.Detail.Data.ID
+	var cmds []tea.Cmd
+	done := make(chan struct{})
+	go func() {
+		cmds = append(cmds, s.SavedBody(id, id, "new words"), s.SavedTitle(id, "new title"), s.Merged(p.Now(), nil))
+		close(done)
+	}()
+	for i := range keepPRs - 2 { // opening others, meanwhile
+		s.PR(gh.PullRequest{ID: fmt.Sprint("other", i)})
+	}
+	<-done
+	for _, c := range cmds {
+		settle(s, c)
+	}
+	if d := p.Detail.Data; d.Body != "new words" || d.Title != "new title" || d.State != gh.StateMerged {
+		t.Errorf("not made: %q %q %s", d.Body, d.Title, d.State)
+	}
+}
