@@ -73,6 +73,7 @@ const (
 	Dunes    = "dunes"
 	Jungle   = "jungle"
 	Globe    = "globe"
+	Terraces = "terraces"
 )
 
 // Scenes is every scene, as listed in the picker.
@@ -87,6 +88,7 @@ var Scenes = []Scene{
 	{ID: Meadow, Name: "Meadow", Icon: "🌾", About: "long grass; at dusk, fireflies that follow your mouse", Strength: 0.65, Hover: true, new: newMeadow},
 	{ID: Dunes, Name: "Dunes", Icon: "🐪", About: "flying low over the Sahara, at your time of day", Strength: 0.6, new: newDunes},
 	{ID: Jungle, Name: "Jungle", Icon: "🦜", About: "drifting through the flooded Amazon, at your time of day", Strength: 0.65, new: newJungle},
+	{ID: Terraces, Name: "Sa Pa", Icon: "🍚", About: "up a valley of rice terraces, at your time of day", Strength: 0.6, new: newTerraces},
 	{ID: Globe, Name: "Globe", Icon: "🌍", About: "the Earth right now, with its real sun, clouds and storms", Strength: 0.7, Hover: true, new: newGlobe},
 }
 
@@ -94,7 +96,7 @@ var Scenes = []Scene{
 var today = []struct {
 	from int
 	id   string
-}{{0, Aurora}, {5, Clouds}, {7, Jungle}, {9, Canopy}, {11, Reef}, {12, Globe}, {13, Ocean}, {15, Dunes}, {18, Meadow}, {21, Campfire}, {23, Rain}}
+}{{0, Aurora}, {5, Clouds}, {7, Jungle}, {9, Terraces}, {10, Canopy}, {11, Reef}, {12, Globe}, {13, Ocean}, {15, Dunes}, {18, Meadow}, {21, Campfire}, {23, Rain}}
 
 // At is the scene to show at an hour for id: id itself, unless it's Auto.
 func At(id string, hour int) string {

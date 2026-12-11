@@ -16,7 +16,7 @@ func TestPickBackdrop(t *testing.T) {
 	frame := func() string { return s.App.Model.View().Content }
 	ocean := frame()
 	s.Press("w")
-	s.Contains("Background", "Ocean", "Canopy", "Rain", "Aurora", "Reef", "Clouds", "Campfire", "Meadow", "Dunes", "Jungle", "Globe", "Auto", "None")
+	s.Contains("Background", "Ocean", "Canopy", "Rain", "Aurora", "Reef", "Clouds", "Campfire", "Meadow", "Dunes", "Jungle", "Sa Pa", "Globe", "Auto", "None")
 	s.Press("j")
 	if got := saved.Get("?"); got != "?" {
 		t.Fatalf("looking at one saved %q", got)

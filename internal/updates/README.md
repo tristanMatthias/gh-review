@@ -33,6 +33,7 @@ across as the terminal allows. Press `U` from anywhere to come back here.
 | 🌾 Meadow | long grass and wild flowers, at your time of day; fireflies, or butterflies by day, follow your mouse | a gust | the fireflies flash together, under shooting stars |
 | 🐪 Dunes | flying low over the Sahara, at your time of day | sand snakes over the ground | a falcon flies alongside, or shooting stars by night |
 | 🦜 Jungle | drifting through the flooded Amazon, under its canopy, at your time of day | a downpour | a pair of macaws |
+| 🍚 Sa Pa | up an endless valley of rice terraces in northern Vietnam, now and then through a bamboo forest, at your time of day | wind rolls through the rice | a flock of egrets, or paper lanterns by night |
 | 🌍 Globe | the Earth right now: its real daylight, city lights, clouds and storms; your mouse tips it | it spins once round | the space station goes over, and the aurorae flare |
 | 🕐 Auto | a different one through the day | | |
 
@@ -115,7 +116,7 @@ Dismisses the card: you've seen it and there's nothing to do. It stays gone unti
 
 ### 🏞️ Background <kbd>w</kbd>
 
-Picks what moves behind the cards, and remembers; each shows as you move to it. An ocean, a sunlit canopy, rain on a city window, the aurora, a coral reef, a sea of clouds, a campfire, a meadow, the Sahara, the flooded Amazon, or the Earth as it is now, with its real daylight, clouds and storms (those are fetched from NASA while it shows). Auto changes with the time of day, and None saves a little battery. They notice things, too: try dismissing a card, or getting an approval. In the meadow, fireflies (butterflies by day) follow your mouse.
+Picks what moves behind the cards, and remembers; each shows as you move to it. An ocean, a sunlit canopy, rain on a city window, the aurora, a coral reef, a sea of clouds, a campfire, a meadow, the Sahara, the flooded Amazon, the rice terraces of Sa Pa, or the Earth as it is now, with its real daylight, clouds and storms (those are fetched from NASA while it shows). Auto changes with the time of day, and None saves a little battery. They notice things, too: try dismissing a card, or getting an approval. In the meadow, fireflies (butterflies by day) follow your mouse.
 
 ![Background](screenshots/updates-background.svg)
 
