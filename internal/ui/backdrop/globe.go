@@ -261,7 +261,7 @@ func (c *globe) surface(s *spot, v *view) rgb {
 			g *= g
 			g *= g
 			g *= g
-			out = out.add(sun.times(sea * (g*0.10 + g*g*g*0.45)))
+			out = out.add(sun.times(sea * (g*0.035 + g*g*g*0.30)))
 		}
 		white := sun.times(0.46 * max(0.55, 1+0.7*(cloud-near)))
 		out = mix(out, white, cloud*0.94)
