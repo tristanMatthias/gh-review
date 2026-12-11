@@ -165,7 +165,7 @@ Stacked pull requests (each one based on the previous one's branch) are grouped 
 
 ![Fold stack](screenshots/reviews-stack-folded.svg)
 
-<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>j</kbd> <kbd>⏎</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>j</kbd> <kbd>space</kbd></sub>
 
 <a id="reviews-fold-all"></a>
 

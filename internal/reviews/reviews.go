@@ -56,7 +56,7 @@ var keys = slices.Concat(ui.ListKeys(func(m *Model) *ui.List { return &m.list },
 	ui.Keymap[*Model]{
 		{Key: ui.K.Nav.Open, Help: "open", Icon: "📂", Label: "⏎", When: (*Model).hasSelection, Do: (*Model).open, Shot: "pr",
 			Doc: "Opens the pull request on its [conversation](@pullrequest/conversation). `l` works too, and so does double-clicking a row."},
-		{Key: ui.K.Reviews.FoldStack, Help: "fold stack", Icon: "🥞", Label: "space", When: (*Model).inStack, Do: (*Model).toggleFold, Shot: "reviews-stack-folded", Featured: "Stacked PRs are grouped and summarised: worst CI, approvals, threads and size of the whole stack in one row.",
+		{Key: ui.K.Reviews.FoldStack, Help: "fold stack", Icon: "🥞", When: (*Model).inStack, Do: (*Model).toggleFold, Shot: "reviews-stack-folded", Featured: "Stacked PRs are grouped and summarised: worst CI, approvals, threads and size of the whole stack in one row.",
 			Doc: "Stacked pull requests (each one based on the previous one's branch) are grouped under a stack row that summarises the whole stack: worst CI, approvals, threads and total size. Fold it to a single row with `space`; `z` folds every stack."},
 		{Key: ui.K.List.FoldAll, Help: "fold all", Icon: "🗜️", Doc: "Folds every stack to a single row, or unfolds them all again.", When: func(m *Model) bool { return m.stacks() > 0 }, Do: (*Model).toggleAll},
 		{Key: ui.K.List.Search, Help: "filter", Icon: "🔍", Do: func(m *Model) tea.Cmd { cmd := m.filter.Open(); m.resize(); return cmd }, Shot: "reviews-filter", Featured: "Find any PR as you type, across titles, repos, authors and branches.", ShotType: "auth",
