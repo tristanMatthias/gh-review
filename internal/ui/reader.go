@@ -117,7 +117,7 @@ func (r *Reader) View() string {
 	if r.ready && r.err == nil {
 		m.Keys = append([]Hint{{"j/k", "scroll"}, {K.List.Search.Label(), "find"}}, m.Keys...)
 		if r.pager.HasParts() {
-			m.Keys = append([]Hint{{"]/[", "task · section"}, {K.Nav.Enter.Label(), "tick · open"}}, m.Keys...)
+			m.Keys = append([]Hint{{"]/[", "task · section"}, {K.List.Fold.Label(), "tick · fold"}}, m.Keys...)
 		}
 	}
 	return m.Render(r.w)

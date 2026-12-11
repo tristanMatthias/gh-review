@@ -263,16 +263,16 @@ func TestTickTask(t *testing.T) {
 	want := strings.Replace(p.Body, "[ ] limits", "[x] limits", 1)
 	s.Press("P", "enter") // the list is loaded from here on
 	p.Body = "And again.\r\n" + p.Body
-	s.Press("enter", "]", "]", "]", "enter")
+	s.Press("enter", "]", "]", "]", "space")
 	s.Contains("☑ limits per plan", "3 of 4 done")
 	if p.Body != "And again.\r\n"+want {
 		t.Errorf("body = %q", p.Body)
 	}
-	s.Press("]", "enter") // the section
+	s.Press("]", "space") // the section
 	s.Contains("▾ Rollout", "logging only", "☐ dashboards")
-	s.Press("]", "enter")
+	s.Press("]", "space")
 	s.Contains("4 of 4 done")
-	s.Press("enter", "esc")
+	s.Press("space", "esc")
 	s.Contains("3 of 4 done", "1 of 6") // esc lets go of the task, not the page
 	s.Press("esc")
 	s.Contains("All 6")
@@ -284,7 +284,7 @@ func TestTickTaskThatWent(t *testing.T) {
 	p := s.World.PRs[0]
 	s.Press("P", "enter", "enter", "]")
 	p.Body = "Rewritten."
-	s.Press("enter")
+	s.Press("space")
 	s.Contains("changed on GitHub", "☑ 100 req/min")
 	if p.Body != "Rewritten." {
 		t.Errorf("body = %q", p.Body)

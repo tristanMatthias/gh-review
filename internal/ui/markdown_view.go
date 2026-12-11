@@ -148,7 +148,7 @@ func (p *MarkdownPager) Click(y int) tea.Cmd {
 }
 
 // MarkdownKeys is a MarkdownPager's keys, over those of any Pager: ] and [
-// step through tasks and sections, enter ticks or opens. changed is called
+// step through tasks and sections, space ticks or folds. changed is called
 // after each, to draw the texts again.
 func MarkdownKeys[T any](pager func(T) *MarkdownPager, changed func(T)) Keymap[T] {
 	do := func(f func(*MarkdownPager) tea.Cmd) func(T) tea.Cmd {
@@ -161,10 +161,10 @@ func MarkdownKeys[T any](pager func(T) *MarkdownPager, changed func(T)) Keymap[T
 	has := func(t T) bool { return pager(t).HasParts() }
 	focused := func(t T) bool { return pager(t).Focused() }
 	return Keymap[T]{
-		{Key: K.Nav.Enter, Help: "tick · open", Icon: "☑️", When: focused, ShotSetup: []string{K.Nav.NextGroup[0]}, Do: do((*MarkdownPager).Act), Featured: "Tick a task right in the description: it's saved to GitHub.",
+		{Key: K.List.Fold, Help: "tick · fold", Icon: "☑️", When: focused, ShotSetup: []string{K.Nav.NextGroup[0]}, Do: do((*MarkdownPager).Act), Featured: "Tick a task right in the description: it's saved to GitHub.",
 			Doc: "Ticks the selected task, or unticks it, and saves it to GitHub straight away: only that box changes, whatever else has been edited since. On a folded section, opens or closes it. Clicking one does the same."},
 		{Key: K.Nav.NextGroup, Label: "]/[", Help: "task · section", Icon: "🎯", When: has, Do: do(func(p *MarkdownPager) tea.Cmd { p.Step(1); return nil }),
-			Doc: "Selects the next task or folded section in the text; `[` the one before. `enter` then ticks or opens it, and `esc` lets go."},
+			Doc: "Selects the next task or folded section in the text; `[` the one before. `space` then ticks, opens or closes it, and `esc` lets go."},
 		{Key: K.Nav.PrevGroup, Hidden: true, When: has, Do: do(func(p *MarkdownPager) tea.Cmd { p.Step(-1); return nil })},
 		{Key: K.Nav.Cancel, When: focused, Do: do(func(p *MarkdownPager) tea.Cmd { p.Blur(); return nil })},
 	}

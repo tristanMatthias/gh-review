@@ -37,7 +37,7 @@ func TestDescriptionTasks(t *testing.T) {
 	want := strings.Replace(p.Body, "[ ] limits", "[x] limits", 1)
 	s.Press("P", "enter", "enter") // reading it in the conversation
 	s.Contains("2 of 4 done")
-	s.Press("i", "]", "]", "]", "enter")
+	s.Press("i", "]", "]", "]", "space")
 	s.Contains("☑ limits per plan", "3 of 4 done")
 	if p.Body != want {
 		t.Errorf("body = %q", p.Body)
@@ -48,7 +48,7 @@ func TestDescriptionTasks(t *testing.T) {
 
 	s.Press("i", "]")
 	p.Body = "Rewritten."
-	s.Press("enter") // it's gone: put back, though the box has closed
+	s.Press("space") // it's gone: put back, though the box has closed
 	s.Contains("changed on GitHub")
 	s.Press("esc", "esc")
 	s.Contains("3 of 4 done")

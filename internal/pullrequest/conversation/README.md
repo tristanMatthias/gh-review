@@ -44,7 +44,7 @@ below.
 | 👀 | [Viewed](#conversation-viewed) | <kbd>v</kbd> |
 | 🎯 | [Show in diff](#pr-show-in-diff) | <kbd>d</kbd> |
 | 💬 | [Comment](#pr-comment) | <kbd>c</kbd> |
-| ☑️ | [Tick · open](#conversation-reader-tick-open) | <kbd>⏎</kbd> |
+| ☑️ | [Tick · fold](#conversation-reader-tick-fold) | <kbd>space</kbd> |
 | 🎯 | [Task · section](#conversation-reader-task-section) | <kbd>]/[</kbd> |
 | 📜 | [Scroll](#conversation-reader-scroll) | <kbd>j/k</kbd> |
 | ⏬ | [Page](#conversation-reader-page) | <kbd>^d/^u</kbd> |
@@ -273,23 +273,23 @@ Adds a top-level comment to the pull request. Markdown works; `ctrl+s` posts, `e
 
 <sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>c</kbd></sub>
 
-<a id="conversation-reader-tick-open"></a>
+<a id="conversation-reader-tick-fold"></a>
 
-### ☑️ Tick · open <kbd>⏎</kbd>
+### ☑️ Tick · fold <kbd>space</kbd>
 
 <!-- featured: Tick a task right in the description: it's saved to GitHub. -->
 
 Ticks the selected task, or unticks it, and saves it to GitHub straight away: only that box changes, whatever else has been edited since. On a folded section, opens or closes it. Clicking one does the same.
 
-![Tick · open](screenshots/conversation-reader-tick-open.svg)
+![Tick · fold](screenshots/conversation-reader-tick-fold.svg)
 
-<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>⏎</kbd> <kbd>]</kbd> <kbd>⏎</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>1</kbd> <kbd>⏎</kbd> <kbd>]</kbd> <kbd>space</kbd></sub>
 
 <a id="conversation-reader-task-section"></a>
 
 ### 🎯 Task · section <kbd>]/[</kbd>
 
-Selects the next task or folded section in the text; `[` the one before. `enter` then ticks or opens it, and `esc` lets go.
+Selects the next task or folded section in the text; `[` the one before. `space` then ticks, opens or closes it, and `esc` lets go.
 
 ![Task · section](screenshots/conversation-reader-task-section.svg)
 
