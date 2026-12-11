@@ -2,6 +2,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 
 	"github.com/tristanmatthias/gh-review/internal/app"
+	"github.com/tristanmatthias/gh-review/internal/feedback"
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/github/sim"
 	"github.com/tristanmatthias/gh-review/internal/inbox"
@@ -38,6 +40,7 @@ GH_REVIEW_NO_NEWS=1 not to be shown new features.
 `
 
 func main() {
+	defer feedback.Catch(nil)
 	update.Cleanup()
 	if len(os.Args) > 1 && os.Args[1] == "--demo" {
 		update.SetVersion(whatsnew.Features[0].In)
@@ -104,18 +107,22 @@ func run(client *gh.Client, start *gh.Ref, news *whatsnew.News) {
 	}
 	backdrop.Live = true
 	stage := backdrop.NewStage(os.Stdout)
-	program := tea.NewProgram(m, tea.WithOutput(stage), tea.WithFilter(func(m tea.Model, msg tea.Msg) tea.Msg {
+	program := tea.NewProgram(feedback.Guard(m, m.Private), tea.WithOutput(stage), tea.WithFilter(func(_ tea.Model, msg tea.Msg) tea.Msg {
 		switch msg := msg.(type) {
 		case tea.ColorProfileMsg:
 			stage.Colors(msg.Profile == colorprofile.TrueColor)
 		case tea.WindowSizeMsg:
 			stage.Resize(msg.Width, msg.Height)
 		}
-		return app.Filter(m, msg)
+		return app.Filter(m, msg) // the app, not the guard around it
 	}))
 	stage.Wake = func() { program.Send(backdrop.ChangedMsg{}) }
 	if _, err := program.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		if errors.Is(err, tea.ErrProgramPanic) {
+			fmt.Fprintln(os.Stderr, "\ngh-review stopped working: sorry! Next time it starts, it'll offer to tell us what happened.")
+		} else {
+			fmt.Fprintln(os.Stderr, err)
+		}
 		os.Exit(1)
 	}
 	if m.Restart() { // an update was installed: carry on in the new version
