@@ -43,6 +43,16 @@ func (w *World) RoundTrip(r *http.Request) (*http.Response, error) {
 	if w.Latency > 0 {
 		time.Sleep(w.Latency)
 	}
+	if w.MergeTime > 0 && r.Body != nil {
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			return nil, err
+		}
+		r.Body = io.NopCloser(bytes.NewReader(b))
+		if bytes.Contains(b, []byte("mutation MergePullRequest")) {
+			time.Sleep(w.MergeTime)
+		}
+	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 
