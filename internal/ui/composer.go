@@ -232,15 +232,21 @@ func (c *Composer) progress(w int) []string {
 			parts = append(parts, l.Render(w, nil))
 		}
 	}
+	// water is the animation with room around it, and what's happening in
+	// its top right corner, which the pipes leave empty.
+	water := func(pipes []Line, says Line) {
+		n := min(says.Width(), w*4/5)
+		parts = append(parts, "", pipes[0][:w-n].Render(w-n, nil)+says.Render(n, nil))
+		put(pipes[1:]...)
+		put(Line{})
+	}
 	keys := []HelpItem{{Key: K.Nav.Cancel.Label(), Desc: "close"}}
 	switch c.stage {
 	case running:
-		put(Merging(w, false, 0)...)
-		put(Busy(c.says))
+		water(Merging(w, false, 0), Busy(c.says))
 		keys[0].Desc = "close, and let it carry on"
 	case finished:
-		put(Merging(w, true, float64(Now().Sub(c.since))/float64(finishedFor))...)
-		put(L(S("✓ "+c.says, FgS(Green).Bold(true))))
+		water(Merging(w, true, float64(Now().Sub(c.since))/float64(finishedFor)), L(S("✓ "+c.says, FgS(Green).Bold(true))))
 	case failed:
 		var lines []string
 		for _, p := range strings.Split(strings.TrimSpace(c.err), "\n") {
