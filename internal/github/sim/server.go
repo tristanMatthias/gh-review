@@ -87,6 +87,9 @@ func (w *World) RoundTrip(r *http.Request) (*http.Response, error) {
 	if m := ciPath.FindStringSubmatch(r.URL.Path); m != nil {
 		return w.actions(r, m[1], m), nil
 	}
+	if m := issuesPath.FindStringSubmatch(r.URL.Path); m != nil {
+		return w.fileIssue(r, m[1]), nil
+	}
 	if !strings.HasSuffix(r.URL.Path, "/graphql") {
 		return reply(r, 404, `{"message":"Not Found"}`), nil
 	}
@@ -172,6 +175,10 @@ func (w *World) query(op string, vars map[string]any) (any, error) {
 			return nil, fmt.Errorf("could not resolve to a node with the global id of '%s'", id)
 		}
 		return obj{"node": w.detail(p)}, nil
+	case "Similar":
+		return w.similar(vars), nil
+	case "Filed":
+		return w.filed(vars), nil
 	case "Reviewers":
 		id, _ := vars["id"].(string)
 		p := w.pr(id)
@@ -403,8 +410,11 @@ func (w *World) reactions(rs map[string][]string) []obj {
 	return out
 }
 
-// reactable finds a comment or review by ID, for reactions.
+// reactable finds a comment, review or issue by ID, for reactions.
 func (w *World) reactable(id string) *map[string][]string {
+	if i := w.issue(id); i != nil {
+		return &i.Reactions
+	}
 	for _, p := range w.PRs {
 		for i := range p.Comments {
 			if p.Comments[i].ID == id {

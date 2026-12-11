@@ -31,6 +31,7 @@ func New() *World { return NewAt(time.Now().Truncate(time.Minute)) }
 func NewAt(now time.Time) *World {
 	w := &World{Viewer: alex, Now: now}
 	w.seed()
+	w.seedIssues()
 	return w
 }
 
