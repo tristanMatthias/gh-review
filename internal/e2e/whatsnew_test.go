@@ -25,16 +25,16 @@ func TestWhatsNew(t *testing.T) {
 	s := Start(t, t.TempDir())
 	s.App.WhatsNew(whatsnew.Rehearse(clips, whatsnew.DemoReleases))
 	s.Press("j") // anything: the update comes first
-	s.Contains("✦ New features in "+DemoVersion+" ✦", "1 of 5", "a clip of reviewers")
-	s.Press("right", "right", "right", "right")
-	s.Contains("5 of 5", "Everything else", "branch name with B")
-	s.Lacks("See who has reviewed") // it had a page
+	s.Contains("✦ New features in "+DemoVersion+" ✦", "1 of 2", "a clip of store")
+	s.Press("right", "right")
+	s.Contains("2 of 2", "Everything else", "branch name with B")
+	s.Lacks("No more waiting") // it had a page
 	s.Press("enter", "j")
 	s.Lacks("✦ New") // no more, until you go somewhere else
 	s.Press("P")
 	s.Lacks("✦ New")
 	s.Press("U")
-	s.Contains("a clip of backdrops", "✦ New feature in "+DemoVersion+" ✦")
+	s.Contains("a clip of backdrops", "✦ New feature in v0.13.2 ✦")
 	s.Press("enter", "P")
 	s.Lacks("✦ New")
 	s.Press("enter")
@@ -63,7 +63,7 @@ func TestWhatsNewIsShownOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := visit("j")
-	s.Contains("in "+DemoVersion, "1 of 4", "See who has reviewed") // without its clip
+	s.Contains("in "+DemoVersion, "No more waiting") // without its clip
 	s.Press("esc")
 	s.Press("P", "enter")
 	s.Contains("1 of 3") // and not what they've had for ages
