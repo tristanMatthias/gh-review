@@ -142,7 +142,7 @@ func gif(f whatsnew.Feature, dst string) error {
 		return err
 	}
 	return run("ffmpeg", "-v", "error", "-y", "-f", "concat", "-i", frames, "-vf",
-		"split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle", "-fps_mode", "vfr", "-loop", "0", dst)
+		"split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle", "-fps_mode", "vfr", "-loop", "0", dst)
 }
 
 // gifFrame is a frame with its key and what it did under it, w×h and the
