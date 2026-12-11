@@ -93,6 +93,9 @@ var (
 	seaSetting      = statedir.Setting[bool]{Key: "updates.sea"}
 )
 
+// Background is the scene behind the cards, by ID: "ocean", "auto", "off".
+func Background() string { return showing() }
+
 func showing() string {
 	def := backdrop.Ocean
 	if !seaSetting.Get(true) {

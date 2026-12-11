@@ -196,7 +196,7 @@ func (c *Composer) progress(w int) []string {
 	case c.send.Busy():
 		keys[0].Desc = "close, and let it carry on"
 	case c.send.Failed():
-		keys = append([]HelpItem{{Key: K.Nav.Open.Label(), Desc: "back to it"}, {Key: K.App.CopyLink.Label(), Desc: "copy the error"}}, keys...)
+		keys = append([]HelpItem{{Key: K.Nav.Open.Label(), Desc: "back to it"}, {Key: K.App.CopyLink.Label(), Desc: "copy the error"}, {Key: K.App.Feedback.Label(), Desc: "report it"}}, keys...)
 	}
 	leaving := float64(c.send.Since()) / float64(finishedFor)
 	return c.send.Lines(w, c.h-len(c.req.Context)-12, leaving, keys)

@@ -61,7 +61,7 @@ func (d Draft) Answer(p Prompt) string { return d.Answers[p.ID] }
 // Shares is whether the fact will be sent: it's for this kind, there's
 // something to say, and it's ticked, or goes without.
 func (d Draft) Shares(f Fact) bool {
-	if !f.For(d.Kind) || f.Of(d.About) == "" {
+	if !f.For(d.Of().ID) || f.Of(d.About) == "" {
 		return false
 	}
 	if f.Share == Always {
@@ -78,7 +78,7 @@ func (d Draft) Shares(f Fact) bool {
 func (d Draft) Choosable() []Fact {
 	var out []Fact
 	for _, f := range Facts {
-		if f.Share != Always && f.For(d.Kind) && f.Of(d.About) != "" {
+		if f.Share != Always && f.For(d.Of().ID) && f.Of(d.About) != "" {
 			out = append(out, f)
 		}
 	}

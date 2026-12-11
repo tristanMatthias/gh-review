@@ -2,6 +2,8 @@ package feedback
 
 import (
 	"errors"
+
+	tea "charm.land/bubbletea/v2"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -213,3 +215,26 @@ func TestCatch(t *testing.T) {
 		t.Error("offered twice")
 	}
 }
+
+// A crash anywhere in the program, a command it started included, is noted.
+func TestGuard(t *testing.T) {
+	t.Setenv("GH_REVIEW_STATE_DIR", t.TempDir())
+	g := Guard(boom{}, nil)
+	_, cmd := g.Update(nil)
+	batch := cmd().(tea.BatchMsg)
+	func() {
+		defer func() { _ = recover() }()
+		batch[0]()
+	}()
+	if c, ok := LastCrash(); !ok || c.Value != "in a command" {
+		t.Fatalf("noted %+v", c)
+	}
+}
+
+type boom struct{}
+
+func (boom) Init() tea.Cmd { return nil }
+func (boom) Update(tea.Msg) (tea.Model, tea.Cmd) {
+	return boom{}, tea.Batch(func() tea.Msg { panic("in a command") }, func() tea.Msg { return nil })
+}
+func (boom) View() tea.View { return tea.NewView("") }

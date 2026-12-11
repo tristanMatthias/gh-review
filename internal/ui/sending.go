@@ -143,6 +143,7 @@ func (s *Sending) Lines(w, room int, leaving float64, keys []HelpItem) []string 
 	case finished:
 		water(Merging(w, true, leaving), L(S("✓ "+s.says, FgS(Green).Bold(true))))
 	case failed:
+		ShowsError(s.err)
 		var lines []string
 		for _, p := range strings.Split(strings.TrimSpace(s.err), "\n") {
 			for _, l := range wrap(L(S(p, Plain)), w-4) { // the pager's gutter and scrollbar

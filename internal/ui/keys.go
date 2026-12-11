@@ -36,7 +36,7 @@ func Digit(msg tea.KeyPressMsg) int {
 // Global is the keys the app takes on every screen, before the screen
 // sees them (unless it's typing).
 func Global() []Key {
-	return []Key{K.App.Help, K.App.CopyLink, K.App.CopyBranch, K.App.Open, K.App.Describe, K.App.GoTo, K.App.Reviews, K.App.Inbox, K.App.Updates, K.App.ForceQuit}
+	return []Key{K.App.Help, K.App.CopyLink, K.App.CopyBranch, K.App.Open, K.App.Describe, K.App.GoTo, K.App.Feedback, K.App.Reviews, K.App.Inbox, K.App.Updates, K.App.ForceQuit}
 }
 
 // K is every key gh-review uses, by what it does. Bindings refer to keys
@@ -47,7 +47,7 @@ func Global() []Key {
 //	if ui.K.Dialog.Yes.Matches(msg) { … }
 var K = struct {
 	// App works everywhere.
-	App struct{ Help, Quit, ForceQuit, CopyLink, CopyBranch, Open, Describe, GoTo, Back, Reviews, Inbox, Updates Key }
+	App struct{ Help, Quit, ForceQuit, CopyLink, CopyBranch, Open, Describe, GoTo, Feedback, Back, Reviews, Inbox, Updates Key }
 	// Nav moves around lists and panes.
 	Nav struct {
 		Down, Up, HalfDown, HalfUp, Top, Bottom Key
@@ -100,13 +100,15 @@ var K = struct {
 	// Dialog answers a question; Update the update prompt.
 	Dialog struct{ Yes, No Key }
 	Update struct{ Upgrade, Skip, Later Key }
+	// Feedback is the box ! opens: Next and Prev move between its parts.
+	Feedback struct{ Next, Prev, Upvote, Tick, Browser, Discard Key }
 	// Showcase turns the pages of what's new.
 	Showcase struct{ Next, Prev, Close Key }
 	// Help closes the ? overlay.
 	Help struct{ Close Key }
 }{
-	App: struct{ Help, Quit, ForceQuit, CopyLink, CopyBranch, Open, Describe, GoTo, Back, Reviews, Inbox, Updates Key }{
-		Help: key("?"), Quit: key("q"), ForceQuit: key("ctrl+c"), CopyLink: key("y"), CopyBranch: key("B"), Open: key("o"), Describe: key("i"), GoTo: key("O"), Back: key("esc", "q"),
+	App: struct{ Help, Quit, ForceQuit, CopyLink, CopyBranch, Open, Describe, GoTo, Feedback, Back, Reviews, Inbox, Updates Key }{
+		Help: key("?"), Quit: key("q"), ForceQuit: key("ctrl+c"), CopyLink: key("y"), CopyBranch: key("B"), Open: key("o"), Describe: key("i"), GoTo: key("O"), Feedback: key("!"), Back: key("esc", "q"),
 		Reviews: key("P"), Inbox: key("I"), Updates: key("U"),
 	},
 	Nav: struct {
@@ -162,12 +164,15 @@ var K = struct {
 		Center: key("z z"), ScrollTop: key("z t"), ScrollBottom: key("z b"),
 		LineDown: key("ctrl+e"), LineUp: key("ctrl+y"), PageDown: key("ctrl+f"), PageUp: key("ctrl+b"),
 	},
-	Field:    struct{ Accept, Cancel, Leave, Erase Key }{Accept: key("enter"), Cancel: key("esc"), Leave: key("enter", "down", "up"), Erase: key("backspace")},
-	Checks:   struct{ Rerun, CloseLog, Runs Key }{Rerun: key("ctrl+r"), CloseLog: key("h", "left", "esc", "q"), Runs: key("r")},
-	Panes:    struct{ Switch, Left, Right Key }{Switch: key("ctrl+w"), Left: key("ctrl+h"), Right: key("ctrl+l")},
-	Updates:  struct{ Left, Right, Undo, Backdrop, Releases Key }{Left: key("h", "left"), Right: key("l", "right"), Undo: key("u"), Backdrop: key("w"), Releases: key("v")},
-	Dialog:   struct{ Yes, No Key }{Yes: key("y", "enter"), No: key("n", "esc")},
-	Update:   struct{ Upgrade, Skip, Later Key }{Upgrade: key("u", "enter"), Skip: key("s"), Later: key("esc", "q", "l")},
+	Field:   struct{ Accept, Cancel, Leave, Erase Key }{Accept: key("enter"), Cancel: key("esc"), Leave: key("enter", "down", "up"), Erase: key("backspace")},
+	Checks:  struct{ Rerun, CloseLog, Runs Key }{Rerun: key("ctrl+r"), CloseLog: key("h", "left", "esc", "q"), Runs: key("r")},
+	Panes:   struct{ Switch, Left, Right Key }{Switch: key("ctrl+w"), Left: key("ctrl+h"), Right: key("ctrl+l")},
+	Updates: struct{ Left, Right, Undo, Backdrop, Releases Key }{Left: key("h", "left"), Right: key("l", "right"), Undo: key("u"), Backdrop: key("w"), Releases: key("v")},
+	Dialog:  struct{ Yes, No Key }{Yes: key("y", "enter"), No: key("n", "esc")},
+	Update:  struct{ Upgrade, Skip, Later Key }{Upgrade: key("u", "enter"), Skip: key("s"), Later: key("esc", "q", "l")},
+	Feedback: struct{ Next, Prev, Upvote, Tick, Browser, Discard Key }{
+		Next: key("tab"), Prev: key("shift+tab"), Upvote: key("+"), Tick: key("space"), Browser: key("b"), Discard: key("ctrl+x"),
+	},
 	Showcase: struct{ Next, Prev, Close Key }{Next: key("enter", "right", "l", "tab", "space"), Prev: key("left", "h", "shift+tab"), Close: key("esc", "q")},
 	Help:     struct{ Close Key }{Close: key("?", "esc", "q")},
 }
