@@ -54,7 +54,7 @@ func (w *World) mergeAsync(r *http.Request, m []string) *http.Response {
 		var ask struct{ SHA string }
 		_ = json.NewDecoder(r.Body).Decode(&ask)
 		if p == nil || p.State != "OPEN" || p.Draft || ask.SHA != p.sha() {
-			return say(400, "failed", obj{"message": "not ready"})
+			return say(400, "failed", obj{"message": fmt.Sprintf("#%d isn't open", n)})
 		}
 		if w.merges == nil {
 			w.merges = map[string]*PR{}

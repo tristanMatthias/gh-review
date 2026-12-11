@@ -84,7 +84,7 @@ It's also a game. Each changed line your cursor passes scores, times your **flow
 
 <!-- featured: Merge when it's ready: squash, merge commit or rebase, with your own commit message. -->
 
-Merges the pull request. Choose how as you confirm: `ctrl+s` squash and merge, `ctrl+g` a merge commit, `ctrl+r` rebase (only the ones the repository allows are offered). Type a commit message, first line the title, or leave it empty for GitHub's. Anything in the way, like failing checks, conflicts or missing approvals, is shown first. On a [GitHub stack](https://docs.github.com/pull-requests/get-started/about-stacked-prs), the open pull requests below it merge with it, and are listed before you confirm.
+Merges the pull request. Choose how as you confirm: `ctrl+s` squash and merge, `ctrl+g` a merge commit, `ctrl+r` rebase (only the ones the repository allows are offered). Type a commit message, first line the title, or leave it empty for GitHub's. Anything in the way, like failing checks, conflicts or missing approvals, is shown first. The box stays open while it merges, and if GitHub refuses, shows everything it said: `enter` goes back to try again, `y` copies it. On a [GitHub stack](https://docs.github.com/pull-requests/get-started/about-stacked-prs), the open pull requests below it merge with it, and are listed before you confirm.
 
 ![Merge](screenshots/pr-merge.svg)
 

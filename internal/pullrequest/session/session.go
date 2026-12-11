@@ -302,25 +302,27 @@ func (s *Session) Submit(event gh.ReviewEvent, body string) tea.Cmd {
 	}
 }
 
-// Merge merges the pull request. message is the commit's: its first line
-// the headline, the rest the body; empty leaves GitHub's default.
-func (s *Session) Merge(method gh.MergeMethod, message string) tea.Cmd {
-	head, body, _ := strings.Cut(strings.TrimSpace(message), "\n")
+// Merge merges the pull request as it is now, with the stack it's shown
+// with. message is the commit's: its first line the headline, the rest the
+// body; empty leaves GitHub's default.
+func (s *Session) Merge(method gh.MergeMethod) func(message string) (string, tea.Cmd, error) {
 	pr, stack := s.PR, s.Detail.Stack
-	return tea.Batch(ui.Toast("merging…"), func() tea.Msg {
+	return func(message string) (string, tea.Cmd, error) {
+		head, body, _ := strings.Cut(strings.TrimSpace(message), "\n")
 		queued, err := s.GH.Merge(pr, stack, method, strings.TrimSpace(head), strings.TrimSpace(body))
 		if err != nil {
-			return ui.ToastMsg{Text: err.Error(), Err: true}
+			return "", nil, err
 		}
 		what := fmt.Sprintf("#%d", pr.Number)
 		if n := len(stack.Below); n > 0 {
 			what += fmt.Sprintf(" and %d below it", n)
 		}
+		done := "merged " + what
 		if queued {
-			return MutatedMsg{S: s, Text: what + " in the merge queue"}
+			done = what + " in the merge queue"
 		}
-		return MutatedMsg{S: s, Text: "merged " + what}
-	})
+		return done, tea.Batch(s.Load(), s.LoadChecks()), nil
+	}
 }
 
 // SetDraft turns the pull request into a draft, or marks it ready for review.

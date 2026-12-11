@@ -343,7 +343,7 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 	// Everything else (async results, spinner ticks, cursor blinks) fans out
 	// to the composer and every screen; each one ignores what isn't its own.
 	var cmds []tea.Cmd
-	if m.composer.Open {
+	if m.composer.Open || m.composer.Waiting() {
 		cmds = append(cmds, m.composer.Update(msg))
 	}
 	if m.ask != nil {
