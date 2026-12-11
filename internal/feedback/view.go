@@ -18,10 +18,10 @@ func (b *Box) View() string {
 	m := ui.Modal{Width: boxW, Edge: ui.Blue}
 	inner := m.Inner(b.w)
 	room := max(8, b.h-2) // it's centred, a line off the top at least
-	switch {
-	case b.step == reading:
+	switch b.step {
+	case reading:
 		return b.reading(m, inner, room)
-	case b.step == sending:
+	case sending:
 		return b.sending(m, inner, room)
 	}
 	m.Title = b.heading(inner)

@@ -2,14 +2,14 @@ package feedback
 
 import (
 	"errors"
-
-	tea "charm.land/bubbletea/v2"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 // where is somewhere private: a pull request on a repository nobody else
