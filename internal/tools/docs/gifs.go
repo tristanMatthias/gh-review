@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
+	stdimage "image"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,7 +24,7 @@ const gifWidth = 76
 
 // releaseGIFs makes a GIF of each new feature in a release, in dir, and puts
 // them at the top of its notes. It's what the release workflow runs, with
-// rsvg-convert and ffmpeg installed. A GIF that can't be made is left out:
+// Chrome and ffmpeg installed. A GIF that can't be made is left out:
 // the release goes ahead with the words. The tag "next" is the newest that
 // any feature is in.
 func releaseGIFs(tag, notesFile, dir string) error {
@@ -93,28 +96,89 @@ func gif(f whatsnew.Feature, dst string) error {
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	w, h := clip.Size()
+	var svgs []string
 	var list strings.Builder // of frames and how long each is up, for ffmpeg
-	png := ""
 	for i, fr := range clip.Frames {
-		svg := filepath.Join(dir, fmt.Sprintf("%04d.svg", i))
-		png = fmt.Sprintf("%04d.png", i)
-		// cells meet between pixels: without this there's a line where they do
-		drawn := strings.ReplaceAll(svgFrame(gifFrame(fr, w, h)), "<rect ", `<rect shape-rendering="crispEdges" `)
-		if err := os.WriteFile(svg, []byte(drawn), 0o644); err != nil {
-			return err
-		}
-		if err := run("rsvg-convert", "--zoom", "1.5", "-o", filepath.Join(dir, png), svg); err != nil {
-			return err
-		}
-		fmt.Fprintf(&list, "file %s\nduration %.3f\n", png, fr.For.Seconds())
+		svgs = append(svgs, svgFrame(gifFrame(fr, w, h)))
+		fmt.Fprintf(&list, "file %04d.png\nduration %.3f\n", i, fr.For.Seconds())
 	}
-	fmt.Fprintf(&list, "file %s\n", png) // or the last one's duration is ignored
+	fmt.Fprintf(&list, "file %04d.png\n", len(svgs)-1) // or the last one's duration is ignored
+	if err := draw(svgs, dir); err != nil {
+		return err
+	}
 	frames := filepath.Join(dir, "frames.txt")
 	if err := os.WriteFile(frames, []byte(list.String()), 0o644); err != nil {
 		return err
 	}
 	return run("ffmpeg", "-v", "error", "-y", "-f", "concat", "-i", frames, "-vf",
 		"split[a][b];[a]palettegen=stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle", "-fps_mode", "vfr", "-loop", "0", dst)
+}
+
+// draw has Chrome, which can draw emoji, turn SVGs of one size into 0000.png
+// and on in dir. They're stacked on pages as tall as it can take: starting it
+// for each would be slow.
+func draw(svgs []string, dir string) error {
+	const (
+		zoom    = 1.5
+		tallest = 5300 // before zooming: well within what every Chrome draws
+	)
+	var w, h int
+	if _, err := fmt.Sscanf(svgs[0][strings.Index(svgs[0], "width="):], `width="%d" height="%d"`, &w, &h); err != nil {
+		return fmt.Errorf("the size of a frame: %w", err)
+	}
+	w, h = w+w%2, h+h%2 // so it's whole pixels zoomed
+	each := max(1, tallest/h)
+	for from := 0; from < len(svgs); from += each {
+		part := svgs[from:min(len(svgs), from+each)]
+		var b strings.Builder
+		fmt.Fprintf(&b, `<!doctype html><meta charset="utf-8"><style>body{margin:0;background:%s}svg{position:absolute;left:0}</style>`, bgColor)
+		for i, svg := range part {
+			// cells meet between pixels: without crisp edges there's a line where they do
+			svg = strings.ReplaceAll(svg, "<rect ", `<rect shape-rendering="crispEdges" `)
+			b.WriteString(strings.Replace(svg, "<svg ", fmt.Sprintf(`<svg style="top:%dpx" `, i*h), 1))
+		}
+		page, shot := filepath.Join(dir, "page.html"), filepath.Join(dir, "page.png")
+		if err := os.WriteFile(page, []byte(b.String()), 0o644); err != nil {
+			return err
+		}
+		if err := run("google-chrome", "--headless=new", "--no-sandbox", "--hide-scrollbars", fmt.Sprintf("--force-device-scale-factor=%g", zoom),
+			fmt.Sprintf("--window-size=%d,%d", w, h*len(part)), "--screenshot="+shot, "file://"+page); err != nil {
+			return err
+		}
+		if err := cut(shot, dir, from, len(part), int(float64(w)*zoom), int(float64(h)*zoom)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// cut cuts n frames, w×h, out of a picture of them stacked.
+func cut(src, dir string, from, n, w, h int) error {
+	r, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = r.Close() }()
+	img, err := png.Decode(r)
+	if err != nil {
+		return err
+	}
+	all, ok := img.(interface {
+		SubImage(r stdimage.Rectangle) stdimage.Image
+	})
+	if b := img.Bounds(); !ok || b.Dx() < w || b.Dy() < h*n {
+		return fmt.Errorf("a picture of %v, not %d frames of %d×%d", b, n, w, h)
+	}
+	for i := range n {
+		var b bytes.Buffer
+		if err := png.Encode(&b, all.SubImage(stdimage.Rect(0, i*h, w, (i+1)*h))); err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("%04d.png", from+i)), b.Bytes(), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // gifFrame is a frame with its key and what it did under it, w×h and the
