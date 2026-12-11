@@ -111,6 +111,7 @@ type World struct {
 	Now    time.Time
 	PRs    []*PR
 	nextID int
+	asked  map[string]int // query → times run
 	// Stacks are GitHub's own, by node ID from the bottom up; merges are the
 	// ones asked for in the background.
 	Stacks [][]string

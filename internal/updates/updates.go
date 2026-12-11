@@ -19,6 +19,7 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/pullrequest"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest/checks"
 	statedir "github.com/tristanmatthias/gh-review/internal/state"
+	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/ui/backdrop"
 	"github.com/tristanmatthias/gh-review/internal/update"
@@ -101,22 +102,16 @@ func showing() string {
 var dismissedSetting = statedir.Setting[map[string]bool]{Key: "updates.dismissed"}
 
 type (
-	loadedMsg struct {
-		me   string
-		name string
-		prs  []gh.PullRequest
-		feed []gh.Inbox
-		err  error
-	}
-	ciMsg struct {
+	rerunMsg string // the card whose jobs are running again
+	ciMsg    struct {
 		pr   string
 		info ciInfo
 	}
 )
 
 type Model struct {
+	store     *store.Store
 	gh        *gh.Client
-	me        string
 	all       []card // every update, dismissed or not
 	cards     []card // shown
 	ci        map[string]*ciInfo
@@ -126,17 +121,15 @@ type Model struct {
 	hello     string // the greeting over the cards
 	backdrop  backdrop.Backdrop
 	peek      *string // the scene being looked at in the picker
-	reload    ui.Reload
-	err       error
 	w, h      int
 }
 
-func New(c *gh.Client) *Model {
+func New(st *store.Store) *Model {
 	d := dismissedSetting.Get(nil)
 	if d == nil {
 		d = map[string]bool{}
 	}
-	return &Model{gh: c, reload: ui.Reload{Loading: true}, ci: map[string]*ciInfo{}, dismissed: d}
+	return &Model{store: st, gh: st.GH, ci: map[string]*ciInfo{}, dismissed: d}
 }
 
 var keys = ui.Keymap[*Model]{
@@ -160,48 +153,46 @@ var keys = ui.Keymap[*Model]{
 	{Key: ui.K.App.Quit, Help: "quit", Icon: "🚪", Doc: "Quits gh-review. `ctrl+c` quits from anywhere.", Do: func(*Model) tea.Cmd { return tea.Quit }},
 }
 
-func (m *Model) Init() tea.Cmd { return m.load() }
-
-func (m *Model) load() tea.Cmd { return m.reload.Start(m.fetch) }
-
-func (m *Model) fetch() tea.Msg {
-
-	me, err := m.gh.Viewer()
-	if err != nil {
-		return loadedMsg{err: err}
-	}
-	prs, err := m.gh.PullRequests()
-	if err != nil {
-		return loadedMsg{err: err}
-	}
-	feed, err := m.gh.Inbox()
-	return loadedMsg{me, m.gh.FirstName(), prs, feed, err}
+func (m *Model) Init() tea.Cmd {
+	return tea.Batch(m.store.Me.Use(), m.store.PRs.Use(), m.store.Inbox.Use())
 }
+
+func (m *Model) load() tea.Cmd { return tea.Batch(m.store.PRs.Refresh(), m.store.Inbox.Refresh()) }
+
+// ready is whether there's everything the cards are made from.
+func (m *Model) ready() bool { return m.store.Me.Has && m.store.PRs.Has && m.store.Inbox.Has }
+
+// err is what's keeping it from being ready.
+func (m *Model) err() error {
+	if m.ready() {
+		return nil
+	}
+	return cmp.Or(m.store.Me.Err, m.store.PRs.Err, m.store.Inbox.Err)
+}
+
+func (m *Model) loading() bool { return m.store.PRs.Loading() || m.store.Inbox.Loading() }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
-	case loadedMsg:
-		m.err = msg.err
-		var cmd tea.Cmd
-		if msg.err == nil {
-			all := build(msg.me, msg.prs, msg.feed)
-			if m.me != "" && newlyApproved(m.all, all) {
-				m.backdrop.Cheer()
-			}
-			m.me, m.all = msg.me, all
-			cmd = m.apply()
-			if m.hello == "" { // one per launch, so it doesn't change under you
-				m.hello = greeting(msg.name, ui.Now(), m.cards)
-			}
+	case store.ChangedMsg:
+		if !m.ready() {
+			return nil
 		}
-		return tea.Batch(cmd, m.reload.Done(m.fetch))
-	case ui.ReloadMsg:
-		if m.reload.Due(msg) {
-			return m.load()
+		me := m.store.Me.Data
+		all := build(me.Login, m.store.PRs.Data, m.store.Inbox.Data)
+		if m.hello != "" && newlyApproved(m.all, all) {
+			m.backdrop.Cheer()
 		}
-		return nil
-	case ui.WroteMsg:
-		return m.load()
+		m.all = all
+		cmd := m.apply()
+		if m.hello == "" { // one per launch, so it doesn't change under you
+			m.hello = greeting(me.FirstName, ui.Now(), m.cards)
+		}
+		return cmd
+	case rerunMsg:
+		m.dismissed[string(msg)] = true
+		dismissedSetting.Set(m.dismissed)
+		return tea.Batch(m.apply(), ui.Toast("🔁 re-running"))
 	case ciMsg:
 		info := msg.info
 		m.ci[msg.pr] = &info
@@ -399,10 +390,7 @@ func (m *Model) rerun() tea.Cmd {
 		if err := m.gh.RerunFailed(c.pr.Repo, run); err != nil {
 			return ui.ToastMsg{Text: err.Error(), Err: true}
 		}
-		m.dismissed[c.key()] = true
-		dismissedSetting.Set(m.dismissed)
-		m.apply()
-		return ui.ToastMsg{Text: "🔁 re-running"}
+		return rerunMsg(c.key())
 	})
 }
 
@@ -512,9 +500,9 @@ func (m *Model) View() *lipgloss.Layer {
 func (m *Model) view() *lipgloss.Layer {
 	root := ui.Canvas(m.h)
 	switch {
-	case m.err != nil && len(m.all) == 0:
-		return root.AddLayers(lipgloss.NewLayer(ui.Failed(m.err, m.w)).Y(1))
-	case m.reload.Loading && len(m.all) == 0:
+	case m.err() != nil:
+		return root.AddLayers(lipgloss.NewLayer(ui.Failed(m.err(), m.w)).Y(1))
+	case !m.ready():
 		return m.skeleton(root)
 	case len(m.cards) == 0:
 		return m.place(root, lipgloss.JoinVertical(lipgloss.Center, m.greetingLine(), "", "", m.caughtUp()))
@@ -592,7 +580,7 @@ func (m *Model) header() (left, right string) {
 	if extra -= len(m.cards); extra > 0 {
 		legend = append(legend, ui.S(fmt.Sprint(extra)+" more", ui.Dim))
 	}
-	if m.reload.Loading {
+	if m.loading() {
 		legend = append(legend, ui.Gap(2))
 		legend = append(legend, ui.Busy("refreshing")...)
 	}

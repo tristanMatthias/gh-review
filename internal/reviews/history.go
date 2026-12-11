@@ -115,7 +115,7 @@ func (m *Model) found(msg historyMsg) tea.Cmd {
 
 // everything is what All picks from: the open ones, and the history.
 func (m *Model) everything() []gh.PullRequest {
-	out := slices.Clone(m.all)
+	out := slices.Clone(m.store.PRs.Data)
 	seen := map[string]bool{}
 	for _, p := range out {
 		seen[p.ID] = true

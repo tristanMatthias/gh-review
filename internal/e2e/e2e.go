@@ -12,6 +12,7 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/github/sim"
 	"github.com/tristanmatthias/gh-review/internal/inbox"
 	"github.com/tristanmatthias/gh-review/internal/reviews"
+	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/ui/backdrop"
 	"github.com/tristanmatthias/gh-review/internal/ui/uitest"
@@ -51,10 +52,11 @@ func Start(t uitest.TB, stateDir string) *Session {
 	gh.OpenInBrowser = func(string) error { return nil }
 	ui.Clipboard = func(string) error { return nil }
 	c := w.Client()
-	root := app.Root{Model: app.New(c,
-		app.Page{Title: "Updates", Emoji: "✨", Key: ui.K.App.Updates, Screen: updates.New(c)},
-		app.Page{Title: "Reviews", Emoji: "👀", Key: ui.K.App.Reviews, Screen: reviews.New(c)},
-		app.Page{Title: "Inbox", Emoji: "📥", Key: ui.K.App.Inbox, Screen: inbox.New(c)},
+	st := store.New(c)
+	root := app.Root{Model: app.New(st,
+		app.Page{Title: "Updates", Emoji: "✨", Key: ui.K.App.Updates, Screen: updates.New(st)},
+		app.Page{Title: "Reviews", Emoji: "👀", Key: ui.K.App.Reviews, Screen: reviews.New(st)},
+		app.Page{Title: "Inbox", Emoji: "📥", Key: ui.K.App.Inbox, Screen: inbox.New(st)},
 	)}
 	news := whatsnew.Rehearse(nil, whatsnew.DemoReleases)
 	news.Hush()

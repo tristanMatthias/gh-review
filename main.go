@@ -14,6 +14,7 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/github/sim"
 	"github.com/tristanmatthias/gh-review/internal/inbox"
 	"github.com/tristanmatthias/gh-review/internal/reviews"
+	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/update"
 	"github.com/tristanmatthias/gh-review/internal/updates"
@@ -89,10 +90,11 @@ func news(n *whatsnew.News) *whatsnew.News {
 
 // run opens the app, on a pull request if start names one.
 func run(client *gh.Client, start *gh.Ref, news *whatsnew.News) {
-	m := app.New(client,
-		app.Page{Title: "Updates", Emoji: "✨", Key: ui.K.App.Updates, Screen: updates.New(client)},
-		app.Page{Title: "Reviews", Emoji: "👀", Key: ui.K.App.Reviews, Screen: reviews.New(client)},
-		app.Page{Title: "Inbox", Emoji: "📥", Key: ui.K.App.Inbox, Screen: inbox.New(client)},
+	st := store.New(client)
+	m := app.New(st,
+		app.Page{Title: "Updates", Emoji: "✨", Key: ui.K.App.Updates, Screen: updates.New(st)},
+		app.Page{Title: "Reviews", Emoji: "👀", Key: ui.K.App.Reviews, Screen: reviews.New(st)},
+		app.Page{Title: "Inbox", Emoji: "📥", Key: ui.K.App.Inbox, Screen: inbox.New(st)},
 	)
 	m.WhatsNew(news)
 	if start != nil {

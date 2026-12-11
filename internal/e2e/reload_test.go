@@ -3,6 +3,7 @@ package e2e
 import (
 	"testing"
 
+	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
@@ -53,4 +54,25 @@ func TestCommentingUpdatesTheInbox(t *testing.T) {
 	}
 	s.Press("H")
 	s.Contains("Checked the SQL")
+}
+
+// Pages that show the same things share one download of them.
+func TestStartingDownloadsOnce(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Contains("9 things need you")
+	if n := s.World.Asked("Reviews"); n != len(gh.Reviews) {
+		t.Errorf("the pull requests were asked for %d times, want each of the %d searches once", n, len(gh.Reviews))
+	}
+	if n := s.World.Asked("Inbox"); n != len(gh.Reviews)-1 {
+		t.Errorf("the comments were asked for %d times, want each of the %d searches once", n, len(gh.Reviews)-1)
+	}
+}
+
+// What's marked in the inbox leaves Updates too, at once. The mention left
+// is on a pull request you've no part in, so it isn't in the inbox.
+func TestMarkingInTheInboxUpdatesTheCards(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Contains("2 mentions")
+	s.Press("I", ui.K.Mark.AllDone.Press()[0], "y", "U")
+	s.Contains("1 mentions")
 }

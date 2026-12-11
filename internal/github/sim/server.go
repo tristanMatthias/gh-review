@@ -125,6 +125,10 @@ func reply(r *http.Request, code int, body string) *http.Response {
 // ---- queries ----
 
 func (w *World) query(op string, vars map[string]any) (any, error) {
+	if w.asked == nil {
+		w.asked = map[string]int{}
+	}
+	w.asked[op]++
 	switch op {
 	case "Viewer":
 		return obj{"viewer": obj{"login": w.Viewer.Login, "name": w.Viewer.Name}}, nil
@@ -178,6 +182,13 @@ func (w *World) query(op string, vars map[string]any) (any, error) {
 		return obj{"node": w.reviewers(p)}, nil
 	}
 	return nil, fmt.Errorf("sim: unsupported query %s", op)
+}
+
+// Asked is how many times a query has been run.
+func (w *World) Asked(op string) int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.asked[op]
 }
 
 type obj = map[string]any
