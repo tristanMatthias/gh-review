@@ -13,6 +13,23 @@ import (
 // started, all of it, the oldest first, as a tour.
 var Features = []Feature{
 	{
+		ID: "more-backdrops", In: "v0.13.3", PR: 55, At: "updates", Icon: "🌾",
+		Title: "Five new views",
+		Text:  "`w` has a meadow whose fireflies follow your mouse, the Sahara, the Amazon, the rice terraces of Sa Pa, and the Earth as it is right now. Every view moves more smoothly, too.",
+		Clip: Clip{Show: "backdrop", Height: 17, Every: 120 * time.Millisecond,
+			Before: []Step{
+				// from 2am to 5pm, in the light, then down to the campfire
+				{World: func(w *sim.World) { w.Now = w.Now.Add(15 * time.Hour) }},
+				{Key: ui.K.Updates.Backdrop}, {Key: ui.K.Nav.Down}, {Key: ui.K.Nav.Down}, {Key: ui.K.Nav.Down}, {Key: ui.K.Nav.Down}, {Key: ui.K.Nav.Down}, {Key: ui.K.Nav.Down},
+			},
+			Steps: []Step{
+				{Key: ui.K.Nav.Down, Say: "a meadow", Hold: 1800 * time.Millisecond},
+				{Key: ui.K.Nav.Down, Say: "the Sahara", Hold: 1800 * time.Millisecond},
+				{Key: ui.K.Nav.Down, Say: "the Amazon", Hold: 1800 * time.Millisecond},
+				{Key: ui.K.Nav.Down, Say: "Sa Pa", Hold: 1800 * time.Millisecond},
+			}},
+	},
+	{
 		ID: "store", In: "v0.13.3", PR: 54, At: "pullrequest/diff", Icon: "⚡",
 		Title: "No more waiting",
 		Text:  "A pull request you've had open opens at once, even offline, with the comments you hadn't sent. What you change shows everywhere straight away, and if GitHub says no, only that goes back, and you're told why.",
