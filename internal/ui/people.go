@@ -5,6 +5,9 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	gh "github.com/tristanmatthias/gh-review/internal/github"
 )
 
 // User is someone's handle, "@name": magenta, or in st when given (a
@@ -14,6 +17,43 @@ func User(name string, st ...lipgloss.Style) Seg {
 		return S("@"+name, st[0])
 	}
 	return S("@"+name, FgS(Magenta))
+}
+
+// Reviewers is who has reviewed, or been asked to, each with a mark for where
+// they are. The ones that don't fit in w are counted at the end.
+func Reviewers(rs []gh.Reviewer, w int) Line {
+	var l Line
+	for i, r := range rs {
+		one := Line{reviewerMark(r), Gap(1), User(r.Name)}
+		if r.Team {
+			one[2] = S(r.Name, FgS(Magenta))
+		}
+		if i > 0 {
+			one = append(Line{Gap(3)}, one...)
+		}
+		more := S(fmt.Sprintf("   +%d", len(rs)-i), Dim)
+		room := w
+		if i < len(rs)-1 { // and the count of the rest, if they don't fit
+			room -= ansi.StringWidth(more.Text)
+		}
+		if l.Width()+one.Width() > room {
+			return append(l, more)
+		}
+		l = append(l, one...)
+	}
+	return l
+}
+
+func reviewerMark(r gh.Reviewer) Seg {
+	switch {
+	case r.Stale:
+		return S("↻", FgS(Yellow))
+	case r.State == gh.ReviewCommented:
+		return S("💬", Plain)
+	case r.State == "":
+		return S("◌", FgS(Yellow))
+	}
+	return ReviewBadges[r.State].Seg()
 }
 
 // Diffstat is lines added and deleted: green "+12", red "-3". Dimmed, it's

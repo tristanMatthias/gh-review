@@ -57,9 +57,14 @@ var tabs = []tab{
 		"The [checks](@pullrequest/checks) that ran on the latest commit, workflow by workflow, opening on the first failure with the step that broke.", "🚦"},
 }
 
-// headerH is the boxed title card (border + title + meta + border), the tab
-// bar and the rule under it.
-const headerH = 6
+// headerH is the boxed title card (border + title + meta + reviewers, if
+// there are any + border), the tab bar and the rule under it.
+func (m *Model) headerH() int {
+	if d := m.s.Detail; d != nil && len(d.Reviewers) > 0 {
+		return 7
+	}
+	return 6
+}
 
 type Model struct {
 	s      *session.Session
@@ -124,7 +129,12 @@ func (m *Model) ShowFiles() *Model {
 func (m *Model) Init() tea.Cmd { return tea.Batch(m.s.Load(), m.s.LoadChecks()) }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
-	cmd := tea.Batch(m.update(msg), m.arrive())
+	was := m.headerH()
+	cmd := m.update(msg)
+	if m.headerH() != was {
+		m.SetSize(m.w, m.h)
+	}
+	cmd = tea.Batch(cmd, m.arrive())
 	if m.pane() == pane(m.diff) {
 		cmd = tea.Batch(cmd, m.diff.Fetch()) // the file it's now on, if all of it is wanted
 	}
@@ -299,7 +309,7 @@ func (m *Model) submit() tea.Cmd {
 func (m *Model) SetSize(w, h int) {
 	m.w, m.h = w, h
 	if !m.Zen() {
-		h -= headerH
+		h -= m.headerH()
 	}
 	for _, t := range tabs {
 		t.Pane(m).SetSize(w, h)
@@ -344,11 +354,16 @@ func (m *Model) View() *lipgloss.Layer {
 	// title card: shaded, with a soft border. The border cells share the
 	// card's background so there's no seam between frame and fill.
 	panel := ui.Panel{Fill: ui.BgRaised}
-	card := panel.Render([]string{title.Render(panel.Inner(m.w), ui.BgRaised), meta.Render(panel.Inner(m.w), ui.BgRaised)}, m.w)
+	inner := panel.Inner(m.w)
+	lines := []string{title.Render(inner, ui.BgRaised), meta.Render(inner, ui.BgRaised)}
+	if d := m.s.Detail; d != nil && len(d.Reviewers) > 0 {
+		lines = append(lines, append(ui.L(ui.Gap(1)), ui.Reviewers(d.Reviewers, inner-1)...).Render(inner, ui.BgRaised))
+	}
+	card := panel.Render(lines, m.w)
 	root.AddLayers(lipgloss.NewLayer(card))
 
 	// tab bar: a full-width shaded strip (z 0) with the tabs and status on it (z 1)
-	const barY = 4
+	barY := m.headerH() - 2
 	root.AddLayers(lipgloss.NewLayer(ui.L().Render(m.w, ui.BgRaised)).Y(barY))
 	bar := ui.Tabs{Zone: "prtab", Active: m.tab}
 	for _, t := range tabs {
@@ -369,13 +384,13 @@ func (m *Model) View() *lipgloss.Layer {
 
 	// the rule under the tabs fills as you review
 	done, total := m.diff.Progress()
-	root.AddLayers(lipgloss.NewLayer(m.diff.Bar().Render(m.w)).Y(headerH - 1))
+	root.AddLayers(lipgloss.NewLayer(m.diff.Bar().Render(m.w)).Y(m.headerH() - 1))
 	if l := ui.L(ui.S(fmt.Sprintf("%d of %s reviewed ", done, ui.Plural(total, "line")), ui.Dim)); done > 0 && x+status.Width()+2+l.Width() <= m.w {
 		root.AddLayers(lipgloss.NewLayer(l.Render(l.Width(), ui.BgRaised)).X(m.w - l.Width()).Y(barY).Z(1))
 	}
 
 	body := m.pane().View()
-	return root.AddLayers(lipgloss.NewLayer("", body).Y(headerH))
+	return root.AddLayers(lipgloss.NewLayer("", body).Y(m.headerH()))
 }
 
 // FocusComment opens the conversation scrolled to one entry (see

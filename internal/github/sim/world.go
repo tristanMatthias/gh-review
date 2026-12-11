@@ -34,6 +34,7 @@ type Review struct {
 	ID        string
 	Author    User
 	State     string // APPROVED, CHANGES_REQUESTED, COMMENTED, PENDING, DISMISSED
+	Old       bool   // of the commit before the latest
 	Body      string
 	At        time.Time
 	Reactions map[string][]string
@@ -74,7 +75,9 @@ type PR struct {
 	Checks                string // SUCCESS, FAILURE, PENDING, ERROR, "" (none)
 	ReviewRequested       bool   // the viewer is asked to review
 	ByTeam                bool   // through a team they're in, not by name
-	Involved              bool   // the viewer commented, was mentioned, or is assigned
+	Asked                 []User // who else is asked to review
+	AskedTeams            []string
+	Involved              bool // the viewer commented, was mentioned, or is assigned
 	Created, Updated      time.Time
 	Files                 []File
 	Comments              []Comment

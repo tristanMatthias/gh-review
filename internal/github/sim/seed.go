@@ -287,6 +287,7 @@ func (w *World) seed() {
 			"\tDelete(ctx context.Context, id string) error",
 			"}",
 		)}}})
+	rate.Asked, rate.AskedTeams = []User{priya, devon}, []string{"platform"}
 	w.reviewBy(store, devon, "APPROVED", 5*h, "")
 	rotate := w.add(prSpec{repo: "acme/api", number: 419, author: alex, title: "auth: rotate refresh tokens on use",
 		head: "auth/rotate", base: "auth/token-store", decision: "REVIEW_REQUIRED", checks: "SUCCESS", created: 2 * d, updated: 3 * h,
@@ -335,6 +336,7 @@ func (w *World) seed() {
 			" }",
 		)}}})
 	w.reviewBy(dark, sam, "APPROVED", 6*h, "Looks great in both themes. Ship it 🚢")
+	dark.Reviews[0].Old, dark.Asked = true, []User{mira}
 	pg := w.add(prSpec{repo: "acme/infra", number: 88, author: alex, title: "Bump Postgres to 17",
 		head: "pg17", base: "main", decision: "REVIEW_REQUIRED", checks: "FAILURE", mergeable: "CONFLICTING", created: 6 * d, updated: 1 * d,
 		files: []File{{Path: "modules/db/main.tf", Patch: hunk(12, 12, `resource "aws_db_instance" "main" {`,
