@@ -13,6 +13,7 @@ import (
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
+	"github.com/tristanmatthias/gh-review/internal/ui/backdrop"
 	"github.com/tristanmatthias/gh-review/internal/update"
 	"github.com/tristanmatthias/gh-review/internal/whatsnew"
 )
@@ -523,7 +524,9 @@ func (m *Model) View() tea.View {
 	}
 	m.comp = lipgloss.NewCompositor(layers...)
 
-	v := tea.NewView(lipgloss.NewCanvas(m.w, m.h).Compose(m.comp).Render())
+	canvas := lipgloss.NewCanvas(m.w, m.h).Compose(m.comp)
+	backdrop.Cut(canvas)
+	v := tea.NewView(canvas.Render())
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	if h, ok := m.top().(ui.Hoverer); ok && h.Hovers() {
