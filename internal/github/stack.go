@@ -97,6 +97,11 @@ func (c *Client) Merge(pr PullRequest, shown Stack, method MergeMethod, headline
 // mergeStacked uses the only way GitHub has to merge a stacked pull
 // request: ask, then wait to hear how it went.
 func (c *Client) mergeStacked(pr PullRequest, method MergeMethod, headline, body string) (queued bool, err error) {
+	defer func() { // once it's merged, not when it's begun
+		if err == nil {
+			c.wrote.Add(1)
+		}
+	}()
 	ask := map[string]string{"sha": pr.HeadSHA, "merge_method": strings.ToLower(string(method))}
 	if headline != "" {
 		ask["commit_title"] = headline

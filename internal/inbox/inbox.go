@@ -24,15 +24,12 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
-const refreshEvery = 2 * time.Minute
-
 type (
 	loadedMsg struct {
 		acts []gh.Inbox
 		me   string
 		err  error
 	}
-	tickMsg    struct{}
 	allDoneMsg []string // item IDs, once you've said yes
 	changedMsg struct{ text string }
 	editedMsg  struct{ id, body string }
@@ -115,9 +112,9 @@ type Model struct {
 
 	search ui.Search
 
-	loading bool
-	err     error
-	w, h    int
+	reload ui.Reload
+	err    error
+	w, h   int
 }
 
 // Remembered across runs.
@@ -127,7 +124,7 @@ var (
 )
 
 func New(c *gh.Client) *Model {
-	return &Model{gh: c, loading: true, folded: ui.Folds{}, sel: map[string]bool{}, anchor: -1,
+	return &Model{gh: c, reload: ui.Reload{Loading: true}, folded: ui.Folds{}, sel: map[string]bool{}, anchor: -1,
 		search:   ui.NewSearch("search", "comments, people, files and pull requests"),
 		showDone: showDoneSetting.Get(false), byTime: byTimeSetting.Get(false)}
 }
@@ -189,25 +186,32 @@ var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "list,
 
 func (m *Model) Init() tea.Cmd { return m.load() }
 
-func (m *Model) load() tea.Cmd {
-	m.loading = true
-	return tea.Batch(func() tea.Msg {
-		me, _ := m.gh.Viewer()
-		acts, err := m.gh.Inbox()
-		return loadedMsg{acts, me, err}
-	})
+func (m *Model) load() tea.Cmd { return m.reload.Start(m.fetch) }
+
+func (m *Model) fetch() tea.Msg {
+	me, _ := m.gh.Viewer()
+	acts, err := m.gh.Inbox()
+	return loadedMsg{acts, me, err}
 }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case loadedMsg:
-		m.loading, m.err = false, msg.err
+		m.err = msg.err
 		if msg.err == nil {
 			m.acts, m.me = msg.acts, msg.me
 			m.build()
 		}
-		return tea.Tick(refreshEvery, func(time.Time) tea.Msg { return tickMsg{} })
-	case tickMsg:
+		return m.reload.Done(m.fetch)
+	case ui.ReloadMsg:
+		if m.reload.Due(msg) {
+			return m.load()
+		}
+		return nil
+	case ui.WroteMsg:
+		if msg.Marks { // they're made here, and shown already
+			return nil
+		}
 		return m.load()
 	case editedMsg:
 		for i := range m.acts {
@@ -804,7 +808,7 @@ func (m *Model) View() *lipgloss.Layer {
 	switch {
 	case m.err != nil:
 		body = ui.Failed(m.err, w)
-	case m.loading && len(m.groups) == 0:
+	case m.reload.Loading && len(m.groups) == 0:
 		body = strings.Join(ui.SkelTree(w, min(m.list.Height(), 16), m.listTop()), "\n")
 	case len(m.rows) == 0 && m.search.Query() != "":
 		body = "\n" + ui.Empty("nothing matches", w)
@@ -846,13 +850,13 @@ func (m *Model) header(w int) string {
 	legend := append(ui.Legend([]ui.Part{parts[2], parts[1], {N: n[done], Color: ui.Green, Label: "done"}}),
 		ui.S(fmt.Sprintf("   · %s across %s", plural(total, "comment", ""), plural(len(m.groups), "open PR", "")), ui.Dim))
 	right := ui.L(ui.S(map[bool]string{true: "T by pull request", false: "T by time"}[m.byTime]+" · "+map[bool]string{true: "H hide done", false: "H show done"}[m.showDone], ui.Dim))
-	if m.loading && len(m.groups) > 0 {
+	if m.reload.Loading && len(m.groups) > 0 {
 		right = append(append(ui.Busy("refreshing"), ui.Gap(2)), right...)
 	}
 	if len(m.sel) > 0 {
 		right = ui.L(ui.S(plural(len(m.sel), "comment", "picked"), ui.FgS(ui.Magenta).Bold(true)), ui.S(" · v / x marks them", ui.Dim))
 	}
-	if m.loading && len(m.groups) == 0 { // the same panel, its contents still to come
+	if m.reload.Loading && len(m.groups) == 0 { // the same panel, its contents still to come
 		block = [2]string{ui.SkelBar(mw, 1), ui.SkelBar(mw, 2)}
 		bar, label = ui.L(ui.Raw(ui.SkelBar(rw, 1))), nil
 		legend, right = ui.L(ui.Raw(ui.SkelText(rw*2/3, 2))), nil

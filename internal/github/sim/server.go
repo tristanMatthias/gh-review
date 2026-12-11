@@ -197,7 +197,7 @@ func (w *World) search(vars map[string]any, shape func(*PR) obj) obj {
 		var match bool
 		switch {
 		case strings.Contains(q, "review-requested:@me"):
-			match = p.ReviewRequested && !(p.ByTeam && strings.Contains(q, "user-review-requested:@me"))
+			match = (p.ReviewRequested || w.SearchLags && p.wasRequested) && !(p.ByTeam && strings.Contains(q, "user-review-requested:@me"))
 		case strings.Contains(q, "involves:@me"):
 			match = (p.Involved || mine) && !(mine && strings.Contains(q, "-author:@me"))
 		case strings.Contains(q, "author:@me"):
@@ -518,6 +518,7 @@ func (w *World) mutate(op string, input any) error {
 		case "APPROVED", "CHANGES_REQUESTED":
 			p.Decision = state
 		}
+		p.wasRequested = p.ReviewRequested
 		p.Updated, p.ReviewRequested, p.Involved = now, false, true
 	case "AddReaction", "RemoveReaction":
 		rs := w.reactable(str("subjectId"))

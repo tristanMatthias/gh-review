@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -19,14 +18,11 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
-const refreshEvery = 2 * time.Minute
-
 type (
 	loadedMsg struct {
 		prs []gh.PullRequest
 		err error
 	}
-	tickMsg struct{}
 )
 
 type Model struct {
@@ -37,7 +33,7 @@ type Model struct {
 	folded  ui.Folds // stack key → folded
 	tab     int
 	list    ui.List
-	loading bool
+	reload  ui.Reload
 	err     error
 	filter  ui.Search
 	past    history // for All
@@ -48,7 +44,7 @@ type Model struct {
 var tabSetting = state.Setting[int]{Key: "reviews.tab"}
 
 func New(c *gh.Client) *Model {
-	return &Model{gh: c, loading: true, filter: ui.NewSearch("filter", "filter by title, repo, author…"), folded: ui.Folds{}, tab: tabSetting.Get(0) % len(tabs)}
+	return &Model{gh: c, reload: ui.Reload{Loading: true}, filter: ui.NewSearch("filter", "filter by title, repo, author…"), folded: ui.Folds{}, tab: tabSetting.Get(0) % len(tabs)}
 }
 
 var keys = slices.Concat(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "pull requests"),
@@ -69,12 +65,11 @@ var keys = slices.Concat(ui.ListKeys(func(m *Model) *ui.List { return &m.list },
 
 func (m *Model) Init() tea.Cmd { return m.load() }
 
-func (m *Model) load() tea.Cmd {
-	m.loading = true
-	return tea.Batch(func() tea.Msg {
-		prs, err := m.gh.PullRequests()
-		return loadedMsg{prs, err}
-	})
+func (m *Model) load() tea.Cmd { return m.reload.Start(m.get) }
+
+func (m *Model) get() tea.Msg {
+	prs, err := m.gh.PullRequests()
+	return loadedMsg{prs, err}
 }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
@@ -85,12 +80,12 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 func (m *Model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case loadedMsg:
-		m.loading, m.err = false, msg.err
+		m.err = msg.err
 		if msg.err == nil {
 			m.all = msg.prs
 			m.apply()
 		}
-		again := tea.Tick(refreshEvery, func(time.Time) tea.Msg { return tickMsg{} })
+		again := m.reload.Done(m.get)
 		if m.past.started { // what's been merged or closed since
 			return tea.Batch(again, m.fetch(m.filter.Query(), ""))
 		}
@@ -102,7 +97,15 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			return m.fetch(msg.words, "")
 		}
 		return nil
-	case tickMsg:
+	case ui.ReloadMsg:
+		if m.reload.Due(msg) {
+			return m.load()
+		}
+		return nil
+	case ui.WroteMsg:
+		if msg.Marks { // they don't show here
+			return nil
+		}
 		return m.load()
 	case tea.KeyPressMsg:
 		if m.filter.Typing() {
@@ -268,7 +271,7 @@ func (m *Model) View() *lipgloss.Layer {
 	switch {
 	case m.err != nil:
 		body = "\n" + ui.Failed(m.err, w)
-	case m.loading && len(m.all) == 0:
+	case m.reload.Loading && len(m.all) == 0:
 		body = strings.Join(table.Skeleton(ws, min(m.list.Height(), 12), 3), "\n")
 	case len(m.rows) == 0:
 		body = "\n" + ui.Empty("nothing here ✨", w)
@@ -306,8 +309,8 @@ func (m *Model) tabBar() []*lipgloss.Layer {
 		t.Items = append(t.Items, ui.Tab{Title: tab.Title, Count: n})
 	}
 	out := t.Layers(1, 0)
-	if older := m.onAll() && m.past.loading; older || m.loading && len(m.all) > 0 {
-		busy := ui.Busy(map[bool]string{true: "loading older ones", false: "refreshing"}[older && !m.loading])
+	if older := m.onAll() && m.past.loading; older || m.reload.Loading && len(m.all) > 0 {
+		busy := ui.Busy(map[bool]string{true: "loading older ones", false: "refreshing"}[older && !m.reload.Loading])
 		out = append(out, lipgloss.NewLayer(busy.Render(busy.Width(), nil)).X(1+t.Width()+1).Y(0))
 	}
 	return out

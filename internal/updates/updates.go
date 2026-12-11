@@ -25,10 +25,9 @@ import (
 )
 
 const (
-	refreshEvery = 2 * time.Minute
-	most         = 9 // cards shown at once
-	cardH        = 9 // each card's height, border included
-	gapX, gapY   = 2, 1
+	most       = 9 // cards shown at once
+	cardH      = 9 // each card's height, border included
+	gapX, gapY = 2, 1
 )
 
 // kind is what a card is about.
@@ -113,7 +112,6 @@ type (
 		pr   string
 		info ciInfo
 	}
-	tickMsg struct{}
 )
 
 type Model struct {
@@ -128,7 +126,7 @@ type Model struct {
 	hello     string // the greeting over the cards
 	backdrop  backdrop.Backdrop
 	peek      *string // the scene being looked at in the picker
-	loading   bool
+	reload    ui.Reload
 	err       error
 	w, h      int
 }
@@ -138,7 +136,7 @@ func New(c *gh.Client) *Model {
 	if d == nil {
 		d = map[string]bool{}
 	}
-	return &Model{gh: c, loading: true, ci: map[string]*ciInfo{}, dismissed: d}
+	return &Model{gh: c, reload: ui.Reload{Loading: true}, ci: map[string]*ciInfo{}, dismissed: d}
 }
 
 var keys = ui.Keymap[*Model]{
@@ -164,26 +162,26 @@ var keys = ui.Keymap[*Model]{
 
 func (m *Model) Init() tea.Cmd { return m.load() }
 
-func (m *Model) load() tea.Cmd {
-	m.loading = true
-	return func() tea.Msg {
-		me, err := m.gh.Viewer()
-		if err != nil {
-			return loadedMsg{err: err}
-		}
-		prs, err := m.gh.PullRequests()
-		if err != nil {
-			return loadedMsg{err: err}
-		}
-		feed, err := m.gh.Inbox()
-		return loadedMsg{me, m.gh.FirstName(), prs, feed, err}
+func (m *Model) load() tea.Cmd { return m.reload.Start(m.fetch) }
+
+func (m *Model) fetch() tea.Msg {
+
+	me, err := m.gh.Viewer()
+	if err != nil {
+		return loadedMsg{err: err}
 	}
+	prs, err := m.gh.PullRequests()
+	if err != nil {
+		return loadedMsg{err: err}
+	}
+	feed, err := m.gh.Inbox()
+	return loadedMsg{me, m.gh.FirstName(), prs, feed, err}
 }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case loadedMsg:
-		m.loading, m.err = false, msg.err
+		m.err = msg.err
 		var cmd tea.Cmd
 		if msg.err == nil {
 			all := build(msg.me, msg.prs, msg.feed)
@@ -196,8 +194,13 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 				m.hello = greeting(msg.name, ui.Now(), m.cards)
 			}
 		}
-		return tea.Batch(cmd, tea.Tick(refreshEvery, func(time.Time) tea.Msg { return tickMsg{} }))
-	case tickMsg:
+		return tea.Batch(cmd, m.reload.Done(m.fetch))
+	case ui.ReloadMsg:
+		if m.reload.Due(msg) {
+			return m.load()
+		}
+		return nil
+	case ui.WroteMsg:
 		return m.load()
 	case ciMsg:
 		info := msg.info
@@ -511,7 +514,7 @@ func (m *Model) view() *lipgloss.Layer {
 	switch {
 	case m.err != nil && len(m.all) == 0:
 		return root.AddLayers(lipgloss.NewLayer(ui.Failed(m.err, m.w)).Y(1))
-	case m.loading && len(m.all) == 0:
+	case m.reload.Loading && len(m.all) == 0:
 		return m.skeleton(root)
 	case len(m.cards) == 0:
 		return m.place(root, lipgloss.JoinVertical(lipgloss.Center, m.greetingLine(), "", "", m.caughtUp()))
@@ -589,7 +592,7 @@ func (m *Model) header() (left, right string) {
 	if extra -= len(m.cards); extra > 0 {
 		legend = append(legend, ui.S(fmt.Sprint(extra)+" more", ui.Dim))
 	}
-	if m.loading {
+	if m.reload.Loading {
 		legend = append(legend, ui.Gap(2))
 		legend = append(legend, ui.Busy("refreshing")...)
 	}
