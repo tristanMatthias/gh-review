@@ -2,10 +2,10 @@ package backdrop
 
 import (
 	"bytes"
-	"io"
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -143,12 +143,18 @@ func TestReel(t *testing.T) {
 	}
 }
 
-// onStage is a stage to test, with a terminal at the other end.
+// onStage is a stage to test, with a terminal at the other end. What's
+// sent is read as it comes, as a terminal would: a pipe holds only a few
+// kilobytes on Windows, and a frame left unread would block the next.
 type onStage struct {
 	*Stage
-	t       *testing.T
-	g       *glass
-	in, out *os.File
+	t    *testing.T
+	g    *glass
+	out  *os.File
+	mu   sync.Mutex
+	got  bytes.Buffer
+	more chan struct{} // something's arrived
+	done chan struct{} // nothing more will
 }
 
 func newOnStage(t *testing.T, w, h int) *onStage {
@@ -156,25 +162,57 @@ func newOnStage(t *testing.T, w, h int) *onStage {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { in.Close(); out.Close() })
-	return &onStage{Stage: &Stage{out: out, kick: make(chan struct{}, 1), colors: true}, t: t, g: newGlass(t, w, h), in: in, out: out}
+	s := &onStage{Stage: &Stage{out: out, kick: make(chan struct{}, 1), colors: true}, t: t, g: newGlass(t, w, h), out: out,
+		more: make(chan struct{}, 1), done: make(chan struct{})}
+	go func() {
+		defer close(s.done)
+		buf := make([]byte, 32<<10)
+		for {
+			n, err := in.Read(buf)
+			s.mu.Lock()
+			s.got.Write(buf[:n])
+			s.mu.Unlock()
+			select {
+			case s.more <- struct{}{}:
+			default:
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	t.Cleanup(func() {
+		_ = out.Close()
+		<-s.done
+		_ = in.Close()
+	})
+	return s
 }
 
 // flush shows what's been sent so far, and is how much that was.
 func (s *onStage) flush() int {
 	s.t.Helper()
 	_, _ = s.out.WriteString("\x00")
-	var b []byte
-	for one := make([]byte, 1); ; b = append(b, one[0]) {
-		if _, err := io.ReadFull(s.in, one); err != nil {
-			s.t.Fatal(err)
+	for ended := false; ; {
+		s.mu.Lock()
+		all := s.got.Bytes()
+		if i := bytes.IndexByte(all, 0); i >= 0 {
+			b := append([]byte(nil), all[:i]...)
+			s.got.Next(i + 1)
+			s.mu.Unlock()
+			s.g.send(b)
+			return len(b)
 		}
-		if one[0] == 0 {
-			break
+		s.mu.Unlock()
+		if ended {
+			s.t.Fatal("the terminal went before the frame came")
+		}
+		select {
+		case <-s.more:
+		case <-s.done:
+			ended = true // look once more at what came before it went
 		}
 	}
-	s.g.send(b)
-	return len(b)
 }
 
 // app draws a w×h frame of layers, with the scene b behind them in a hole
