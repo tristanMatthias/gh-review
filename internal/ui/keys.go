@@ -100,6 +100,8 @@ var K = struct {
 	// Dialog answers a question; Update the update prompt.
 	Dialog struct{ Yes, No Key }
 	Update struct{ Upgrade, Skip, Later Key }
+	// Showcase turns the pages of what's new.
+	Showcase struct{ Next, Prev, Close Key }
 	// Help closes the ? overlay.
 	Help struct{ Close Key }
 }{
@@ -160,11 +162,12 @@ var K = struct {
 		Center: key("z z"), ScrollTop: key("z t"), ScrollBottom: key("z b"),
 		LineDown: key("ctrl+e"), LineUp: key("ctrl+y"), PageDown: key("ctrl+f"), PageUp: key("ctrl+b"),
 	},
-	Field:   struct{ Accept, Cancel, Leave, Erase Key }{Accept: key("enter"), Cancel: key("esc"), Leave: key("enter", "down", "up"), Erase: key("backspace")},
-	Checks:  struct{ Rerun, CloseLog, Runs Key }{Rerun: key("ctrl+r"), CloseLog: key("h", "left", "esc", "q"), Runs: key("r")},
-	Panes:   struct{ Switch, Left, Right Key }{Switch: key("ctrl+w"), Left: key("ctrl+h"), Right: key("ctrl+l")},
-	Updates: struct{ Left, Right, Undo, Backdrop Key }{Left: key("h", "left"), Right: key("l", "right"), Undo: key("u"), Backdrop: key("w")},
-	Dialog:  struct{ Yes, No Key }{Yes: key("y", "enter"), No: key("n", "esc")},
-	Update:  struct{ Upgrade, Skip, Later Key }{Upgrade: key("u", "enter"), Skip: key("s"), Later: key("esc", "q", "l")},
-	Help:    struct{ Close Key }{Close: key("?", "esc", "q")},
+	Field:    struct{ Accept, Cancel, Leave, Erase Key }{Accept: key("enter"), Cancel: key("esc"), Leave: key("enter", "down", "up"), Erase: key("backspace")},
+	Checks:   struct{ Rerun, CloseLog, Runs Key }{Rerun: key("ctrl+r"), CloseLog: key("h", "left", "esc", "q"), Runs: key("r")},
+	Panes:    struct{ Switch, Left, Right Key }{Switch: key("ctrl+w"), Left: key("ctrl+h"), Right: key("ctrl+l")},
+	Updates:  struct{ Left, Right, Undo, Backdrop Key }{Left: key("h", "left"), Right: key("l", "right"), Undo: key("u"), Backdrop: key("w")},
+	Dialog:   struct{ Yes, No Key }{Yes: key("y", "enter"), No: key("n", "esc")},
+	Update:   struct{ Upgrade, Skip, Later Key }{Upgrade: key("u", "enter"), Skip: key("s"), Later: key("esc", "q", "l")},
+	Showcase: struct{ Next, Prev, Close Key }{Next: key("enter", "right", "l", "tab", "space"), Prev: key("left", "h", "shift+tab"), Close: key("esc", "q")},
+	Help:     struct{ Close Key }{Close: key("?", "esc", "q")},
 }

@@ -17,6 +17,8 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/update"
 	"github.com/tristanmatthias/gh-review/internal/updates"
+	"github.com/tristanmatthias/gh-review/internal/whatsnew"
+	"github.com/tristanmatthias/gh-review/internal/whatsnew/record"
 )
 
 const usage = `gh-review: a TUI for GitHub pull request reviews
@@ -39,7 +41,7 @@ func main() {
 		w.MergeTime = 4 * time.Second
 		_ = os.Setenv("GH_REVIEW_NO_UPDATE_CHECK", "1")
 		_ = os.Setenv("GH_REVIEW_STATE_DIR", filepath.Join(os.TempDir(), "gh-review-demo"))
-		run(w.Client(), nil)
+		run(w.Client(), nil, whatsnew.Rehearse(record.Self))
 		return
 	}
 	var start *gh.Ref
@@ -57,6 +59,8 @@ func main() {
 			}
 		case "version", "--version", "-v":
 			fmt.Println("gh-review", update.Version())
+		case record.Command:
+			record.Main(os.Args[2:])
 		case "help", "--help", "-h":
 			fmt.Print(usage)
 		default:
@@ -70,16 +74,17 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	run(client, start)
+	run(client, start, whatsnew.New(record.Self))
 }
 
 // run opens the app, on a pull request if start names one.
-func run(client *gh.Client, start *gh.Ref) {
+func run(client *gh.Client, start *gh.Ref, news *whatsnew.News) {
 	m := app.New(client,
 		app.Page{Title: "Updates", Emoji: "✨", Key: ui.K.App.Updates, Screen: updates.New(client)},
 		app.Page{Title: "Reviews", Emoji: "👀", Key: ui.K.App.Reviews, Screen: reviews.New(client)},
 		app.Page{Title: "Inbox", Emoji: "📥", Key: ui.K.App.Inbox, Screen: inbox.New(client)},
 	)
+	m.WhatsNew(news)
 	if start != nil {
 		m.Open(*start)
 	}

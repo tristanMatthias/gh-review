@@ -38,9 +38,14 @@ func (r Root) Overlay() string {
 		return "update"
 	case r.help.Open:
 		return "help"
+	case r.news.Open():
+		return "news"
 	}
 	return ""
 }
+
+// Layer is the part of the last frame with an ID: "composer", "pr-header".
+func (r Root) Layer(id string) *lipgloss.Layer { return r.comp.GetLayer(id) }
 
 // Pages are the top-level pages, for code that walks the whole app.
 func (r Root) Pages() []Page { return r.pages }

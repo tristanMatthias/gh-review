@@ -13,11 +13,12 @@ import (
 //	p := ui.Panel{Fill: ui.BgRaised}
 //	p.Render([]string{title.Render(p.Inner(w), ui.BgRaised)}, w)
 type Panel struct {
-	Edge color.Color // the border; Border if nil
-	Fill color.Color // the background, border included; none if nil
-	PadX int         // columns inside the border, each side
-	PadY int         // lines inside the border, top and bottom
-	Card bool        // a flat filled card, no border: Edge, if set, is a bar down its left
+	Edge  color.Color // the border; Border if nil
+	Fill  color.Color // the background, border included; none if nil
+	PadX  int         // columns inside the border, each side
+	PadY  int         // lines inside the border, top and bottom
+	Sheen bool        // colours drift round the border, for something special
+	Card  bool        // a flat filled card, no border: Edge, if set, is a bar down its left
 }
 
 // Inner is the width lines should be, for the panel to be w wide.
@@ -30,6 +31,9 @@ func (p Panel) Render(lines []string, w int) string {
 		edge = Border
 	}
 	st := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(edge).Padding(p.PadY, p.PadX).Width(w)
+	if p.Sheen {
+		st = sheen(st, w, len(lines)+2+2*p.PadY)
+	}
 	switch {
 	case p.Fill != nil && p.Card: // flat: filled edge to edge, no border; Edge is a bar down the left
 		inner := p.Inner(w)

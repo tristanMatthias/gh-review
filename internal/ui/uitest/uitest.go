@@ -203,6 +203,8 @@ var named = map[string]tea.Key{
 	"space":     {Code: tea.KeySpace, Text: " "},
 	"up":        {Code: tea.KeyUp},
 	"down":      {Code: tea.KeyDown},
+	"left":      {Code: tea.KeyLeft},
+	"right":     {Code: tea.KeyRight},
 	"backspace": {Code: tea.KeyBackspace},
 	"ctrl+s":    {Code: 's', Mod: tea.ModCtrl},
 	"ctrl+d":    {Code: 'd', Mod: tea.ModCtrl},

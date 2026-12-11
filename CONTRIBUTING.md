@@ -66,6 +66,27 @@ same files, with a page and an animation per feature.
   embeds a screenshot, and `(@pullrequest/diff)` or
   `(@pullrequest/diff#pr-file-viewed)` links to a package or a feature.
 
+- **What's new:** the first time people are somewhere with a feature they
+  haven't seen, a box shows it to them, with a clip of it working. To announce
+  one, add it to `Features` in `internal/whatsnew/features.go`:
+
+  ```go
+  {
+  	ID: "reviewers", At: "pullrequest", Icon: "👀",
+  	Title: "See who has reviewed",
+  	Text:  "Everyone's answer is at the top of the pull request.",
+  	Clip: Clip{On: "acme/api#412", Show: "pr-header", Steps: []Step{
+  		{Key: ui.K.List.Refresh, Say: "refresh"},
+  	}},
+  },
+  ```
+
+  `At` is the route it comes up on: `updates`, `reviews`, `inbox`,
+  `pullrequest`, or one tab of it, like `pullrequest/diff`. `Show` is the ID of
+  the layer to film. The clip is recorded from the app itself when it's
+  needed, so there's no file to keep up to date. `gh review --demo` shows
+  every one of them, every time.
+
 `make docs` crawls the app against the simulated GitHub, performs every
 feature, and regenerates the READMEs and screenshots. A feature without a
 `Doc` or `Icon` fails it, `TestEveryShot` fails if one can't be reached, and

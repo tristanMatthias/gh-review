@@ -207,6 +207,13 @@ func TerminalColors() (bg, fg colorful.Color, ansi [16]colorful.Color) {
 	return p.bg, p.fg, p.ansi
 }
 
+// SetTerminalColors is what TerminalColors gave, in another process.
+func SetTerminalColors(bg, fg colorful.Color, ansi [16]colorful.Color) {
+	learned.bg.Store(true)
+	learned.fg.Store(true)
+	update(func(p *pal) { p.bg, p.fg, p.ansi = bg, fg, ansi })
+}
+
 // Dark reports whether the terminal's background is dark.
 func Dark() bool { return palette.Load().dark }
 
