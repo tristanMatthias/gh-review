@@ -98,7 +98,9 @@ func gif(f whatsnew.Feature, dst string) error {
 	for i, fr := range clip.Frames {
 		svg := filepath.Join(dir, fmt.Sprintf("%04d.svg", i))
 		png = fmt.Sprintf("%04d.png", i)
-		if err := os.WriteFile(svg, []byte(svgFrame(gifFrame(fr, w, h))), 0o644); err != nil {
+		// cells meet between pixels: without this there's a line where they do
+		drawn := strings.ReplaceAll(svgFrame(gifFrame(fr, w, h)), "<rect ", `<rect shape-rendering="crispEdges" `)
+		if err := os.WriteFile(svg, []byte(drawn), 0o644); err != nil {
 			return err
 		}
 		if err := run("rsvg-convert", "--zoom", "1.5", "-o", filepath.Join(dir, png), svg); err != nil {
