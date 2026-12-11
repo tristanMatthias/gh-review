@@ -12,13 +12,6 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
-// LogMsg is a job's log, loaded.
-type LogMsg struct {
-	Job  int64
-	Text string
-	Err  error
-}
-
 // log is a job's log as it's shown: rendered lines, when each was
 // printed (to find a step's lines), and which are errors.
 type log struct {
@@ -169,15 +162,20 @@ func (m *Model) follow() tea.Cmd {
 		return nil
 	}
 	l, asked := m.logs[j.ID]
-	if !asked {
+	if l == nil {
 		m.logs[j.ID] = nil // asked for
-		repo := m.s.PR.Repo
-		return func() tea.Msg {
-			text, err := m.s.GH.JobLog(repo, j.ID)
-			return LogMsg{Job: j.ID, Text: text, Err: err}
+		q := m.s.Log(j)
+		if !asked || q.Err == nil {
+			if cmd := q.Use(); cmd != nil {
+				return cmd
+			}
 		}
+		if q.Loading() {
+			return nil
+		}
+		l = m.gotLog(j.ID, q.Data, q.Err)
 	}
-	if l == nil || l.err != nil {
+	if l.err != nil {
 		return nil
 	}
 	if k := m.key(r); m.shown != j.ID || m.at != k {
@@ -193,13 +191,14 @@ func (m *Model) follow() tea.Cmd {
 	return nil
 }
 
-func (m *Model) gotLog(msg LogMsg) {
-	l := &log{err: msg.Err}
-	if msg.Err == nil {
-		l = parseLog(msg.Text, max(20, m.w-m.leftW()-6))
+func (m *Model) gotLog(job int64, text string, err error) *log {
+	l := &log{err: err}
+	if err == nil {
+		l = parseLog(text, max(20, m.w-m.leftW()-6))
 	}
-	m.logs[msg.Job] = l
+	m.logs[job] = l
 	m.at = "" // place it afresh
+	return l
 }
 
 // enterLog gives the log the keys, its cursor where it was placed.

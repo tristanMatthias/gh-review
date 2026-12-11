@@ -2,6 +2,7 @@ package ui
 
 import (
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -20,6 +21,7 @@ type MarkdownView struct {
 	Tick func(p MarkdownPart, on bool) tea.Cmd
 
 	parts []MarkdownPart
+	drawn string // the Text the parts are of
 }
 
 // Lines is the text at width w.
@@ -27,12 +29,52 @@ func (v *MarkdownView) Lines(w int) []string {
 	if v.Folds == nil {
 		v.Folds = Folds{}
 	}
+	if v.Text != v.drawn {
+		if v.drawn != "" {
+			v.follow()
+		}
+		v.drawn = v.Text
+	}
 	t := v.Render(v.Text, w)
 	v.parts = t.Parts
 	if v.Tick == nil {
 		v.parts = slices.DeleteFunc(slices.Clone(t.Parts), func(p MarkdownPart) bool { return p.Task })
 	}
 	return t.Lines
+}
+
+// follow keeps what's selected and folded on the same lines when others have
+// been added or taken away around them. Acting on whatever is on that line now
+// could tick someone else's task.
+func (v *MarkdownView) follow() {
+	was, now := strings.Split(v.drawn, "\n"), strings.Split(v.Text, "\n")
+	if len(was) == len(now) {
+		return // at most a line changed, like a task ticked
+	}
+	top := 0
+	for top < min(len(was), len(now)) && was[top] == now[top] {
+		top++
+	}
+	end := 0
+	for end < min(len(was), len(now))-top && was[len(was)-1-end] == now[len(now)-1-end] {
+		end++
+	}
+	line := func(src int) int { // where line src (from 1) has gone; 0 if it's among what changed
+		switch {
+		case src <= top:
+			return src
+		case src > len(was)-end:
+			return src + len(now) - len(was)
+		}
+		return 0
+	}
+	folds := Folds{}
+	for _, p := range v.parts {
+		if on, ok := v.Folds[p.Key()]; ok && !p.Task {
+			folds[foldID(line(p.Src))] = on
+		}
+	}
+	v.Focus, v.Folds = line(v.Focus), folds
 }
 
 // Parts is what can be acted on, as last drawn.

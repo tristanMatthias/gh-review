@@ -5,189 +5,201 @@ package session
 
 import (
 	"fmt"
+	"slices"
 	"strings"
-	"sync"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
 
 	gh "github.com/tristanmatthias/gh-review/internal/github"
+	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
+// Session shows the store's copy of the pull request: Sync takes it as it is
+// now.
 type Session struct {
 	GH     *gh.Client
 	PR     gh.PullRequest
 	Detail *gh.Detail
-	Files  []*gitdiff.File
+	Files  []*gitdiff.File // with Detail: which are viewed is in that
 	Drafts []gh.DraftThread
 	// Checks is what ran on the head commit; nil until loaded. ChecksErr
 	// is why it couldn't load, shown in the Checks tab only.
 	Checks    *gh.Checks
 	ChecksErr error
-	Loading   bool
-	Err       error
 	Version   int // bumps whenever anything changes, so views can memoise
 
-	ticks ui.TaskSaver
+	store *store.Store
+	pr    *store.PR
+	seen  int // the pr's version it has
 }
 
 type (
-	LoadedMsg struct {
-		S      *Session
-		Detail *gh.Detail
-		Files  []*gitdiff.File
-		Err    error
-	}
-	// MutatedMsg reports a successful write; the PR screen toasts and reloads.
-	MutatedMsg struct {
-		S           *Session
-		Text        string
-		ClearDrafts bool
-	}
-	ChangedMsg struct{} // local-only change (drafts)
-	// UndoMsg reverts an optimistic change whose write failed.
-	UndoMsg struct {
-		S    *Session
-		Err  error
-		Undo func()
-	}
-	// ChecksMsg is the checks, (re)loaded.
-	ChecksMsg struct {
-		S      *Session
-		Checks gh.Checks
-		Err    error
-	}
 	// JumpMsg asks the PR screen to show a location in the diff.
 	JumpMsg struct {
 		Path string
 		Line int
 		Side gh.Side
 	}
+	// pollMsg is that checks which were running may have got further.
+	pollMsg struct {
+		s     *Session
+		loads int64
+	}
 )
 
-func New(c *gh.Client, pr gh.PullRequest) *Session { return &Session{GH: c, PR: pr} }
-
-func (s *Session) Load() tea.Cmd {
-	s.Loading = true
-	return func() tea.Msg {
-		var (
-			wg     sync.WaitGroup
-			detail *gh.Detail
-			raw    string
-			stack  gh.Stack
-			who    []gh.Reviewer
-			e1, e2 error
-		)
-		wg.Go(func() { detail, e1 = s.GH.Detail(s.PR.ID) })
-		wg.Go(func() { raw, e2 = s.GH.Diff(s.PR.Repo, s.PR.Number) })
-		wg.Go(func() { stack, _ = s.GH.Stack(s.PR.ID) })   // merging asks again, and minds if it's wrong
-		wg.Go(func() { who, _ = s.GH.Reviewers(s.PR.ID) }) // an extra: the page does without
-		wg.Wait()
-		if e1 != nil {
-			return LoadedMsg{S: s, Err: e1}
-		}
-		detail.Stack, detail.Reviewers = stack, who
-		if e2 != nil {
-			return LoadedMsg{S: s, Detail: detail, Err: fmt.Errorf("diff: %w", e2)}
-		}
-		files, _, err := gitdiff.Parse(strings.NewReader(raw))
-		return LoadedMsg{S: s, Detail: detail, Files: files, Err: err}
-	}
+func New(st *store.Store, pr gh.PullRequest) *Session {
+	s := &Session{GH: st.GH, PR: pr, store: st, pr: st.PR(pr), seen: -1}
+	s.Sync()
+	return s
 }
 
-func (s *Session) Apply(m LoadedMsg) {
-	s.Loading, s.Err = false, m.Err
-	if m.Detail != nil {
-		s.Detail, s.PR = m.Detail, m.Detail.PullRequest
-		s.PR.Roles = s.PR.Roles | m.Detail.Roles
+// Sync takes what's changed in the store.
+func (s *Session) Sync() {
+	if s.pr.Version() == s.seen {
+		return
 	}
-	if m.Files != nil {
-		s.Files = m.Files
+	s.seen = s.pr.Version()
+	s.PR, s.Detail, s.Drafts, s.ChecksErr = s.pr.Now(), s.pr.Detail.Data, s.pr.Drafts(), s.pr.Checks.Err
+	if s.Detail != nil {
+		s.Files = s.pr.Diff.Data
+	}
+	if s.pr.Checks.Has {
+		c := s.pr.Checks.Data
+		s.Checks = &c
 	}
 	s.Version++
 }
 
-// LoadChecks fetches what ran on the head commit.
-func (s *Session) LoadChecks() tea.Cmd {
-	return func() tea.Msg {
-		c, err := s.GH.Checks(s.PR.Repo, s.PR.HeadSHA, s.PR.HeadRef)
-		return ChecksMsg{S: s, Checks: c, Err: err}
-	}
+// Loading is whether any of what's shown is on its way.
+func (s *Session) Loading() bool {
+	return s.pr != nil && (s.pr.Detail.Loading() || s.pr.Diff.Loading())
 }
 
-// ApplyChecks takes loaded checks; a failed reload keeps the last ones.
-func (s *Session) ApplyChecks(m ChecksMsg) {
-	s.ChecksErr = m.Err
-	if m.Err == nil {
-		s.Checks = &m.Checks
+// DiffMoved is whether Files are from before the latest push.
+func (s *Session) DiffMoved() bool { return s.pr.Diff.Loading() }
+
+// Open loads what isn't here and what may have changed; Refresh loads
+// everything again.
+func (s *Session) Open() tea.Cmd    { return s.pr.Open() }
+func (s *Session) Refresh() tea.Cmd { return s.pr.Refresh() }
+
+// Update follows the store.
+func (s *Session) Update(msg tea.Msg) tea.Cmd {
+	switch msg := msg.(type) {
+	case store.ChangedMsg:
+		s.Sync()
+		d, f, c := s.pr.Detail, s.pr.Diff, s.pr.Checks
+		switch {
+		case msg.Loaded == d && d.Err != nil && !d.Has: // with something to show, the store says
+			return ui.Fail(d.Err)
+		case msg.Loaded == f && f.Err != nil && !f.Has:
+			return ui.Fail(f.Err)
+		case msg.Loaded == c && c.Has && running(c.Data): // follow them until they finish
+			loads := c.Loads()
+			return tea.Tick(pollEvery, func(time.Time) tea.Msg { return pollMsg{s, loads} })
+		}
+	case store.StaleMsg:
+		return s.pr.Detail.Invalidate()
+	case pollMsg:
+		if msg.s == s && msg.loads == s.pr.Checks.Loads() { // else someone has looked since
+			return s.pr.Checks.Refresh()
+		}
 	}
-	s.Version++
+	return nil
+}
+
+// pollEvery is how often checks that are still running are loaded again.
+const pollEvery = 10 * time.Second
+
+// running is whether any of them still are.
+func running(c gh.Checks) bool {
+	for _, w := range c.Workflows {
+		if !w.Outcome.Done() {
+			return true
+		}
+	}
+	for _, e := range c.External {
+		if !e.Outcome.Done() {
+			return true
+		}
+	}
+	return false
 }
 
 // Rerun re-runs a workflow run's failed jobs.
 func (s *Session) Rerun(w gh.Workflow) tea.Cmd {
-	return s.do("re-running "+w.Name, func() error { return s.GH.RerunFailed(s.PR.Repo, w.ID) })
+	return s.store.Rerun(s.PR, w.ID, ui.ToastMsg{Text: "✓ re-running " + w.Name})
+}
+
+// Log, Jobs and File are what the tabs load as you look at them.
+func (s *Session) Log(j gh.Job) *store.Query[string]           { return s.store.Log(s.PR.Repo, j) }
+func (s *Session) Jobs(run gh.Workflow) *store.Query[[]gh.Job] { return s.store.Jobs(s.PR.Repo, run) }
+func (s *Session) File(path string) *store.Query[string] {
+	return s.store.File(s.PR.Repo, s.PR.HeadSHA, path)
 }
 
 // ---- actions ----
 
-// do runs a write in the background and reports it as a MutatedMsg / toast.
-func (s *Session) do(done string, f func() error) tea.Cmd {
-	return func() tea.Msg {
-		if err := f(); err != nil {
-			return ui.ToastMsg{Text: err.Error(), Err: true}
-		}
-		return MutatedMsg{S: s, Text: done}
-	}
-}
+// now takes a change the store has just made, for what's done next with it.
+func (s *Session) now(cmd tea.Cmd) tea.Cmd { s.Sync(); return cmd }
 
 func (s *Session) Comment(body string) tea.Cmd {
-	return s.do("comment posted", func() error { return s.GH.Comment(s.PR.ID, body) })
+	return s.now(s.store.Comment(s.PR, body, "comment posted"))
 }
 
 func (s *Session) Reply(threadID, body string) tea.Cmd {
-	return s.do("reply posted", func() error { return s.GH.Reply(threadID, body) })
+	return s.now(s.store.Reply(s.PR, threadID, body, "reply posted"))
 }
 
 // ---- editing ----
 
-func (s *Session) edit(r ui.EditRequest) tea.Cmd {
+// edit asks for a text's new version; id is what it's of.
+func (s *Session) edit(id string, r ui.EditRequest) tea.Cmd {
 	what := r.Label
 	if what == "" {
 		what = "comment"
 	}
-	r.Saved = func(string) tea.Msg { return MutatedMsg{S: s, Text: what + " saved"} }
+	pr := s.PR.ID // Saved runs off Update: nothing of the session is read there
+	r.Saved = func(body string) tea.Msg {
+		saved := s.store.SavedBody(pr, id, body)
+		if r.OneLine {
+			saved = s.store.SavedTitle(id, body)
+		}
+		return tea.BatchMsg{saved, ui.Toast("✓ " + what + " saved")}
+	}
 	return ui.Edit(r)
 }
 
 // EditComment edits a top-level comment.
 func (s *Session) EditComment(c gh.Comment) tea.Cmd {
-	return s.edit(ui.EditRequest{Title: "Edit " + ui.Whose(c.Yours, c.Author, "comment"), Text: c.Body,
+	return s.edit(c.ID, ui.EditRequest{Title: "Edit " + ui.Whose(c.Yours, c.Author, "comment"), Text: c.Body,
 		Save: func(b string) error { return s.GH.EditComment(c.ID, b) }})
 }
 
 // EditThreadComment edits a comment in a review thread.
 func (s *Session) EditThreadComment(t gh.Thread, c gh.Comment) tea.Cmd {
-	return s.edit(ui.EditRequest{Title: fmt.Sprintf("Edit %s on %s:%d", ui.Whose(c.Yours, c.Author, "comment"), t.Path, t.Line), Text: c.Body,
+	return s.edit(c.ID, ui.EditRequest{Title: fmt.Sprintf("Edit %s on %s:%d", ui.Whose(c.Yours, c.Author, "comment"), t.Path, t.Line), Text: c.Body,
 		Save: func(b string) error { return s.GH.EditThreadComment(c.ID, b) }})
 }
 
 // EditReview edits a review's summary.
 func (s *Session) EditReview(r gh.Review) tea.Cmd {
-	return s.edit(ui.EditRequest{Title: "Edit " + ui.Whose(r.Yours, r.Author, "review"), Label: "review", Text: r.Body,
+	return s.edit(r.ID, ui.EditRequest{Title: "Edit " + ui.Whose(r.Yours, r.Author, "review"), Label: "review", Text: r.Body,
 		Save: func(b string) error { return s.GH.EditReview(r.ID, b) }})
 }
 
 // EditDescription edits the pull request's description.
 func (s *Session) EditDescription() tea.Cmd {
-	return s.edit(ui.EditRequest{Title: fmt.Sprintf("Edit the description of #%d", s.PR.Number), Label: "description", Text: s.Detail.Body, AllowEmpty: true,
+	return s.edit(s.PR.ID, ui.EditRequest{Title: fmt.Sprintf("Edit the description of #%d", s.PR.Number), Label: "description", Text: s.Detail.Body, AllowEmpty: true,
 		Save: func(b string) error { return s.GH.EditDescription(s.PR.ID, b) }})
 }
 
 // EditTitle edits the pull request's title.
 func (s *Session) EditTitle() tea.Cmd {
-	return s.edit(ui.EditRequest{Title: fmt.Sprintf("Edit the title of #%d", s.PR.Number), Label: "title", Text: s.PR.Title, OneLine: true,
+	return s.edit(s.PR.ID, ui.EditRequest{Title: fmt.Sprintf("Edit the title of #%d", s.PR.Number), Label: "title", Text: s.PR.Title, OneLine: true,
 		Save: func(b string) error { return s.GH.EditTitle(s.PR.ID, b) }})
 }
 
@@ -198,53 +210,9 @@ type Text struct {
 	Save func(id, body string) error
 }
 
-// body is where a text is kept.
-func (s *Session) body(id string) *string {
-	d := s.Detail
-	if d == nil {
-		return nil
-	}
-	if id == s.PR.ID {
-		return &d.Body
-	}
-	for i := range d.IssueComments {
-		if c := &d.IssueComments[i]; c.ID == id {
-			return &c.Body
-		}
-	}
-	for i := range d.Reviews {
-		if r := &d.Reviews[i]; r.ID == id {
-			return &r.Body
-		}
-	}
-	for i := range d.Threads {
-		for j := range d.Threads[i].Comments {
-			if c := &d.Threads[i].Comments[j]; c.ID == id {
-				return &c.Body
-			}
-		}
-	}
-	return nil
-}
-
-// SetTask ticks a task at once and saves it in the background, to the text
-// as it is on GitHub by then, so nobody's edits are lost. It's undone if
-// that fails.
+// SetTask ticks a task.
 func (s *Session) SetTask(t Text, p ui.MarkdownPart, on bool) tea.Cmd {
-	set := func(on bool) {
-		if b := s.body(t.ID); b != nil {
-			*b, _ = ui.SetTask(*b, p, on)
-			s.Version++
-		}
-	}
-	set(on)
-	save := s.ticks.Save(t.ID, p, on, s.GH.Body, t.Save)
-	return func() tea.Msg {
-		if on, err := save(); err != nil {
-			return UndoMsg{S: s, Err: err, Undo: func() { set(!on) }}
-		}
-		return nil
-	}
+	return s.now(s.store.SetTask(s.PR.ID, t.ID, p, on, t.Save))
 }
 
 // EditDraft changes a pending comment, which is only here so far.
@@ -254,54 +222,53 @@ func (s *Session) EditDraft(i int) tea.Cmd {
 		Title:   fmt.Sprintf("Edit your pending comment on %s:%d", d.Path, d.Line),
 		Initial: d.Body,
 		Actions: []ui.ComposeAction{{Key: ui.K.Write.Send, Label: "save", Do: func(b string) tea.Cmd {
-			s.Drafts[i].Body = b
-			s.Version++
-			return tea.Batch(ui.Emit(ChangedMsg{}), ui.Toast("pending comment saved"))
+			ds := slices.Clone(s.Drafts)
+			if i < len(ds) {
+				ds[i].Body = b
+			}
+			return s.setDrafts(ds, "pending comment saved")
 		}}},
 	})
 }
 
-func (s *Session) ToggleResolved(t gh.Thread) tea.Cmd {
-	verb := map[bool]string{true: "thread resolved", false: "thread reopened"}[!t.IsResolved]
-	return s.do(verb, func() error { return s.GH.SetResolved(t.ID, !t.IsResolved) })
-}
-
-// React adds your reaction to a comment or review, or takes it away: 👀
-// for viewed, 👍 for done (see the inbox list).
-func (s *Session) React(id string, r gh.Reaction, on bool) tea.Cmd {
-	verb := map[gh.Reaction][2]string{gh.ReactEyes: {"no longer viewed", "👀 viewed"}, gh.ReactThumbsUp: {"back on your list", "✓ done"}}[r]
-	return s.do(verb[map[bool]int{false: 0, true: 1}[on]], func() error { return s.GH.React(id, r, on) })
-}
-
-func (s *Session) PostLine(d gh.DraftThread) tea.Cmd {
-	return s.do("comment posted", func() error {
-		return s.GH.SubmitReview(s.PR.ID, gh.EventComment, "", []gh.DraftThread{d})
-	})
+// setDrafts keeps the pending comments in the store, where they outlive this
+// screen.
+func (s *Session) setDrafts(ds []gh.DraftThread, done string) tea.Cmd {
+	s.pr.SetDrafts(ds)
+	s.Sync()
+	return tea.Batch(ui.Emit(store.ChangedMsg{}), ui.Toast(done))
 }
 
 func (s *Session) AddDraft(d gh.DraftThread) tea.Cmd {
-	s.Drafts = append(s.Drafts, d)
-	s.Version++
-	return tea.Batch(ui.Emit(ChangedMsg{}), ui.Toast(fmt.Sprintf("added to review · %d pending · S to submit", len(s.Drafts))))
+	ds := append(slices.Clone(s.Drafts), d)
+	return s.setDrafts(ds, fmt.Sprintf("added to review · %d pending · S to submit", len(ds)))
 }
 
 func (s *Session) DropDraft(i int) tea.Cmd {
 	if i < 0 || i >= len(s.Drafts) {
 		return nil
 	}
-	s.Drafts = append(s.Drafts[:i:i], s.Drafts[i+1:]...)
-	s.Version++
-	return tea.Batch(ui.Emit(ChangedMsg{}), ui.Toast("draft discarded"))
+	return s.setDrafts(slices.Delete(slices.Clone(s.Drafts), i, i+1), "draft discarded")
+}
+
+func (s *Session) ToggleResolved(t gh.Thread) tea.Cmd {
+	verb := map[bool]string{true: "thread resolved", false: "thread reopened"}[!t.IsResolved]
+	return s.now(s.store.SetResolved(s.PR.ID, t.ID, !t.IsResolved, verb))
+}
+
+// React adds your reaction to a comment or review, or takes it away: 👀
+// for viewed, 👍 for done (see the inbox list).
+func (s *Session) React(id string, r gh.Reaction, on bool) tea.Cmd {
+	verb := map[gh.Reaction][2]string{gh.ReactEyes: {"no longer viewed", "👀 viewed"}, gh.ReactThumbsUp: {"back on your list", "✓ done"}}[r]
+	return s.now(s.store.React(s.PR.ID, id, r, on, verb[map[bool]int{false: 0, true: 1}[on]]))
+}
+
+func (s *Session) PostLine(d gh.DraftThread) tea.Cmd {
+	return s.now(s.store.Review(s.PR, gh.EventComment, "", []gh.DraftThread{d}, "comment posted"))
 }
 
 func (s *Session) Submit(event gh.ReviewEvent, body string) tea.Cmd {
-	drafts := append([]gh.DraftThread(nil), s.Drafts...)
-	return func() tea.Msg {
-		if err := s.GH.SubmitReview(s.PR.ID, event, body, drafts); err != nil {
-			return ui.ToastMsg{Text: err.Error(), Err: true}
-		}
-		return MutatedMsg{S: s, Text: "review submitted: " + strings.ToLower(strings.ReplaceAll(string(event), "_", " ")), ClearDrafts: true}
-	}
+	return s.now(s.store.SubmitReview(s.PR, event, body, "review submitted: "+strings.ToLower(strings.ReplaceAll(string(event), "_", " "))))
 }
 
 // Merge merges the pull request as it is now, with the stack it's shown
@@ -319,38 +286,27 @@ func (s *Session) Merge(method gh.MergeMethod) func(message string) (string, tea
 		if n := len(stack.Below); n > 0 {
 			what += fmt.Sprintf(" and %d below it", n)
 		}
-		done := "merged " + what
 		if queued {
-			done = what + " in the merge queue"
+			return what + " in the merge queue", nil, nil
 		}
-		return done, tea.Batch(s.Load(), s.LoadChecks()), nil
+		return "merged " + what, s.store.Merged(pr, stack.Below), nil
 	}
 }
 
 // SetDraft turns the pull request into a draft, or marks it ready for review.
 func (s *Session) SetDraft(draft bool) tea.Cmd {
-	done := map[bool]string{true: "converted to draft", false: "ready for review"}[draft]
-	return s.do(done, func() error { return s.GH.SetDraft(s.PR.ID, draft) })
+	return s.now(s.store.SetDraft(s.PR, draft, map[bool]string{true: "converted to draft", false: "ready for review"}[draft]))
 }
 
 // Viewed reports whether you've marked path as viewed.
 func (s *Session) Viewed(path string) bool { return s.Detail != nil && s.Detail.Viewed[path] }
 
-// ToggleViewed flips a file's viewed mark immediately and syncs it in the
-// background, undoing it if GitHub refuses.
+// ToggleViewed flips a file's viewed mark.
 func (s *Session) ToggleViewed(path string) tea.Cmd {
 	if s.Detail == nil {
 		return nil
 	}
-	set := func(v bool) { s.Detail.Viewed[path] = v; s.Version++ }
-	was := s.Viewed(path)
-	set(!was)
-	return func() tea.Msg {
-		if err := s.GH.SetViewed(s.PR.ID, path, !was); err != nil {
-			return UndoMsg{S: s, Err: err, Undo: func() { set(was) }}
-		}
-		return nil
-	}
+	return s.now(s.store.SetViewed(s.PR.ID, path, !s.Viewed(path)))
 }
 
 // Threads returns the review threads anchored in path.

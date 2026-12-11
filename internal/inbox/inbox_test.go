@@ -4,7 +4,10 @@ import (
 	"strings"
 	"testing"
 
+	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/github/githubtest"
+	"github.com/tristanmatthias/gh-review/internal/store"
+	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/ui/uitest"
 )
 
@@ -14,7 +17,7 @@ import (
 func open(t *testing.T) (*uitest.Driver, *githubtest.Server) {
 	t.Helper()
 	c, f := githubtest.New(t)
-	return uitest.New(t, New(c), 140, 30), f
+	return uitest.New(t, hosted(c), 140, 30), f
 }
 
 func mutations(t *testing.T, f *githubtest.Server) []string {
@@ -164,4 +167,9 @@ func TestAllDoneAsks(t *testing.T) {
 	if len(f.Mutations()) != 0 {
 		t.Fatal("marked before asking")
 	}
+}
+
+func hosted(c *gh.Client) ui.Screen {
+	st := store.New(c)
+	return store.Host{Screen: New(st), Store: st}
 }

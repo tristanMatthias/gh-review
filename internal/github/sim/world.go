@@ -111,6 +111,7 @@ type World struct {
 	Now    time.Time
 	PRs    []*PR
 	nextID int
+	asked  map[string]int // query → times run
 	// Stacks are GitHub's own, by node ID from the bottom up; merges are the
 	// ones asked for in the background.
 	Stacks [][]string
@@ -120,6 +121,9 @@ type World struct {
 	// SearchLags has search go on finding what you've reviewed as waiting
 	// for you, as GitHub's does for a while.
 	SearchLags bool
+	// Refuse is why GitHub turns down every change, and Down why it can't be
+	// reached at all; "" for neither.
+	Refuse, Down string
 	// MergeTime is how much longer a merge takes, as it does on GitHub.
 	MergeTime time.Duration
 }

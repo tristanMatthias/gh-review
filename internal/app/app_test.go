@@ -7,6 +7,7 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/github/githubtest"
 	"github.com/tristanmatthias/gh-review/internal/inbox"
 	"github.com/tristanmatthias/gh-review/internal/reviews"
+	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/ui/uitest"
 	"github.com/tristanmatthias/gh-review/internal/update"
@@ -20,9 +21,10 @@ func start(t *testing.T) (*uitest.Driver, *Model) {
 	t.Setenv("AppData", dir)
 	t.Setenv("GH_REVIEW_NO_UPDATE_CHECK", "1")
 	c, _ := githubtest.New(t)
-	m := New(c,
-		Page{Title: "Reviews", Emoji: "👀", Key: ui.K.App.Reviews, Screen: reviews.New(c)},
-		Page{Title: "Inbox", Emoji: "📥", Key: ui.K.App.Inbox, Screen: inbox.New(c)},
+	st := store.New(c)
+	m := New(st,
+		Page{Title: "Reviews", Emoji: "👀", Key: ui.K.App.Reviews, Screen: reviews.New(st)},
+		Page{Title: "Inbox", Emoji: "📥", Key: ui.K.App.Inbox, Screen: inbox.New(st)},
 	)
 	return uitest.NewRoot(t, Root{m}, 160, 40), m
 }

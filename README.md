@@ -54,6 +54,7 @@ The docs are generated from the code: see [CONTRIBUTING](CONTRIBUTING.md#documen
 ```
 internal/
   github/                 gateway: gh auth, GraphQL documents derived from structs, domain types
+  store/                  everything from GitHub, once: pages read it, Write changes it here and there
   inbox/               the todo list across PRs: rules.go is the reason table
   reviews/                  the PR dashboard: columns (PR cell + stack summary) and tabs are tables; stacks.go groups chains
   pullrequest/            the PR screen shell: header, tab table, review submission

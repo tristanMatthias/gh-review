@@ -6,7 +6,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/github/githubtest"
+	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/ui/uitest"
 )
@@ -14,7 +16,7 @@ import (
 func open(t *testing.T) (*uitest.Driver, *githubtest.Server) {
 	t.Helper()
 	c, f := githubtest.New(t)
-	return uitest.New(t, New(c), 140, 30), f
+	return uitest.New(t, hosted(c), 140, 30), f
 }
 
 func TestInboxMineTab(t *testing.T) {
@@ -98,7 +100,7 @@ func TestInboxError(t *testing.T) {
 	for _, r := range []string{"author", "review-requested", "involves"} {
 		f.Fail[r] = 500
 	}
-	d := uitest.New(t, New(c), 140, 30)
+	d := uitest.New(t, hosted(c), 140, 30)
 	d.Contains("✗")
 
 	clear(f.Fail) // the next refresh succeeds
@@ -118,4 +120,9 @@ func TestInboxHelp(t *testing.T) {
 	if got := strings.Join(keys, " "); !strings.Contains(got, "⏎") || !strings.Contains(got, "/") {
 		t.Errorf("help keys = %s", got)
 	}
+}
+
+func hosted(c *gh.Client) ui.Screen {
+	st := store.New(c)
+	return store.Host{Screen: New(st), Store: st}
 }

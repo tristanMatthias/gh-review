@@ -15,26 +15,18 @@ import (
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest"
 	"github.com/tristanmatthias/gh-review/internal/state"
+	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
-type (
-	loadedMsg struct {
-		prs []gh.PullRequest
-		err error
-	}
-)
-
 type Model struct {
+	store   *store.Store
 	gh      *gh.Client
-	all     []gh.PullRequest
 	visible []gh.PullRequest
 	rows    []entry
 	folded  ui.Folds // stack key → folded
 	tab     int
 	list    ui.List
-	reload  ui.Reload
-	err     error
 	filter  ui.Search
 	past    history // for All
 	w, h    int
@@ -43,8 +35,8 @@ type Model struct {
 // tabSetting remembers the tab you were on, across runs.
 var tabSetting = state.Setting[int]{Key: "reviews.tab"}
 
-func New(c *gh.Client) *Model {
-	return &Model{gh: c, reload: ui.Reload{Loading: true}, filter: ui.NewSearch("filter", "filter by title, repo, author…"), folded: ui.Folds{}, tab: tabSetting.Get(0) % len(tabs)}
+func New(st *store.Store) *Model {
+	return &Model{store: st, gh: st.GH, filter: ui.NewSearch("filter", "filter by title, repo, author…"), folded: ui.Folds{}, tab: tabSetting.Get(0) % len(tabs)}
 }
 
 var keys = slices.Concat(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "pull requests"),
@@ -63,14 +55,9 @@ var keys = slices.Concat(ui.ListKeys(func(m *Model) *ui.List { return &m.list },
 		{Key: ui.K.App.Quit, Help: "quit", Icon: "🚪", Doc: "Quits gh-review. `ctrl+c` quits from anywhere.", Do: func(*Model) tea.Cmd { return tea.Quit }},
 	})
 
-func (m *Model) Init() tea.Cmd { return m.load() }
+func (m *Model) Init() tea.Cmd { return m.store.PRs.Use() }
 
-func (m *Model) load() tea.Cmd { return m.reload.Start(m.get) }
-
-func (m *Model) get() tea.Msg {
-	prs, err := m.gh.PullRequests()
-	return loadedMsg{prs, err}
-}
+func (m *Model) load() tea.Cmd { return m.store.PRs.Refresh() }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	cmd := m.update(msg)
@@ -79,17 +66,12 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 
 func (m *Model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
-	case loadedMsg:
-		m.err = msg.err
-		if msg.err == nil {
-			m.all = msg.prs
-			m.apply()
+	case store.ChangedMsg:
+		m.apply()
+		if msg.Loaded == m.store.PRs && m.past.started { // what's been merged or closed since
+			return m.fetch(m.filter.Query(), "")
 		}
-		again := m.reload.Done(m.get)
-		if m.past.started { // what's been merged or closed since
-			return tea.Batch(again, m.fetch(m.filter.Query(), ""))
-		}
-		return again
+		return nil
 	case historyMsg:
 		return m.found(msg)
 	case findMsg:
@@ -97,16 +79,6 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			return m.fetch(msg.words, "")
 		}
 		return nil
-	case ui.ReloadMsg:
-		if m.reload.Due(msg) {
-			return m.load()
-		}
-		return nil
-	case ui.WroteMsg:
-		if msg.Marks { // they don't show here
-			return nil
-		}
-		return m.load()
 	case tea.KeyPressMsg:
 		if m.filter.Typing() {
 			cmd, changed := m.filter.Update(msg)
@@ -131,7 +103,7 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 			case e.header() && (msg.Double || msg.X < 3): // double-click, or click the ▾ glyph
 				return m.toggleFold()
 			case table.At(msg.X, m.w-2) == "CI" && m.hasSelection(): // straight to its checks
-				return ui.Push(pullrequest.New(m.gh, m.selected()).ShowChecks())
+				return ui.Push(pullrequest.New(m.store, m.selected()).ShowChecks())
 			case msg.Double:
 				return m.open()
 			}
@@ -149,7 +121,7 @@ func (m *Model) apply() {
 		keep = e.id()
 	}
 	m.visible = m.visible[:0]
-	from := m.all
+	from := m.store.PRs.Data
 	if m.onAll() {
 		from = m.everything()
 	}
@@ -227,7 +199,7 @@ func (m *Model) open() tea.Cmd {
 	if !m.hasSelection() {
 		return nil
 	}
-	return ui.Push(pullrequest.New(m.gh, m.selected()))
+	return ui.Push(pullrequest.New(m.store, m.selected()))
 }
 
 func (m *Model) SetSize(w, h int) { m.w, m.h = w, h; m.filter.SetWidth(w - 2); m.resize() }
@@ -269,9 +241,9 @@ func (m *Model) View() *lipgloss.Layer {
 
 	var body string
 	switch {
-	case m.err != nil:
-		body = "\n" + ui.Failed(m.err, w)
-	case m.reload.Loading && len(m.all) == 0:
+	case m.store.PRs.Err != nil && !m.store.PRs.Has:
+		body = "\n" + ui.Failed(m.store.PRs.Err, w)
+	case m.store.PRs.Loading() && len(m.store.PRs.Data) == 0:
 		body = strings.Join(table.Skeleton(ws, min(m.list.Height(), 12), 3), "\n")
 	case len(m.rows) == 0:
 		body = "\n" + ui.Empty("nothing here ✨", w)
@@ -298,7 +270,7 @@ func (m *Model) tabBar() []*lipgloss.Layer {
 	t := ui.Tabs{Zone: "tab", Active: m.tab}
 	for i, tab := range tabs {
 		n := 0
-		for _, p := range m.all {
+		for _, p := range m.store.PRs.Data {
 			if tab.Match(p) {
 				n++
 			}
@@ -309,8 +281,8 @@ func (m *Model) tabBar() []*lipgloss.Layer {
 		t.Items = append(t.Items, ui.Tab{Title: tab.Title, Count: n})
 	}
 	out := t.Layers(1, 0)
-	if older := m.onAll() && m.past.loading; older || m.reload.Loading && len(m.all) > 0 {
-		busy := ui.Busy(map[bool]string{true: "loading older ones", false: "refreshing"}[older && !m.reload.Loading])
+	if older := m.onAll() && m.past.loading; older || m.store.PRs.Loading() && len(m.store.PRs.Data) > 0 {
+		busy := ui.Busy(map[bool]string{true: "loading older ones", false: "refreshing"}[older && !m.store.PRs.Loading()])
 		out = append(out, lipgloss.NewLayer(busy.Render(busy.Width(), nil)).X(1+t.Width()+1).Y(0))
 	}
 	return out

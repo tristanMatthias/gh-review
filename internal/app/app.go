@@ -11,6 +11,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	gh "github.com/tristanmatthias/gh-review/internal/github"
+	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/update"
 	"github.com/tristanmatthias/gh-review/internal/whatsnew"
@@ -22,7 +23,6 @@ const (
 )
 
 type (
-	viewerMsg     string
 	toastClearMsg struct{ id int }
 )
 
@@ -42,6 +42,7 @@ type (
 )
 
 type Model struct {
+	store    *store.Store
 	gh       *gh.Client
 	pages    []Page
 	page     int
@@ -51,18 +52,14 @@ type Model struct {
 	pick     *ui.Picker     // a list to choose from, in front of everything
 	ask      *ui.Asker      // a field to fill in, in front of everything
 	desc     *description   // the description being read, in front of everything
-	tasks    ui.TaskSaver
-	wrote    int64 // changes to GitHub that the pages know of, and marks
-	marked   int64
-	start    *gh.Ref // the pull request to open on
-	restart  bool    // quit to run the version just installed
+	start    *gh.Ref        // the pull request to open on
+	restart  bool           // quit to run the version just installed
 	// shimmering: a frame is on its way for the skeletons on screen
 	shimmering bool
 	help       ui.Help // the ? overlay
 	update     updatePrompt
 	news       *whatsnew.News // what's new, in front of everything; nil says nothing
 	lastKey    time.Time
-	viewer     string
 	toast      ui.ToastMsg
 	toastID    int
 	comp       *lipgloss.Compositor
@@ -75,8 +72,8 @@ type Model struct {
 	body int // the height screens were last sized to
 }
 
-func New(c *gh.Client, pages ...Page) *Model {
-	m := &Model{gh: c, pages: pages, stack: []ui.Screen{pages[0].Screen}, help: ui.NewHelp()}
+func New(st *store.Store, pages ...Page) *Model {
+	m := &Model{store: st, gh: st.GH, pages: pages, stack: []ui.Screen{pages[0].Screen}, help: ui.NewHelp()}
 	if p := update.ResumePage(); p > 0 && p < len(pages) { // back where you were before an update
 		m.page, m.stack = p, []ui.Screen{pages[p].Screen}
 	}
@@ -94,10 +91,7 @@ func (m *Model) top() ui.Screen { return m.stack[len(m.stack)-1] }
 
 // Every page loads up front so tab badges are live before you visit them.
 func (m *Model) Init() tea.Cmd {
-	cmds := []tea.Cmd{func() tea.Msg {
-		login, _ := m.gh.Viewer()
-		return viewerMsg(login)
-	}, checkUpdate, pollUpdates(), ui.Query()}
+	cmds := []tea.Cmd{m.store.Me.Use(), checkUpdate, pollUpdates(), ui.Query()}
 	for _, p := range m.pages {
 		cmds = append(cmds, p.Screen.Init())
 	}
@@ -170,7 +164,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	_, cmd := m.handle(msg)
-	cmd = tea.Batch(cmd, m.changed())
+	cmd = tea.Batch(cmd, m.store.Sync())
 	cmd = tea.Batch(cmd, m.news.Check(m.calm(), ui.Route(m.top()), m.shows, m.w))
 	if m.w > 0 && m.body != m.bodyH() { // zen mode came or went
 		m.resize()
@@ -185,25 +179,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// changed tells every screen once something's been changed on GitHub: by
-// anything, as the client counts what it does, so nothing has to say so.
-func (m *Model) changed() tea.Cmd {
-	wrote, marked := m.gh.Wrote(), m.gh.Marked()
-	if wrote == m.wrote && marked == m.marked {
-		return nil
-	}
-	msg := ui.WroteMsg{Marks: wrote == m.wrote}
-	m.wrote, m.marked = wrote, marked
-	var cmds []tea.Cmd
-	for _, s := range m.screens() {
-		cmds = append(cmds, s.Update(msg))
-	}
-	return tea.Batch(cmds...)
-}
-
 func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if ui.Answer(msg) { // the terminal's colours: the palette is mixed from them
 		return m, nil
+	}
+	if cmd, ok := m.store.Update(msg); ok {
+		return m, cmd
 	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -231,9 +212,6 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(checkUpdate, pollUpdates())
 	case updateDoneMsg:
 		return m, m.updateDone(msg)
-	case viewerMsg:
-		m.viewer = string(msg)
-		return m, nil
 	case ui.PushMsg:
 		msg.Screen.SetSize(m.w, m.bodyH())
 		m.stack = append(m.stack, msg.Screen)
@@ -256,10 +234,8 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case foundMsg:
 		return m, m.found(msg)
-	case describedMsg:
-		return m, m.described(msg)
-	case untickedMsg:
-		return m, m.unticked(msg)
+	case store.ChangedMsg:
+		m.described() // then on to every screen
 	case tea.PasteMsg:
 		if m.ask != nil {
 			return m, m.askUpdate(msg)
@@ -536,8 +512,8 @@ func (m *Model) View() tea.View {
 
 func (m *Model) header() string {
 	var right ui.Line
-	if m.viewer != "" {
-		right = ui.L(ui.User(m.viewer), ui.Gap(1))
+	if who := m.store.Me.Data.Login; who != "" {
+		right = ui.L(ui.User(who), ui.Gap(1))
 	}
 	if len(m.stack) > 1 {
 		right = append(right, ui.Gap(8)) // room for the ‹ back button

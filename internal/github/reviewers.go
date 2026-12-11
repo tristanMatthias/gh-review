@@ -70,8 +70,13 @@ func (c *Client) Reviewers(id string) ([]Reviewer, error) {
 	add(p.Latest.Nodes, false)
 	add(p.Latest.Nodes, true)
 
-	slices.SortStableFunc(out, func(a, b Reviewer) int { return cmp.Compare(a.order(), b.order()) })
+	SortReviewers(out)
 	return out, err
+}
+
+// SortReviewers puts the ones to act on first.
+func SortReviewers(rs []Reviewer) {
+	slices.SortStableFunc(rs, func(a, b Reviewer) int { return cmp.Compare(a.order(), b.order()) })
 }
 
 func (r Reviewer) order() int {

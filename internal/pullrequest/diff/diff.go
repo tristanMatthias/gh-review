@@ -240,9 +240,6 @@ func (m *Model) Typing() bool { return m.promptKind != "" }
 // Handles reports whether the diff wants this key (so the parent can fall
 // back to its own bindings otherwise).
 func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
-	if f, ok := msg.(WholeMsg); ok {
-		return m.fetched(f), true
-	}
 	m.ensure()
 	m.inTree = m.inTree && m.hasList()
 	switch msg := msg.(type) {
@@ -360,7 +357,13 @@ func (m *Model) Goto(p gh.Place) (tea.Cmd, bool) {
 	f := m.s.Files[i]
 	if c := m.whole.text[m.wholeKey(f)]; partial(f) && (!m.whole.on || c == nil || c.loading) {
 		m.whole.on = true // for now: what you chose with f is kept
-		return m.Fetch(), false
+		cmd := m.Fetch()
+		if c := m.whole.text[m.wholeKey(f)]; c == nil || c.loading {
+			return cmd, false
+		}
+		if m.land(p.Side, p.Line) { // it was here already
+			return cmd, true
+		}
 	}
 	return ui.Toast("that line isn't in the file any more"), true
 }
@@ -611,7 +614,7 @@ func (m *Model) View() *lipgloss.Layer {
 	m.ensure()
 	root := ui.Canvas(m.h)
 	if len(m.s.Files) == 0 {
-		if m.s.Loading { // the file tree beside the code, still to come
+		if m.s.Loading() { // the file tree beside the code, still to come
 			tw := min(32, m.w/4)
 			var code []string
 			for y := 1; y < m.h-1; y += 5 {

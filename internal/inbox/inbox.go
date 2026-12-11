@@ -21,23 +21,12 @@ import (
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest"
 	statedir "github.com/tristanmatthias/gh-review/internal/state"
+	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
 type (
-	loadedMsg struct {
-		acts []gh.Inbox
-		me   string
-		err  error
-	}
 	allDoneMsg []string // item IDs, once you've said yes
-	changedMsg struct{ text string }
-	editedMsg  struct{ id, body string }
-	// failedMsg undoes a mark GitHub refused.
-	failedMsg struct {
-		err  error
-		undo func()
-	}
 )
 
 // status is where a comment stands on your list.
@@ -95,8 +84,8 @@ type row struct {
 }
 
 type Model struct {
+	store    *store.Store
 	gh       *gh.Client
-	acts     []gh.Inbox
 	me       string
 	groups   []group
 	rows     []row
@@ -112,9 +101,7 @@ type Model struct {
 
 	search ui.Search
 
-	reload ui.Reload
-	err    error
-	w, h   int
+	w, h int
 }
 
 // Remembered across runs.
@@ -123,8 +110,8 @@ var (
 	byTimeSetting   = statedir.Setting[bool]{Key: "inbox.byTime"}
 )
 
-func New(c *gh.Client) *Model {
-	return &Model{gh: c, reload: ui.Reload{Loading: true}, folded: ui.Folds{}, sel: map[string]bool{}, anchor: -1,
+func New(st *store.Store) *Model {
+	return &Model{store: st, gh: st.GH, folded: ui.Folds{}, sel: map[string]bool{}, anchor: -1,
 		search:   ui.NewSearch("search", "comments, people, files and pull requests"),
 		showDone: showDoneSetting.Get(false), byTime: byTimeSetting.Get(false)}
 }
@@ -184,45 +171,17 @@ var keys = append(ui.ListKeys(func(m *Model) *ui.List { return &m.list }, "list,
 
 // ---- lifecycle ----
 
-func (m *Model) Init() tea.Cmd { return m.load() }
+func (m *Model) Init() tea.Cmd { return tea.Batch(m.store.Me.Use(), m.store.Inbox.Use()) }
 
-func (m *Model) load() tea.Cmd { return m.reload.Start(m.fetch) }
-
-func (m *Model) fetch() tea.Msg {
-	me, _ := m.gh.Viewer()
-	acts, err := m.gh.Inbox()
-	return loadedMsg{acts, me, err}
-}
+func (m *Model) load() tea.Cmd { return m.store.Inbox.Refresh() }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
-	case loadedMsg:
-		m.err = msg.err
-		if msg.err == nil {
-			m.acts, m.me = msg.acts, msg.me
+	case store.ChangedMsg:
+		if !m.store.Me.Loading() && m.store.Inbox.Has {
 			m.build()
 		}
-		return m.reload.Done(m.fetch)
-	case ui.ReloadMsg:
-		if m.reload.Due(msg) {
-			return m.load()
-		}
 		return nil
-	case ui.WroteMsg:
-		if msg.Marks { // they're made here, and shown already
-			return nil
-		}
-		return m.load()
-	case editedMsg:
-		for i := range m.acts {
-			if m.acts[i].ID == msg.id {
-				m.acts[i].Body = msg.body
-			}
-		}
-		m.build()
-		return ui.Toast("✓ comment saved")
-	case changedMsg:
-		return ui.Toast("✓ " + msg.text)
 	case allDoneMsg:
 		var ts []*item
 		for _, id := range msg {
@@ -231,12 +190,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			}
 		}
 		cmds := m.markDone(ts, true)
-		m.rebuild()
+		m.build()
 		return tea.Batch(append(cmds, ui.Toast(plural(len(ts), "comment", "done ✓")))...)
-	case failedMsg:
-		msg.undo()
-		m.rebuild()
-		return ui.Fail(msg.err)
 	case tea.KeyPressMsg:
 		if m.search.Typing() {
 			cmd, changed := m.search.Update(msg)
@@ -281,10 +236,12 @@ func (m *Model) partOf(g *group) bool {
 // conversations: a comment, or a thread with its replies.
 func (m *Model) build() {
 	keep := m.curKey() // before the rows stop matching the groups
-	ctx := newContext(m.me, m.acts)
+	m.me = m.store.Me.Data.Login
+	acts := m.store.Inbox.Data
+	ctx := newContext(m.me, acts)
 	byPR := map[string]*group{}
 	var order []string
-	for _, a := range m.acts {
+	for _, a := range acts {
 		g := byPR[a.PR.ID]
 		if g == nil {
 			g = &group{pr: a.PR}
@@ -318,7 +275,7 @@ func (m *Model) build() {
 		slices.SortStableFunc(g.convs, func(a, b conv) int { return b.latest.Compare(a.latest) })
 		m.groups = append(m.groups, *g)
 	}
-	m.rebuildKeeping(keep)
+	m.arrange(keep)
 }
 
 func later(a, b time.Time) time.Time {
@@ -328,11 +285,9 @@ func later(a, b time.Time) time.Time {
 	return a
 }
 
-func (m *Model) rebuild() { m.rebuildKeeping(m.curKey()) }
-
-// rebuildKeeping works out each item's status again (after a mark), then
+// arrange works out each item's status again (after a mark), then
 // the order of the pull requests and the rows.
-func (m *Model) rebuildKeeping(keep string) {
+func (m *Model) arrange(keep string) {
 	for gi := range m.groups {
 		g := &m.groups[gi]
 		g.latest = time.Time{}
@@ -565,7 +520,7 @@ func (m *Model) toggleViewed() tea.Cmd {
 		}
 	}
 	m.clearSel()
-	m.rebuild()
+	m.build()
 	return tea.Batch(append(cmds, ui.Toast(map[bool]string{true: plural(len(cmds), "👀 viewed", ""), false: "no longer viewed"}[on]))...)
 }
 
@@ -582,7 +537,7 @@ func (m *Model) toggleDone() tea.Cmd {
 	on := slices.ContainsFunc(ts, func(it *item) bool { return it.status != done })
 	cmds := m.markDone(ts, on)
 	m.clearSel()
-	m.rebuild()
+	m.build()
 	return tea.Batch(append(cmds, ui.Toast(map[bool]string{true: "✓ done", false: "back on your list"}[on]))...)
 }
 
@@ -594,7 +549,7 @@ func (m *Model) markDone(ts []*item, on bool) []tea.Cmd {
 		case it.Thread != nil:
 			if t := it.Thread; !resolved[t.ID] && t.IsResolved != on {
 				resolved[t.ID] = true
-				cmds = append(cmds, m.resolve(t, on))
+				cmds = append(cmds, m.resolve(it.PR.ID, t, on))
 			}
 		case it.mine:
 		default:
@@ -648,42 +603,15 @@ func plural(n int, noun, rest string) string {
 	return strings.TrimSpace(ui.Plural(n, noun) + " " + rest)
 }
 
-// react changes a reaction here at once, and on GitHub in the background.
 func (m *Model) react(it *item, r gh.Reaction, on bool) tea.Cmd {
-	set := func(it *item, on bool) {
-		it.Mine = slices.DeleteFunc(slices.Clone(it.Mine), func(x gh.Reaction) bool { return x == r })
-		if on {
-			it.Mine = append(it.Mine, r)
-		}
-	}
 	if it.Mine.Has(r) == on {
 		return nil
 	}
-	set(it, on)
-	id := it.ID
-	return func() tea.Msg {
-		if err := m.gh.React(id, r, on); err != nil {
-			return failedMsg{err, func() {
-				if x := m.find(id); x != nil {
-					set(x, !on)
-				}
-			}}
-		}
-		return nil
-	}
+	return m.store.React(it.PR.ID, it.ID, r, on, "")
 }
 
-// resolve resolves or reopens a review thread, here at once and on GitHub
-// in the background.
-func (m *Model) resolve(t *gh.Thread, on bool) tea.Cmd {
-	t.IsResolved = on
-	id := t.ID
-	return func() tea.Msg {
-		if err := m.gh.SetResolved(id, on); err != nil {
-			return failedMsg{err, func() { t.IsResolved = !on }}
-		}
-		return nil
-	}
+func (m *Model) resolve(pr string, t *gh.Thread, on bool) tea.Cmd {
+	return m.store.SetResolved(pr, t.ID, on, "")
 }
 
 func (m *Model) find(id string) *item {
@@ -703,7 +631,7 @@ func (m *Model) find(id string) *item {
 func (m *Model) open() tea.Cmd {
 	r := m.cur()
 	if r.item < 0 {
-		return ui.Push(pullrequest.New(m.gh, m.groups[r.group].pr))
+		return ui.Push(pullrequest.New(m.store, m.groups[r.group].pr))
 	}
 	e := m.curItem()
 	key := e.ID
@@ -713,7 +641,7 @@ func (m *Model) open() tea.Cmd {
 	case e.Kind == gh.ActReview:
 		key = "review:" + e.ID
 	}
-	return ui.Push(pullrequest.New(m.gh, e.PR).FocusComment(key, e.ID))
+	return ui.Push(pullrequest.New(m.store, e.PR).FocusComment(key, e.ID))
 }
 
 func (m *Model) reply() tea.Cmd {
@@ -729,7 +657,7 @@ func (m *Model) reply() tea.Cmd {
 			Title:   fmt.Sprintf("Reply on %s · %s:%d", where, t.Path, t.Line),
 			Context: ctx,
 			Actions: []ui.ComposeAction{{Key: ui.K.Write.Send, Label: "reply", Do: func(b string) tea.Cmd {
-				return m.write("reply posted", func() error { return m.gh.Reply(t.ID, b) })
+				return m.store.Reply(e.PR, t.ID, b, "reply posted")
 			}}},
 		})
 	}
@@ -743,7 +671,7 @@ func (m *Model) reply() tea.Cmd {
 		Title:   "Reply on " + where,
 		Initial: quote.String() + "\n",
 		Actions: []ui.ComposeAction{{Key: ui.K.Write.Send, Label: "comment", Do: func(b string) tea.Cmd {
-			return m.write("comment posted", func() error { return m.gh.Comment(e.PR.ID, b) })
+			return m.store.Comment(e.PR, b, "comment posted")
 		}}},
 	})
 }
@@ -755,17 +683,10 @@ func (m *Model) edit() tea.Cmd {
 		Title: fmt.Sprintf("Edit %s on %s#%d", ui.Whose(e.Yours, e.Author, "comment"), e.PR.Repo, e.PR.Number),
 		Text:  e.Body,
 		Save:  func(b string) error { return save(e.ID, b) },
-		Saved: func(b string) tea.Msg { return editedMsg{e.ID, b} },
+		Saved: func(b string) tea.Msg {
+			return tea.BatchMsg{m.store.SavedBody(e.PR.ID, e.ID, b), ui.Toast("✓ comment saved")}
+		},
 	})
-}
-
-func (m *Model) write(done string, f func() error) tea.Cmd {
-	return func() tea.Msg {
-		if err := f(); err != nil {
-			return ui.ToastMsg{Text: err.Error(), Err: true}
-		}
-		return changedMsg{done}
-	}
 }
 
 // ---- view ----
@@ -806,9 +727,9 @@ func (m *Model) View() *lipgloss.Layer {
 	}
 	var body string
 	switch {
-	case m.err != nil:
-		body = ui.Failed(m.err, w)
-	case m.reload.Loading && len(m.groups) == 0:
+	case m.store.Inbox.Err != nil && !m.store.Inbox.Has:
+		body = ui.Failed(m.store.Inbox.Err, w)
+	case m.store.Inbox.Loading() && len(m.groups) == 0:
 		body = strings.Join(ui.SkelTree(w, min(m.list.Height(), 16), m.listTop()), "\n")
 	case len(m.rows) == 0 && m.search.Query() != "":
 		body = "\n" + ui.Empty("nothing matches", w)
@@ -850,13 +771,13 @@ func (m *Model) header(w int) string {
 	legend := append(ui.Legend([]ui.Part{parts[2], parts[1], {N: n[done], Color: ui.Green, Label: "done"}}),
 		ui.S(fmt.Sprintf("   · %s across %s", plural(total, "comment", ""), plural(len(m.groups), "open PR", "")), ui.Dim))
 	right := ui.L(ui.S(map[bool]string{true: "T by pull request", false: "T by time"}[m.byTime]+" · "+map[bool]string{true: "H hide done", false: "H show done"}[m.showDone], ui.Dim))
-	if m.reload.Loading && len(m.groups) > 0 {
+	if m.store.Inbox.Loading() && len(m.groups) > 0 {
 		right = append(append(ui.Busy("refreshing"), ui.Gap(2)), right...)
 	}
 	if len(m.sel) > 0 {
 		right = ui.L(ui.S(plural(len(m.sel), "comment", "picked"), ui.FgS(ui.Magenta).Bold(true)), ui.S(" · v / x marks them", ui.Dim))
 	}
-	if m.reload.Loading && len(m.groups) == 0 { // the same panel, its contents still to come
+	if m.store.Inbox.Loading() && len(m.groups) == 0 { // the same panel, its contents still to come
 		block = [2]string{ui.SkelBar(mw, 1), ui.SkelBar(mw, 2)}
 		bar, label = ui.L(ui.Raw(ui.SkelBar(rw, 1))), nil
 		legend, right = ui.L(ui.Raw(ui.SkelText(rw*2/3, 2))), nil

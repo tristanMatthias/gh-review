@@ -9,7 +9,6 @@ import (
 	"image/color"
 	"slices"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -19,6 +18,7 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/pullrequest/conversation"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest/diff"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest/session"
+	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
@@ -76,8 +76,8 @@ type Model struct {
 	w, h   int
 }
 
-func New(c *gh.Client, pr gh.PullRequest) *Model {
-	s := session.New(c, pr)
+func New(st *store.Store, pr gh.PullRequest) *Model {
+	s := session.New(st, pr)
 	return &Model{s: s, conv: conversation.New(s), diff: diff.New(s), checks: checks.New(s)}
 }
 
@@ -94,7 +94,7 @@ var keys = append(ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, (*M
 		Doc: "Marks a draft pull request ready for review, or turns an open one back into a draft."},
 	{Key: ui.K.PR.Title, Help: "edit title", Icon: "🏷️", When: func(m *Model) bool { return m.s.Detail != nil && m.s.Detail.CanUpdate }, Do: func(m *Model) tea.Cmd { return m.s.EditTitle() },
 		Doc: "Edits the pull request's title. `ctrl+s` saves, `esc` cancels. To edit the description, press `e` on it in the [conversation](@pullrequest/conversation)."},
-	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the pull request.", Do: func(m *Model) tea.Cmd { return m.s.Load() }},
+	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the pull request.", Do: func(m *Model) tea.Cmd { return m.s.Refresh() }},
 	{Key: ui.K.App.Back, Help: "back", Icon: "🔙", Doc: "Goes back to where you opened it from.", Do: (*Model).back},
 }...)
 
@@ -126,11 +126,11 @@ func (m *Model) ShowFiles() *Model {
 	return m
 }
 
-func (m *Model) Init() tea.Cmd { return tea.Batch(m.s.Load(), m.s.LoadChecks()) }
+func (m *Model) Init() tea.Cmd { return m.s.Open() }
 
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	was := m.headerH()
-	cmd := m.update(msg)
+	cmd := tea.Batch(m.s.Update(msg), m.update(msg))
 	if m.headerH() != was {
 		m.SetSize(m.w, m.h)
 	}
@@ -169,54 +169,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 		m.goal = nil
 	}
 	switch msg := msg.(type) {
-	case session.LoadedMsg:
-		if msg.S != m.s {
-			return nil
-		}
-		m.s.Apply(msg)
-		if msg.Err != nil {
-			return ui.Fail(msg.Err)
-		}
-		return nil
-	case session.ChecksMsg:
-		if msg.S != m.s {
-			return nil
-		}
-		m.s.ApplyChecks(msg)
-		load, _ := m.checks.Update(msg) // the selected job's log
-		if checks.Running(m.s.Checks) { // follow them until they finish
-			return tea.Batch(load, tea.Tick(checks.Poll, func(time.Time) tea.Msg { return m.s.LoadChecks()() }))
-		}
-		return load
-	case checks.LogMsg, checks.JobsMsg:
-		cmd, _ := m.checks.Update(msg)
+	case store.ChangedMsg:
+		cmd, _ := m.checks.Update(msg) // the runs and the log it's waiting for
 		return cmd
-	case diff.WholeMsg:
-		if msg.S != m.s {
-			return nil
-		}
-		cmd, _ := m.diff.Update(msg)
-		return cmd
-	case ui.DescribedMsg: // a task ticked in its description, over this
-		if d := m.s.Detail; d != nil && msg.ID == m.s.PR.ID {
-			d.Body = msg.Body
-			m.s.Version++
-		}
-		return nil
-	case session.UndoMsg:
-		if msg.S != m.s {
-			return nil
-		}
-		msg.Undo()
-		return ui.Fail(msg.Err)
-	case session.MutatedMsg:
-		if msg.S != m.s {
-			return nil
-		}
-		if msg.ClearDrafts {
-			m.s.Drafts = nil
-		}
-		return tea.Batch(ui.Toast("✓ "+msg.Text), m.s.Load(), m.s.LoadChecks())
 	case session.JumpMsg:
 		m.show(1)
 		m.diff.Focus(msg.Path, msg.Line, msg.Side)
@@ -375,7 +330,7 @@ func (m *Model) View() *lipgloss.Layer {
 	root.AddLayers(bar.Layers(1, barY)...)
 	x := 1 + bar.Width()
 	var status ui.Line
-	if m.s.Loading {
+	if m.s.Loading() {
 		status = append(status, ui.Busy("syncing")...)
 	}
 	if n := len(m.s.Drafts); n > 0 {

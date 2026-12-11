@@ -13,6 +13,18 @@ import (
 // started, all of it, the oldest first, as a tour.
 var Features = []Feature{
 	{
+		ID: "store", In: "v0.13.3", PR: 54, At: "pullrequest/diff", Icon: "⚡",
+		Title: "No more waiting",
+		Text:  "A pull request you've had open opens at once, even offline, with the comments you hadn't sent. What you change shows everywhere straight away, and if GitHub says no, only that goes back, and you're told why.",
+		Clip: Clip{On: "acme/api#412", Show: "pr-header", Before: []Step{{Key: ui.K.Filter.Next}}, // to the open threads
+			Steps: []Step{
+				{Say: "two threads open", Hold: 1200 * time.Millisecond},
+				{Key: ui.K.Mark.Done, Say: "resolve one: it's done before GitHub answers", Busy: 1500 * time.Millisecond, Hold: 1500 * time.Millisecond},
+				{Key: ui.K.Mark.Done, Say: "the other, and GitHub says no: it goes back", Busy: 1500 * time.Millisecond, Hold: 2200 * time.Millisecond,
+					World: func(w *sim.World) { w.Refuse = "Resource not accessible by integration" }},
+			}},
+	},
+	{
 		ID: "reviewers", In: "v0.13.2", PR: 48, At: "pullrequest", Icon: "👀",
 		Title: "See who has reviewed",
 		Text:  "Everyone's answer is at the top of the pull request: `✗` wants changes, `✓` approved, `↻` approved before your last push, `◌` still to come.",

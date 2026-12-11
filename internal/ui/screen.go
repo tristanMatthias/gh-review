@@ -51,10 +51,6 @@ type (
 	}
 )
 
-// DescribedMsg says a pull request's description has changed, to screens
-// that have it.
-type DescribedMsg struct{ ID, Body string }
-
 func Push(s Screen) tea.Cmd { return Emit(PushMsg{s}) }
 func Pop() tea.Cmd          { return Emit(PopMsg{}) }
 func Toast(text string) tea.Cmd {
