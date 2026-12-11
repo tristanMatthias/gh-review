@@ -409,5 +409,9 @@ func (c *Client) JobLog(repo string, job int64) (string, error) {
 
 // RerunFailed re-runs the failed jobs of a workflow run.
 func (c *Client) RerunFailed(repo string, run int64) error {
-	return c.rest.Post(fmt.Sprintf("repos/%s/actions/runs/%d/rerun-failed-jobs", repo, run), nil, nil)
+	err := c.rest.Post(fmt.Sprintf("repos/%s/actions/runs/%d/rerun-failed-jobs", repo, run), nil, nil)
+	if err == nil {
+		c.wrote.Add(1)
+	}
+	return err
 }

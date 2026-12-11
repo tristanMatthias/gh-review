@@ -52,6 +52,8 @@ type Model struct {
 	ask      *ui.Asker      // a field to fill in, in front of everything
 	desc     *description   // the description being read, in front of everything
 	tasks    ui.TaskSaver
+	wrote    int64 // changes to GitHub that the pages know of, and marks
+	marked   int64
 	start    *gh.Ref // the pull request to open on
 	restart  bool    // quit to run the version just installed
 	// shimmering: a frame is on its way for the skeletons on screen
@@ -168,6 +170,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	_, cmd := m.handle(msg)
+	cmd = tea.Batch(cmd, m.changed())
 	cmd = tea.Batch(cmd, m.news.Check(m.calm(), ui.Route(m.top()), m.shows, m.w))
 	if m.w > 0 && m.body != m.bodyH() { // zen mode came or went
 		m.resize()
@@ -180,6 +183,22 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(cmd, ui.NextFrame())
 	}
 	return m, cmd
+}
+
+// changed tells every screen once something's been changed on GitHub: by
+// anything, as the client counts what it does, so nothing has to say so.
+func (m *Model) changed() tea.Cmd {
+	wrote, marked := m.gh.Wrote(), m.gh.Marked()
+	if wrote == m.wrote && marked == m.marked {
+		return nil
+	}
+	msg := ui.WroteMsg{Marks: wrote == m.wrote}
+	m.wrote, m.marked = wrote, marked
+	var cmds []tea.Cmd
+	for _, s := range m.screens() {
+		cmds = append(cmds, s.Update(msg))
+	}
+	return tea.Batch(cmds...)
 }
 
 func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {

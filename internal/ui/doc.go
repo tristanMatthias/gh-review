@@ -59,6 +59,7 @@
 //	Language     highlighted code, in the diff and in markdown   code.go
 //	Help         the ? overlay and the footer's key bar          help.go
 //	Toast        a message in the footer                         screen.go
+//	Reload       keeps what's loaded up to date                  reload.go
 //
 // A page is a Screen (screen.go): it lays its parts out on a Canvas as
 // layers, and takes keys through its Keymap and the mouse as ClickMsg and

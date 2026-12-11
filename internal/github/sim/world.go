@@ -74,6 +74,7 @@ type PR struct {
 	Mergeable             string // MERGEABLE, CONFLICTING, UNKNOWN
 	Checks                string // SUCCESS, FAILURE, PENDING, ERROR, "" (none)
 	ReviewRequested       bool   // the viewer is asked to review
+	wasRequested          bool   // and was until they did
 	ByTeam                bool   // through a team they're in, not by name
 	Asked                 []User // who else is asked to review
 	AskedTeams            []string
@@ -116,6 +117,9 @@ type World struct {
 	merges map[string]*PR
 	// Latency delays every response, to show loading states in recordings.
 	Latency time.Duration
+	// SearchLags has search go on finding what you've reviewed as waiting
+	// for you, as GitHub's does for a while.
+	SearchLags bool
 	// MergeTime is how much longer a merge takes, as it does on GitHub.
 	MergeTime time.Duration
 }

@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/cli/go-gh/v2/pkg/api"
 	"github.com/cli/go-gh/v2/pkg/browser"
@@ -28,6 +30,9 @@ type Client struct {
 	base   string          // of the REST API, for http
 	viewer func() (string, error)
 	name   func() (string, error)
+
+	wrote, marked atomic.Int64 // changes made so far
+	reviewed      sync.Map     // pull request ID → when you last did
 }
 
 func New() (*Client, error) {
@@ -149,6 +154,7 @@ func (c *Client) PullRequests() ([]PullRequest, error) {
 	for _, pr := range byID {
 		out = append(out, *pr)
 	}
+	c.settleReviewed(out)
 	slices.SortFunc(out, func(a, b PullRequest) int { return cmp.Or(b.UpdatedAt.Compare(a.UpdatedAt), cmp.Compare(a.ID, b.ID)) }) // ID: stable on ties
 	return out, nil
 }
@@ -325,7 +331,38 @@ func (c *Client) SubmitReview(prID string, event ReviewEvent, body string, draft
 		}
 		in.Threads = append(in.Threads, t)
 	}
-	return c.mutate(in)
+	c.reviewed.Store(prID, time.Now()) // before: lists load as soon as it's done
+	err := c.mutate(in)
+	if err != nil {
+		c.reviewed.Delete(prID)
+	}
+	return err
+}
+
+// searchLag is how long GitHub's search may go on finding a pull request by
+// what's no longer so. It's usually seconds.
+const searchLag = 2 * time.Minute
+
+// settleReviewed takes your review off what's asked of you on the pull
+// requests you've only just reviewed, which search may not have noticed. If
+// you've been asked again already, by name, it stays.
+func (c *Client) settleReviewed(prs []PullRequest) {
+	var wg sync.WaitGroup
+	for i := range prs {
+		pr := &prs[i]
+		at, ok := c.reviewed.Load(pr.ID)
+		if !ok || !pr.Roles.Has(RoleReviewer) || time.Since(at.(time.Time)) > searchLag {
+			continue
+		}
+		wg.Go(func() {
+			me, _ := c.Viewer()
+			rs, _ := c.Reviewers(pr.ID)
+			if !slices.ContainsFunc(rs, func(r Reviewer) bool { return !r.Team && r.Name == me && r.State == "" }) {
+				pr.Roles = pr.Roles&^(RoleReviewer|RoleDirect) | RoleInvolved
+			}
+		})
+	}
+	wg.Wait()
 }
 
 // SetDraft converts the pull request to a draft, or marks it ready for review.
@@ -358,8 +395,23 @@ func (c *Client) mutate(input any) error {
 		Type: reflect.TypeFor[mutationResult](),
 		Tag:  reflect.StructTag(fmt.Sprintf(`graphql:"%s(input: $input)"`, field)),
 	}})
-	return c.gql.Mutate(op, reflect.New(shape).Interface(), map[string]any{"input": input})
+	err := c.gql.Mutate(op, reflect.New(shape).Interface(), map[string]any{"input": input})
+	if err == nil {
+		switch input.(type) {
+		case AddReactionInput, RemoveReactionInput:
+			c.marked.Add(1)
+		case MarkFileAsViewedInput, UnmarkFileAsViewedInput: // only shown where it's done
+		default:
+			c.wrote.Add(1)
+		}
+	}
+	return err
 }
+
+// Wrote is how many changes have been made on GitHub, and Marked how many
+// of your reactions. When they go up, what's been loaded is out of date.
+func (c *Client) Wrote() int64  { return c.wrote.Load() }
+func (c *Client) Marked() int64 { return c.marked.Load() }
 
 // OpenInBrowser opens url in the user's browser. Tests replace it.
 var OpenInBrowser = func(url string) error { return browser.New("", io.Discard, io.Discard).Browse(url) }
