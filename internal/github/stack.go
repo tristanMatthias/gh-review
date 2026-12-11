@@ -6,12 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 
-	"github.com/cli/go-gh/v2/pkg/api"
+	"github.com/cli/go-gh/v2/pkg/auth"
 	graphql "github.com/cli/shurcooL-graphql"
 )
 
@@ -103,24 +104,9 @@ func (c *Client) mergeStacked(pr PullRequest, method MergeMethod, headline, body
 	if body != "" {
 		ask["commit_message"] = body
 	}
-	b, err := json.Marshal(ask)
-	if err != nil {
-		return false, err
-	}
-	var got struct {
-		Status  string
-		Details struct{ Message, UUID string }
-	}
 	path := fmt.Sprintf("repos/%s/pulls/%d/merge-async", pr.Repo, pr.Number)
-	if err := c.rest.Put(path, bytes.NewReader(b), &got); err != nil {
-		if he := (*api.HTTPError)(nil); errors.As(err, &he) && he.Message == "" {
-			switch he.StatusCode {
-			case http.StatusBadRequest:
-				return false, errors.New("GitHub says it, or one below it, isn't ready to merge")
-			case http.StatusConflict:
-				return false, errors.New("it's already being merged")
-			}
-		}
+	got, err := c.mergeCall(http.MethodPut, path, ask)
+	if err != nil {
 		return false, err
 	}
 	id := got.Details.UUID
@@ -131,12 +117,90 @@ func (c *Client) mergeStacked(pr PullRequest, method MergeMethod, headline, body
 		case "enqueued":
 			return true, nil
 		case "failed":
-			return false, errors.New("couldn't merge: " + got.Details.Message)
+			return false, errors.New(cmp.Or(got.Details.Message, "GitHub couldn't merge it, and didn't say why:\n"+got.raw))
 		}
 		time.Sleep(MergePoll)
-		if err := c.rest.Get(path+"/"+id, &got); err != nil {
-			return false, fmt.Errorf("the merge was asked for, but not how it went: %w", err)
+		if got, err = c.mergeCall(http.MethodGet, path+"/"+id, nil); err != nil {
+			return false, fmt.Errorf("the merge was asked for, but not how it went:\n%w", err)
 		}
 	}
 	return false, errors.New("GitHub is still merging it: refresh in a minute")
+}
+
+type mergeState struct {
+	Status  string
+	Details struct{ Message, UUID string }
+	raw     string
+}
+
+// mergeCall asks GitHub about a merge. Why it refuses isn't where its
+// errors usually are, so the whole answer is read for it.
+func (c *Client) mergeCall(method, path string, ask any) (mergeState, error) {
+	var got mergeState
+	var body io.Reader
+	if ask != nil {
+		b, err := json.Marshal(ask)
+		if err != nil {
+			return got, err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequest(method, c.base+path, body)
+	if err != nil {
+		return got, err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return got, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return got, err
+	}
+	got.raw = strings.TrimSpace(string(b))
+	parsed := json.Unmarshal(b, &got)
+	if resp.StatusCode >= 300 {
+		return got, refusal(resp.Status, got)
+	}
+	return got, parsed
+}
+
+// refusal is everything GitHub said about why not.
+func refusal(status string, got mergeState) error {
+	var said struct {
+		Message string
+		Errors  []json.RawMessage
+	}
+	_ = json.Unmarshal([]byte(got.raw), &said)
+	lines := []string{"GitHub said no (" + status + ")"}
+	for _, l := range []string{got.Details.Message, said.Message} {
+		if l != "" {
+			lines = append(lines, l)
+		}
+	}
+	for _, e := range said.Errors {
+		var one struct{ Message string }
+		if json.Unmarshal(e, &one) != nil || one.Message == "" {
+			one.Message = strings.Trim(string(e), `"`)
+		}
+		lines = append(lines, "• "+one.Message)
+	}
+	if len(lines) == 1 && got.raw != "" {
+		lines = append(lines, got.raw)
+	}
+	return errors.New(strings.Join(lines, "\n"))
+}
+
+func defaultHost() string { h, _ := auth.DefaultHost(); return h }
+
+// restBase is where host's REST API is, as gh has it.
+func restBase(host string) string {
+	switch {
+	case strings.EqualFold(host, "github.localhost"):
+		return "http://api.github.localhost/"
+	case auth.IsEnterprise(host):
+		return "https://" + host + "/api/v3/"
+	}
+	return "https://api." + auth.NormalizeHostname(host) + "/"
 }

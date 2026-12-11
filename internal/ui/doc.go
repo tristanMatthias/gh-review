@@ -36,7 +36,8 @@
 //	Empty, Failed  what a list shows with nothing, or an error   panel.go
 //	Search       a field that narrows a list as you type         search.go
 //	TextBox      the frame around every text field               textbox.go
-//	Composer     the box for writing comments and replies        composer.go
+//	Composer     the box for writing; Run works while it's open  composer.go
+//	Merging      two pipes of water running into one, animated   merging.go
 //	Confirm      a yes/no question                               confirm.go
 //	Ask          a one-line field in front of everything         ask.go
 //	Progress     a bar split between parts; Legend names them    progress.go

@@ -36,6 +36,7 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "--demo" {
 		w := sim.New()
 		w.Latency = 150 * time.Millisecond // enough to see loading states
+		w.MergeTime = 4 * time.Second
 		_ = os.Setenv("GH_REVIEW_NO_UPDATE_CHECK", "1")
 		_ = os.Setenv("GH_REVIEW_STATE_DIR", filepath.Join(os.TempDir(), "gh-review-demo"))
 		run(w.Client(), nil)

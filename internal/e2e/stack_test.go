@@ -51,7 +51,12 @@ func TestMergeStacked(t *testing.T) {
 	low.Mergeable = "CONFLICTING"
 	open(s)
 	s.Press("ctrl+s")
-	s.Contains("couldn't merge: #418 has conflicts")
+	s.Contains("That didn't work", "#418 has conflicts", "copy the error")
+	low.Mergeable = "MERGEABLE"
+	s.Press("enter", "ctrl+s") // it's still there to try again
+	s.Contains("✓ merged #419 and 1 below it")
+	s.Press("space")
+	s.Lacks("✓ merged #419 and 1 below it\n", "commit message")
 
 	s, low, high = start() // one comes back under it once you're looking
 	low.State = "CLOSED"
@@ -59,7 +64,16 @@ func TestMergeStacked(t *testing.T) {
 	low.State = "OPEN"
 	s.Press("ctrl+s")
 	s.Contains("its stack has changed")
+	s.Press("esc")
+	s.Lacks("That didn't work")
 	if low.State != "OPEN" || high.State != "OPEN" {
 		t.Error("merged what wasn't shown")
 	}
+
+	s, low, high = start() // all of a refusal, wherever GitHub puts it
+	low.State, high.Draft = "MERGED", false
+	open(s)
+	high.State = "CLOSED"
+	s.Press("ctrl+s")
+	s.Contains("GitHub said no (400", "#419 isn't open")
 }

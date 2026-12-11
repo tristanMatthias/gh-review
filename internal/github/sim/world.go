@@ -113,6 +113,8 @@ type World struct {
 	merges map[string]*PR
 	// Latency delays every response, to show loading states in recordings.
 	Latency time.Duration
+	// MergeTime is how much longer a merge takes, as it does on GitHub.
+	MergeTime time.Duration
 }
 
 // id hands out node IDs.

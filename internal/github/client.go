@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"io"
+	"net/http"
 	"net/url"
 	"os/exec"
 	"reflect"
@@ -23,6 +24,8 @@ type Client struct {
 	diff   *api.RESTClient
 	rest   *api.RESTClient // JSON, and job logs
 	raw    *api.RESTClient // files
+	http   *http.Client    // when the whole of an error is wanted
+	base   string          // of the REST API, for http
 	viewer func() (string, error)
 	name   func() (string, error)
 }
@@ -38,6 +41,10 @@ func New() (*Client, error) {
 // NewWithOptions builds a client from explicit options; tests pass a fake
 // Transport, AuthToken and Host so no gh config is needed.
 func NewWithOptions(opts api.ClientOptions) (*Client, error) {
+	plain, err := api.NewHTTPClient(opts)
+	if err != nil {
+		return nil, err
+	}
 	gql, err := api.NewGraphQLClient(opts)
 	if err != nil {
 		return nil, err
@@ -56,7 +63,7 @@ func NewWithOptions(opts api.ClientOptions) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Client{gql: gql, diff: diff, rest: rest, raw: raw}
+	c := &Client{gql: gql, diff: diff, rest: rest, raw: raw, http: plain, base: restBase(cmp.Or(opts.Host, defaultHost()))}
 	who := sync.OnceValues(func() (viewerQuery, error) {
 		var q viewerQuery
 		err := c.gql.Query("Viewer", &q, nil)
