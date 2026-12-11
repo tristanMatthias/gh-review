@@ -2,6 +2,7 @@ package backdrop
 
 import (
 	"image/color"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -123,16 +124,16 @@ func TestScenes(t *testing.T) {
 			w, h := size[0], size[1]
 			p := s.new(w, h*2)
 			a, b := make([]colorful.Color, w*h*2), make([]colorful.Color, w*h*2)
-			p.paint(a, moment{1000, 12, longAgo, longAgo})
+			p.paint(a, moment{t: 1000, hour: 12, nudge: longAgo, cheer: longAgo, hand: hand{0.5, 0.5, 0}})
 			for hour := 0.5; hour < 24 && w == 48; hour += 4.7 { // each time of day, and both kinds of news
-				p.paint(b, moment{1000 + hour, hour, hour / 10, hour / 5})
+				p.paint(b, moment{t: 1000 + hour, hour: hour, nudge: hour / 10, cheer: hour / 5, hand: hand{0.5, 0.5, 0}})
 				for i := range b {
 					if !b[i].IsValid() {
 						t.Fatalf("%s at %v: pixel %d is %v", s.ID, hour, i, b[i])
 					}
 				}
 			}
-			p.paint(b, moment{1001, 12, 0.5, 0.5})
+			p.paint(b, moment{t: 1001, hour: 12, nudge: 0.5, cheer: 0.5, hand: hand{0.5, 0.5, 0}})
 			moved := false
 			for i := range a {
 				if !a[i].IsValid() {
@@ -147,5 +148,33 @@ func TestScenes(t *testing.T) {
 				t.Errorf("%s: %d cells, want %d", s.ID, got, w*h)
 			}
 		}
+	}
+}
+
+// TestFireflies: they gather round the mouse, and go home once it's still.
+func TestFireflies(t *testing.T) {
+	c := newMeadow(96, 48).(*meadow)
+	px := make([]colorful.Color, 96*48)
+	near := func() (n int) {
+		for _, f := range c.things {
+			if math.Hypot(f.x-0.4, f.y-0.6) < 0.25 {
+				n++
+			}
+		}
+		return
+	}
+	at := 1000.0
+	run := func(still float64) int {
+		for range 80 {
+			at += 0.06
+			c.paint(px, moment{t: at, hour: 22, nudge: longAgo, cheer: longAgo, hand: hand{0.4, 0.6, still}})
+		}
+		return near()
+	}
+	alone := run(longAgo)
+	if got := run(0); got < alone*3/2 {
+		t.Errorf("%d near the mouse, %d without it", got, alone)
+	} else if after := run(longAgo); after >= got {
+		t.Errorf("%d still there after it stopped, of %d", after, got)
 	}
 }

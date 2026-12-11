@@ -141,7 +141,7 @@ var keys = ui.Keymap[*Model]{
 	{Key: ui.K.Mark.Done, Help: "dismiss", Icon: "✅", When: (*Model).hasCard, Do: (*Model).dismiss,
 		Doc: "Dismisses the card: you've seen it and there's nothing to do. It stays gone until something new happens on that pull request. `u` brings it back."},
 	{Key: ui.K.Updates.Backdrop, Help: "background", Icon: "🏞️", Do: (*Model).pickBackdrop, ShotThen: []string{"j", "enter"},
-		Doc: "Picks what moves behind the cards, and remembers; each shows as you move to it. An ocean, a sunlit canopy, rain on a city window, the aurora, a coral reef, a sea of clouds or a campfire. Auto changes with the time of day, and None saves a little battery. They notice things, too: try dismissing a card, or getting an approval."},
+		Doc: "Picks what moves behind the cards, and remembers; each shows as you move to it. An ocean, a sunlit canopy, rain on a city window, the aurora, a coral reef, a sea of clouds, a campfire, a meadow, the Sahara or the flooded Amazon. Auto changes with the time of day, and None saves a little battery. They notice things, too: try dismissing a card, or getting an approval. In the meadow, fireflies (butterflies by day) follow your mouse."},
 	{Key: ui.K.Updates.Releases, Help: "releases", Icon: "🎁", Do: func(*Model) tea.Cmd { return ui.Emit(ui.ReleasesMsg{}) }, ShotThen: []string{"enter"},
 		Doc: "Every release of gh-review and when it came out, with the one you're on selected. `enter` opens what's new in one: a clip of each new feature, then the rest as a list. The version in the corner opens it too, and after an update what's new comes up by itself."},
 	{Key: ui.K.Updates.Undo, Help: "undo", Icon: "↩️", When: func(m *Model) bool { return len(m.undo) > 0 }, Do: (*Model).undoDismiss, ShotSetup: []string{"x"},
@@ -480,6 +480,10 @@ func (m *Model) PR() (gh.PullRequest, bool) {
 
 // Repo is the project, linked from the credit under the cards.
 const Repo = "https://github.com/tristanMatthias/gh-review"
+
+// Hovers and Hover have the backdrop follow the mouse.
+func (m *Model) Hovers() bool   { return m.backdrop.Hovers() }
+func (m *Model) Hover(x, y int) { m.backdrop.Point(x, y) }
 
 func (m *Model) View() *lipgloss.Layer {
 	root := m.view()

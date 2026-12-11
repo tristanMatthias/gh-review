@@ -124,43 +124,6 @@ const (
 	cloudFloor   = -0.60
 )
 
-// air is the light at an hour.
-type air struct {
-	hour                 float64
-	zenith, horizon, sun rgb
-	shade                rgb     // the light on what the sun doesn't reach
-	high                 float64 // the sun's height, as a slope; the moon's, by night
-	night                float32
-}
-
-// airs are the hours that differ; between them the light is a mix.
-var airs = []air{
-	{0, rgb{0.006, 0.010, 0.030}, rgb{0.030, 0.045, 0.085}, rgb{0.20, 0.26, 0.38}, rgb{0.020, 0.030, 0.062}, 0.40, 1},
-	{4.6, rgb{0.008, 0.014, 0.042}, rgb{0.050, 0.055, 0.110}, rgb{0.18, 0.22, 0.34}, rgb{0.026, 0.034, 0.070}, 0.30, 1},
-	{5.6, rgb{0.040, 0.070, 0.190}, rgb{0.75, 0.30, 0.26}, rgb{1.00, 0.32, 0.20}, rgb{0.10, 0.10, 0.20}, 0.03, 0.3},
-	{6.8, rgb{0.090, 0.190, 0.420}, rgb{1.25, 0.66, 0.46}, rgb{2.10, 1.00, 0.60}, rgb{0.22, 0.24, 0.40}, 0.09, 0},
-	{9, rgb{0.100, 0.270, 0.640}, rgb{0.70, 0.88, 1.05}, rgb{2.10, 1.85, 1.50}, rgb{0.24, 0.36, 0.60}, 0.30, 0},
-	{15.5, rgb{0.085, 0.250, 0.640}, rgb{0.68, 0.88, 1.08}, rgb{2.15, 1.95, 1.65}, rgb{0.24, 0.36, 0.60}, 0.34, 0},
-	{17.3, rgb{0.090, 0.180, 0.420}, rgb{1.30, 0.74, 0.40}, rgb{2.50, 1.25, 0.55}, rgb{0.22, 0.23, 0.38}, 0.13, 0},
-	{18.6, rgb{0.055, 0.080, 0.230}, rgb{1.35, 0.42, 0.20}, rgb{1.90, 0.55, 0.22}, rgb{0.13, 0.11, 0.22}, 0.04, 0.1},
-	{19.8, rgb{0.014, 0.024, 0.075}, rgb{0.24, 0.10, 0.16}, rgb{0.30, 0.16, 0.22}, rgb{0.040, 0.045, 0.095}, 0.10, 0.8},
-	{21, rgb{0.006, 0.010, 0.030}, rgb{0.030, 0.045, 0.085}, rgb{0.20, 0.26, 0.38}, rgb{0.020, 0.030, 0.062}, 0.40, 1},
-	{24, rgb{0.006, 0.010, 0.030}, rgb{0.030, 0.045, 0.085}, rgb{0.20, 0.26, 0.38}, rgb{0.020, 0.030, 0.062}, 0.40, 1},
-}
-
-func airAt(hour float64) air {
-	for i := 1; i < len(airs); i++ {
-		a, b := airs[i-1], airs[i]
-		if hour > b.hour {
-			continue
-		}
-		f := smooth(a.hour, b.hour, hour)
-		g := float32(f)
-		return air{hour, mix(a.zenith, b.zenith, g), mix(a.horizon, b.horizon, g), mix(a.sun, b.sun, g), mix(a.shade, b.shade, g), a.high + (b.high-a.high)*f, lerp(a.night, b.night, g)}
-	}
-	return airs[0]
-}
-
 func newClouds(pw, ph int) painter {
 	c := &clouds{canvas: newCanvas(pw, ph)}
 	c.stars = c.starry(rand.New(rand.NewPCG(2, 12)), cloudHorizon)
@@ -209,7 +172,7 @@ func (c *clouds) paint(px []colorful.Color, m moment) {
 		}
 		for i := first; i < c.pw; i += by {
 			x := (float32(i) + 0.5) / ph
-			l := c.sky(x, y, sunX, sunY, t, &a, flare)
+			l := a.sky(x, cloudHorizon-y, sunX, cloudHorizon-sunY, ph, t, flare)
 			if down > 0.002 {
 				l = c.through(l, (x-float32(c.aspect)/2)*1.15, down, t, light, &a, bayer[j>>1&3][i>>1&3], flare, flash)
 			}
@@ -228,37 +191,6 @@ func (c *clouds) paint(px []colorful.Color, m moment) {
 	}
 	c.bloom(0.95, 20)
 	c.expose(px, 0.35)
-}
-
-// sky is the light from x, y with no low cloud in the way.
-func (c *clouds) sky(x, y, sunX, sunY, t float32, a *air, flare float32) rgb {
-	up := max(0, cloudHorizon-y)
-	dx, dy := x-sunX, y-sunY
-	d2 := dx*dx + dy*dy
-	low := exp32(-up * 9)
-	l := mix(a.zenith, a.horizon, low)
-	// the side with the sun is the warmer
-	l = l.add(a.sun.times((0.30*exp32(-d2*9) + 0.02*exp32(-d2*1.5)) * (1 - 0.6*a.night)))
-	// thin high cloud, combed out by the wind
-	if up > 0 {
-		far := 0.16 / (up + 0.10)
-		w := fbm((x-sunX)*far*2.2+t*0.004, far*9+(x-sunX)*far*1.3, 4)
-		wisp := smooth32(0.46, 0.85, w) * smooth32(0, 0.10, up)
-		l = mix(l, a.sun.times(0.42).add(a.horizon.times(0.35)), wisp*0.55)
-	}
-	if a.night > 0.5 { // the moon, with its seas
-		r := float32(0.030)
-		if d := sqrt32(d2); d < r+0.01 {
-			seas := 0.72 + 0.5*noise2(dx*70+3, dy*70)
-			l = mix(l, rgb{1.7, 1.75, 1.7}.times(seas*flare), clamp01((r-d)*float32(c.ph)+0.5))
-		}
-		l = l.add(rgb{0.10, 0.13, 0.19}.times(exp32(-d2 * 60)))
-		return l
-	}
-	if d2 < 0.0012 {
-		l = l.add(a.sun.times(14 * flare * min(1, (0.0012-d2)*2400)))
-	}
-	return l
 }
 
 // through is what's seen along a ray down into the clouds, over behind.

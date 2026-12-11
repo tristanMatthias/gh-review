@@ -1,7 +1,11 @@
 // Package backdrop is the moving pictures behind a screen: a sea, sunlight
-// through leaves. Each is a Scene in the Scenes table, drawn by a painter
+// through leaves, dunes going by. Each is a Scene in the Scenes table, drawn by a painter
 // in a file of its own; fading, timing, mixing with the terminal's
 // background and turning pixels into text are shared.
+//
+// They share their light and film (optics.go), randomness (noise.go), the
+// sky at each hour (sky.go), soft-edged drawing (brush.go) and birds
+// (wings.go).
 //
 // To add one, write a painter and add a row to Scenes: it's then in the
 // picker, remembered, and documented.
@@ -23,6 +27,7 @@ type Scene struct {
 	Icon     string
 	About    string                   // a few words, for the picker
 	Strength float64                  // how far from the background towards the picture, 0–1
+	Hover    bool                     // it follows the mouse: see Point
 	new      func(pw, ph int) painter // a painter for a screen of pw×ph pixels
 }
 
@@ -38,7 +43,16 @@ type moment struct {
 	hour float64 // of the day, with its fraction
 	// seconds since the last Nudge and Cheer, or long ago if never
 	nudge, cheer float64
+	hand         hand
 }
+
+// hand is where the mouse is, in heights of the screen from the top left,
+// and how long it's been still: longAgo if it's never been there.
+type hand struct{ x, y, still float64 }
+
+// here is how much the mouse is there, 0–1: it's forgotten when it stops,
+// as a terminal doesn't say when it has left.
+func (h hand) here() float64 { return 1 - smooth(6, 10, h.still) }
 
 // longAgo is a moment's nudge or cheer when there's been none.
 const longAgo = 1e6
@@ -54,6 +68,9 @@ const (
 	Reef     = "reef"
 	Clouds   = "clouds"
 	Campfire = "campfire"
+	Meadow   = "meadow"
+	Dunes    = "dunes"
+	Jungle   = "jungle"
 )
 
 // Scenes is every scene, as listed in the picker.
@@ -65,13 +82,16 @@ var Scenes = []Scene{
 	{ID: Reef, Name: "Reef", Icon: "🐠", About: "sunlight and fish on a coral reef", Strength: 0.6, new: newReef},
 	{ID: Clouds, Name: "Clouds", Icon: "⛅", About: "above the weather, at your time of day", Strength: 0.6, new: newClouds},
 	{ID: Campfire, Name: "Campfire", Icon: "🔥", About: "a fire in the woods, under the stars", Strength: 0.65, new: newCampfire},
+	{ID: Meadow, Name: "Meadow", Icon: "🌾", About: "long grass; at dusk, fireflies that follow your mouse", Strength: 0.65, Hover: true, new: newMeadow},
+	{ID: Dunes, Name: "Dunes", Icon: "🐪", About: "flying low over the Sahara, at your time of day", Strength: 0.6, new: newDunes},
+	{ID: Jungle, Name: "Jungle", Icon: "🦜", About: "drifting through the flooded Amazon, at your time of day", Strength: 0.65, new: newJungle},
 }
 
 // today is what Auto shows from each hour on.
 var today = []struct {
 	from int
 	id   string
-}{{0, Aurora}, {5, Clouds}, {8, Canopy}, {12, Reef}, {15, Ocean}, {17, Clouds}, {20, Campfire}, {22, Rain}}
+}{{0, Aurora}, {5, Clouds}, {7, Jungle}, {9, Canopy}, {11, Reef}, {13, Ocean}, {15, Dunes}, {18, Meadow}, {21, Campfire}, {23, Rain}}
 
 // At is the scene to show at an hour for id: id itself, unless it's Auto.
 func At(id string, hour int) string {
@@ -110,6 +130,8 @@ type Backdrop struct {
 	seen  time.Time // when the fade last moved
 
 	nudged, cheered time.Time
+	mouseX, mouseY  int
+	moved           time.Time // when the mouse last did
 
 	mu      sync.Mutex
 	w, h    int
@@ -124,6 +146,13 @@ func (b *Backdrop) Nudge() { b.nudged = ui.Now() }
 
 // Cheer is good news: a shooting star, fireworks, the sun coming out.
 func (b *Backdrop) Cheer() { b.cheered = ui.Now() }
+
+// Point says the mouse is over a cell of the screen. Scenes that follow it
+// see where it is on their next frame, so it costs nothing to call often.
+func (b *Backdrop) Point(x, y int) { b.mouseX, b.mouseY, b.moved = x, y, ui.Now() }
+
+// Hovers is whether what's showing follows the mouse.
+func (b *Backdrop) Hovers() bool { return b.scene.Hover }
 
 const fadeFor = 600 * time.Millisecond
 
@@ -211,6 +240,7 @@ func (b *Backdrop) View(w, h int) string {
 		t:     float64(now.UnixMilli()%(24*3_600_000)) / 1000,
 		hour:  float64(now.Hour()) + float64(now.Minute())/60,
 		nudge: since(b.nudged), cheer: since(b.cheered),
+		hand: hand{(float64(b.mouseX) + 0.5) / float64(h*2), (float64(b.mouseY) + 0.5) / float64(h), since(b.moved)},
 	}
 	work := func() string {
 		if len(b.px) != w*h*2 { // only one frame's worked out at a time

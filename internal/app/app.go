@@ -398,6 +398,26 @@ func (m *Model) askUpdate(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
+// Filter takes the mouse's moves out of a program's messages and tells the
+// screen, if it follows them. There are a great many, and a message redraws
+// everything.
+func Filter(model tea.Model, msg tea.Msg) tea.Msg {
+	move, ok := msg.(tea.MouseMotionMsg)
+	if !ok {
+		return msg
+	}
+	if m, ok := model.(*Model); ok {
+		if h, ok := m.top().(ui.Hoverer); ok && h.Hovers() {
+			y := move.Y
+			if !m.zen() {
+				y-- // the header
+			}
+			h.Hover(move.X, y)
+		}
+	}
+	return nil
+}
+
 // routeMouse resolves a screen coordinate to a zone via the compositor's hit
 // test and delivers it to the active screen with zone-local coordinates.
 func (m *Model) routeMouse(x, y, wheel int) tea.Cmd {
@@ -506,6 +526,9 @@ func (m *Model) View() tea.View {
 	v := tea.NewView(lipgloss.NewCanvas(m.w, m.h).Compose(m.comp).Render())
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
+	if h, ok := m.top().(ui.Hoverer); ok && h.Hovers() {
+		v.MouseMode = tea.MouseModeAllMotion
+	}
 	v.WindowTitle = "gh-review · " + m.top().Crumb()
 	return v
 }

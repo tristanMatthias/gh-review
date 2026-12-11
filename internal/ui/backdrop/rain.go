@@ -244,8 +244,6 @@ func (c *rain) fireworks(since float64) {
 	}
 }
 
-func frac(x float64) float64 { return x - math.Floor(x) }
-
 // fall works out where every drop is at t, and what they've wiped clear.
 func (c *rain) fall(t float64) {
 	clear(c.clear)

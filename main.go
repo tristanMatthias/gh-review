@@ -100,7 +100,7 @@ func run(client *gh.Client, start *gh.Ref, news *whatsnew.News) {
 	if start != nil {
 		m.Open(*start)
 	}
-	if _, err := tea.NewProgram(m).Run(); err != nil {
+	if _, err := tea.NewProgram(m, tea.WithFilter(app.Filter)).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
