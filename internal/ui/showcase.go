@@ -132,7 +132,12 @@ func (s *Showcase) View(w, h int) string {
 	if len(s.Slides) > 1 {
 		count = L(S(strconv.Itoa(s.at+1)+" of "+strconv.Itoa(len(s.Slides)), Dim))
 	}
-	out = append(out, Spread(L(S("✦ New", FgS(Teal).Bold(true))), count, inner, nil))
+	head := S("✦ New feature ✦", FgS(Teal).Bold(true))
+	if len(s.Slides) > 1 {
+		head.Text = "✦ New features ✦"
+	}
+	left := (inner - L(head).Width()) / 2
+	out = append(out, Spread(L(Gap(left), head), count, inner, nil))
 	put(L())
 
 	if clipH > 0 {

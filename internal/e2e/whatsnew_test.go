@@ -21,7 +21,7 @@ func TestWhatsNew(t *testing.T) {
 	s.Press("P")
 	s.Lacks("✦ New")
 	s.Press("enter")
-	s.Contains("✦ New", "1 of 3", "a clip of reviewers")
+	s.Contains("✦ New features ✦", "1 of 3", "a clip of reviewers")
 	s.Press("right")
 	s.Contains("2 of 3")
 	s.Press("left", "left")
@@ -58,6 +58,6 @@ func TestWhatsNewToANewcomer(t *testing.T) {
 	s := Start(t, t.TempDir())
 	s.App.WhatsNew(whatsnew.New(clips))
 	s.Press("P", "enter")
-	s.Contains("✦ New", "See who has reviewed")
+	s.Contains("✦ New feature ✦", "See who has reviewed")
 	s.Lacks("1 of")
 }
