@@ -39,6 +39,9 @@ func Route(s Screen) string {
 	return PkgOf(s)
 }
 
+// ReleasesMsg asks the app for the list of releases.
+type ReleasesMsg struct{}
+
 type (
 	PushMsg  struct{ Screen Screen }
 	PopMsg   struct{}

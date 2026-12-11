@@ -66,7 +66,8 @@ type Modal struct {
 	Body  []string // at Inner width
 	Keys  []Hint
 	Edge  color.Color
-	Width int // the most it may be; 64 if 0
+	Sheen bool // as a Panel's
+	Width int  // the most it may be; 64 if 0
 }
 
 // Hint is a key and what it does, in a modal's or panel's footer.
@@ -81,7 +82,7 @@ func Hints(hs ...Hint) Line {
 	return l
 }
 
-func (m Modal) panel() Panel { return Panel{Edge: m.Edge, PadX: 2, PadY: 1} }
+func (m Modal) panel() Panel { return Panel{Edge: m.Edge, Sheen: m.Sheen, PadX: 2, PadY: 1} }
 
 // Inner is the width body lines should be, on a screen w wide.
 func (m Modal) Inner(w int) int { return m.panel().Inner(min(w-4, cmpOr(m.Width, 64)+6)) }

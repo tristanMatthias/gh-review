@@ -134,9 +134,11 @@ func Clip(t uitest.TB, c whatsnew.Clip, dir string, w int) ui.Clip {
 		h = height
 	}
 	s.App.SetSize(w, h)
-	s.Press(ui.K.App.GoTo.Press()...)
-	s.Type(c.On)
-	s.Press(ui.K.Nav.Enter.Press()...)
+	if c.On != "" {
+		s.Press(ui.K.App.GoTo.Press()...)
+		s.Type(c.On)
+		s.Press(ui.K.Nav.Enter.Press()...)
+	}
 
 	r := recorder{s: s, clip: c}
 	for _, st := range c.Before {
@@ -196,6 +198,10 @@ func (r *recorder) roll(d time.Duration, st whatsnew.Step) {
 	key := ""
 	if len(st.Key) > 0 {
 		key = st.Key.Label()
+	}
+	tick := tick
+	if r.clip.Every > 0 {
+		tick = r.clip.Every
 	}
 	for ; d > 0; d -= tick {
 		lines := r.cut()

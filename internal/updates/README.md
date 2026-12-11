@@ -48,6 +48,7 @@ across as the terminal allows. Press `U` from anywhere to come back here.
 | 🔁 | [Re-run](#updates-re-run) | <kbd>^r</kbd> |
 | ✅ | [Dismiss](#updates-dismiss) | <kbd>x</kbd> |
 | 🏞️ | [Background](#updates-background) | <kbd>w</kbd> |
+| 🎁 | [Releases](#updates-releases) | <kbd>v</kbd> |
 | ↩️ | [Undo](#updates-undo) | <kbd>u</kbd> |
 | 🔄 | [Refresh](#updates-refresh) | <kbd>R</kbd> |
 | 🚪 | [Quit](#updates-quit) | <kbd>q</kbd> |
@@ -113,6 +114,16 @@ Picks what moves behind the cards, and remembers; each shows as you move to it. 
 ![Background](screenshots/updates-background.svg)
 
 <sub>From launch: <kbd>U</kbd> <kbd>w</kbd> <kbd>j</kbd> <kbd>⏎</kbd></sub>
+
+<a id="updates-releases"></a>
+
+### 🎁 Releases <kbd>v</kbd>
+
+Every release of gh-review and when it came out, with the one you're on selected. `enter` opens what's new in one: a clip of each new feature, then the rest as a list. The version in the corner opens it too, and after an update what's new comes up by itself.
+
+![Releases](screenshots/updates-releases.svg)
+
+<sub>From launch: <kbd>U</kbd> <kbd>v</kbd> <kbd>⏎</kbd></sub>
 
 <a id="updates-undo"></a>
 
