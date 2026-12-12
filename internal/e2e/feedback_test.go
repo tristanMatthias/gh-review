@@ -11,6 +11,7 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/feedback"
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/ui"
+	"github.com/tristanmatthias/gh-review/internal/ui/uitest"
 )
 
 const home = feedback.Repo
@@ -82,7 +83,10 @@ func TestFileABug(t *testing.T) {
 		}
 	}
 
-	s.Press(ui.K.Write.Send.Press()...) // send it
+	send := s.App.Update(uitest.Key(ui.K.Write.Send.Press()[0])) // send it: a spinner while it goes
+	s.Contains("Sending…", "Refresh loses my place")
+	s.Lacks("✓ filed")
+	s.Run(send)
 	is := s.World.IssueNumbered(home, 48)
 	if is == nil {
 		t.Fatalf("not filed:\n%s", s.View())
@@ -245,8 +249,12 @@ func TestBrowserWhenRefused(t *testing.T) {
 	if q := u.Query(); u.Path != "/"+home+"/issues/new" || q.Get("title") != "💡 Snooze a card" || !strings.Contains(q.Get("body"), "It'd let me rest.") || q.Get("labels") != "enhancement" {
 		t.Errorf("opened %s", (*to)[0])
 	}
+	s.Press("y")
+	if ts := s.Toasts(); !strings.Contains(strings.Join(ts, "|"), "copied the error") {
+		t.Errorf("toasts %q", ts)
+	}
 	s.Press("enter")
-	s.Contains("Snooze a card", "What would it let you do?")
+	s.Contains("💡 Submit an idea", "Snooze a card", "What would it let you do?")
 }
 
 // An error on screen is a bug to report: ! opens the box on it, with the

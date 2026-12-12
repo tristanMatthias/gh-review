@@ -13,21 +13,29 @@ import (
 // boxW is the most the box is across.
 const boxW = 84
 
+// views draw the box at each step.
+var views = map[step]func(*Box) string{
+	choosing: (*Box).cards,
+	writing:  (*Box).writing,
+	reading:  (*Box).reading,
+	sending:  (*Box).sending,
+	failed:   (*Box).failure,
+	sent:     (*Box).thanks,
+}
+
 // View draws the box for a screen w×h.
-func (b *Box) View() string {
-	m := ui.Modal{Width: boxW, Edge: ui.Blue}
-	inner := m.Inner(b.w)
-	room := max(8, b.h-2) // it's centred, a line off the top at least
-	switch b.step {
-	case choosing:
-		return b.cards()
-	case reading:
-		return b.reading(m, inner, room)
-	case sending:
-		return b.sending(m, inner, room)
-	}
-	m.Title = b.heading()
-	m.Body = b.form(inner, room-4-2-2) // the border and padding, the title, the keys
+func (b *Box) View() string { return views[b.step](b) }
+
+// frame is the box, how wide it is inside, and how tall it may be.
+func (b *Box) frame() (m ui.Modal, w, h int) {
+	m = ui.Modal{Width: boxW, Edge: ui.Blue, Title: b.heading()}
+	return m, m.Inner(b.w), max(8, b.h-2) // it's centred, a line off the top at least
+}
+
+// writing is the form.
+func (b *Box) writing() string {
+	m, w, h := b.frame()
+	m.Body = b.form(w, h-4-2-2) // the border and padding, the title, the keys
 	m.Keys = b.hints()
 	return m.Render(b.w)
 }
@@ -165,7 +173,8 @@ const readingTop = 7
 
 // reading is exactly what will be posted, as GitHub will show it, to look
 // over before it is.
-func (b *Box) reading(m ui.Modal, w, h int) string {
+func (b *Box) reading() string {
+	m, w, h := b.frame()
 	in := b.draft.Issue()
 	m.Edge = ui.Yellow
 	m.Title = ui.L(ui.S("👀 ", ui.Plain), ui.S("This is what will be posted", ui.Title), ui.S("  for anyone to see", ui.Dim))
@@ -188,28 +197,43 @@ func (b *Box) reading(m ui.Modal, w, h int) string {
 	return m.Render(b.w)
 }
 
-// sending is the water running while it's filed, then what became of it.
-func (b *Box) sending(m ui.Modal, w, h int) string {
-	m.Edge = b.send.Edge()
-	m.Title = ui.L(ui.S("✎ ", ui.FgS(ui.Yellow)), ui.S("Feedback", ui.Title), ui.S("  "+ui.Truncate(b.posting, w-12), ui.Soft))
-	var keys []ui.HelpItem
-	switch {
-	case b.send.Busy():
-		keys = []ui.HelpItem{{Key: ui.K.Nav.Cancel.Label(), Desc: "close, and let it carry on"}}
-	case b.send.Failed():
-		keys = []ui.HelpItem{{Key: ui.K.Nav.Enter.Label(), Desc: "back to it"}, {Key: ui.K.Feedback.Browser.Label(), Desc: "fill it in on GitHub"},
-			{Key: ui.K.App.CopyLink.Label(), Desc: "copy the error"}, {Key: ui.K.Nav.Cancel.Label(), Desc: "keep for later"}}
-	case b.send.Since() < stillFor:
-		keys = b.sentKeys()
-	default:
-		return b.thanks(m, w)
+// sending is a spinner while it's filed.
+func (b *Box) sending() string {
+	m, w, _ := b.frame()
+	m.Body = []string{
+		ui.L(ui.S(ui.Truncate(b.posting, w), ui.Plain)).Render(w, nil),
+		"",
+		ui.Busy("Sending…").Render(w, nil),
 	}
-	m.Body = b.send.Lines(w, h-4-2-6, float64(b.send.Since())/float64(stillFor), keys)
+	m.Keys = []ui.Hint{{Key: ui.K.Nav.Cancel.Label(), Label: "close, and let it carry on"}}
+	return m.Render(b.w)
+}
+
+// failure is all of why GitHub wouldn't take it, and what to do instead.
+func (b *Box) failure() string {
+	m, w, h := b.frame()
+	m.Edge = ui.Red
+	ui.ShowsError(b.err)
+	var lines []string
+	for _, l := range wrapped(strings.TrimSpace(b.err), w-4) { // less the pager's gutter and scrollbar
+		lines = append(lines, ui.L(ui.S(l, ui.Plain)).Render(w-4, nil))
+	}
+	b.errPage.SetLines(lines)
+	b.errPage.Resize(min(len(lines), max(4, h-4-2-2-2)))
+	m.Body = append([]string{ui.L(ui.S("✗ That didn't work", ui.FgS(ui.Red).Bold(true))).Render(w, nil), ""},
+		strings.Split(b.errPage.View(w), "\n")...)
+	m.Keys = []ui.Hint{{Key: ui.K.Nav.Enter.Label(), Label: "edit"}, {Key: ui.K.Feedback.Browser.Label(), Label: "fill it in on GitHub"},
+		{Key: ui.K.App.CopyLink.Label(), Label: "copy the error"}}
+	if b.errPage.Percent() < 100 || b.errPage.Offset() > 0 {
+		m.Keys = append(m.Keys, ui.Hint{Key: "j/k", Label: "scroll"})
+	}
+	m.Keys = append(m.Keys, ui.Hint{Key: ui.K.Nav.Cancel.Label(), Label: "keep for later"})
 	return m.Render(b.w)
 }
 
 // thanks is once it's filed.
-func (b *Box) thanks(m ui.Modal, w int) string {
+func (b *Box) thanks() string {
+	m, w, _ := b.frame()
 	is := b.filed
 	m.Edge = ui.Green
 	m.Title = ui.L(ui.S("✓ ", ui.FgS(ui.Green).Bold(true)), ui.S(fmt.Sprintf("Filed #%d", is.Number), ui.Title), ui.S("  thank you!", ui.Soft))
@@ -219,12 +243,6 @@ func (b *Box) thanks(m ui.Modal, w int) string {
 		"",
 		ui.L(ui.S("When someone answers, it shows in your Updates.", ui.Dim)).Render(w, nil),
 	}
-	for _, k := range b.sentKeys() {
-		m.Keys = append(m.Keys, ui.Hint{Key: k.Key, Label: k.Desc})
-	}
+	m.Keys = []ui.Hint{{Key: ui.K.App.CopyLink.Label(), Label: "copy the link"}, {Key: ui.K.App.Open.Label(), Label: "open it"}, {Key: ui.K.Nav.Cancel.Label(), Label: "close"}}
 	return m.Render(b.w)
-}
-
-func (b *Box) sentKeys() []ui.HelpItem {
-	return []ui.HelpItem{{Key: ui.K.App.CopyLink.Label(), Desc: "copy the link"}, {Key: ui.K.App.Open.Label(), Desc: "open it"}, {Key: ui.K.Nav.Cancel.Label(), Desc: "close"}}
 }

@@ -19,13 +19,15 @@ import (
 // like it. Tests make it 0, to look at once.
 var SearchAfter = 450 * time.Millisecond
 
-// stillFor is how long the water runs through once it's filed, before the
-// box says thank you.
-const stillFor = 1800 * time.Millisecond
-
 type (
-	searchMsg struct{ n int }    // the title has been still for a moment
-	filedMsg  struct{ gh.Issue } // it's on GitHub
+	searchMsg struct{ n int } // the title has been still for a moment
+	// filedMsg is how filing it went: what it is on GitHub, and what to do
+	// next, or why it isn't.
+	filedMsg struct {
+		is   gh.Issue
+		then tea.Cmd
+		err  error
+	}
 )
 
 // step is how far you've got.
@@ -35,7 +37,9 @@ const (
 	choosing step = iota // what kind it is: see cards.go
 	writing
 	reading // what will be posted, to look over
-	sending // and the rest: ui.Sending has it from here
+	sending // to GitHub, with a spinner
+	failed  // GitHub said no: all of why, and the browser instead
+	sent
 )
 
 // Box is the feedback box, in front of everything. Open it with Open, give
@@ -55,8 +59,9 @@ type Box struct {
 	found   *store.Query[[]gh.Issue]
 	preview *ui.MarkdownView // what will be posted, as GitHub will show it
 	page    ui.MarkdownPager
-	send    ui.Sending
-	posting string // the title of what's being sent
+	posting string   // the title of what's being sent
+	err     string   // all of why it couldn't be
+	errPage ui.Pager // of err
 	filed   gh.Issue
 	w, h    int
 }
@@ -70,14 +75,14 @@ func New(st *store.Store) *Box {
 
 // Open is whether it's showing; Busy whether it's sending, shown or not.
 func (b *Box) Open() bool { return b.open }
-func (b *Box) Busy() bool { return b.step == sending && b.send.Busy() }
+func (b *Box) Busy() bool { return b.step == sending }
 
 // Draft is what's written so far.
 func (b *Box) Draft() Draft { b.sync(); return b.draft }
 
 // Keep saves the draft for next time.
 func (b *Box) Keep() {
-	if b.step < sending || !b.send.Sent() {
+	if b.step != sent {
 		b.Draft().Save()
 	}
 }
@@ -111,7 +116,6 @@ func (b *Box) Report(about Snapshot) tea.Cmd {
 // choose shows the kinds, the draft's picked.
 func (b *Box) choose() {
 	b.open, b.step = true, choosing
-	b.send.Reset()
 	b.card = max(0, slices.IndexFunc(Kinds, func(k Kind) bool { return k.ID == b.draft.Of().ID }))
 }
 
@@ -133,12 +137,11 @@ func (b *Box) back() tea.Cmd {
 
 // start shows the draft, with focus on a part ("" for the first empty one).
 func (b *Box) start(focus string) tea.Cmd {
-	if b.step == sending && b.send.Busy() { // what's on its way shows
+	if b.step == sending { // what's on its way shows
 		b.open = true
 		return nil
 	}
 	b.open, b.step = true, writing
-	b.send.Reset()
 	b.title = ui.TextInput()
 	b.title.Prompt = ""
 	b.title.CharLimit = 200
@@ -295,11 +298,16 @@ var readKeys = slices.Concat(
 		{Key: ui.K.Nav.Cancel, Do: func(b *Box) tea.Cmd { b.step = writing; return b.focusOn(b.focus) }},
 	})
 
-var failedKeys = ui.Keymap[*Box]{
+var sendingKeys = ui.Keymap[*Box]{
+	{Key: ui.K.Nav.Cancel, Do: func(b *Box) tea.Cmd { b.open = false; return nil }}, // it carries on
+}
+
+var failedKeys = slices.Concat(ui.Keymap[*Box]{
 	{Key: ui.K.Nav.Enter, Do: func(b *Box) tea.Cmd { return b.start(b.focus) }},
 	{Key: ui.K.Feedback.Browser, Do: (*Box).browser},
+	{Key: ui.K.App.CopyLink, Do: func(b *Box) tea.Cmd { return ui.Copy(b.err, "📋 copied the error") }},
 	{Key: ui.K.Nav.Cancel, Do: (*Box).close},
-}
+}, ui.PagerKeys(func(b *Box) *ui.Pager { return &b.errPage }))
 
 var sentKeys = ui.Keymap[*Box]{
 	{Key: ui.K.App.CopyLink, Do: func(b *Box) tea.Cmd { return ui.CopyLink(b.filed.URL, fmt.Sprintf("#%d", b.filed.Number)) }},
@@ -308,14 +316,23 @@ var sentKeys = ui.Keymap[*Box]{
 	{Key: ui.K.Nav.Enter, Do: (*Box).close},
 }
 
+// stepKeys are the keys at each step but writing, where they're the box's
+// and then the part's with the keys.
+var stepKeys = map[step]ui.Keymap[*Box]{
+	choosing: cardKeys,
+	reading:  readKeys,
+	sending:  sendingKeys,
+	failed:   failedKeys,
+	sent:     sentKeys,
+}
+
 func (b *Box) close() tea.Cmd {
 	b.Keep()
 	b.open = false
 	switch {
-	case b.step == sending && b.send.Sent():
-		b.step = writing
-		b.send.Reset()
-	case b.step == sending && b.send.Busy(): // it carries on
+	case b.step == sent:
+		b.step = choosing
+	case b.step == sending: // it carries on
 	case !b.draft.Empty():
 		return ui.Toast("✎ kept for later: " + ui.K.App.Feedback.Label() + " to carry on")
 	}
@@ -405,13 +422,10 @@ func (b *Box) post() tea.Cmd {
 	in := b.draft.Issue()
 	file := b.store.FileIssue(Repo, in)
 	b.step, b.posting = sending, in.Title
-	return b.send.Start("filing it on "+Repo+"…", func() (string, tea.Cmd, error) {
+	return func() tea.Msg {
 		is, then, err := file()
-		if err != nil {
-			return "", nil, err
-		}
-		return fmt.Sprintf("filed #%d", is.Number), tea.Batch(then, ui.Emit(filedMsg{is})), nil
-	})
+		return filedMsg{is, then, err}
+	}
 }
 
 // browser opens GitHub's page for a new issue with this one filled in: for
@@ -431,17 +445,16 @@ func (b *Box) browser() tea.Cmd {
 
 // Update takes a message. Keys are only for it while it's open.
 func (b *Box) Update(msg tea.Msg) tea.Cmd {
-	if cmd, mine := b.send.Took(msg); mine {
-		if b.send.Failed() {
-			b.open = true // back, if it was closed, to try again
-		}
-		return cmd
-	}
 	switch msg := msg.(type) {
 	case filedMsg:
-		b.filed, b.draft = msg.Issue, Draft{Kind: b.draft.Kind}
+		if msg.err != nil {
+			b.step, b.err, b.errPage = failed, msg.err.Error(), ui.NewPager()
+			b.open = true // back, if it was closed, to try again
+			return nil
+		}
+		b.step, b.filed, b.draft = sent, msg.is, Draft{Kind: b.draft.Kind}
 		b.draft.Save()
-		return nil
+		return tea.Batch(ui.Toast(fmt.Sprintf("filed #%d", msg.is.Number)), msg.then)
 	case discardMsg:
 		b.draft = Draft{Kind: b.draft.Kind, About: b.draft.About}
 		b.draft.Save()
@@ -466,28 +479,11 @@ func (b *Box) Update(msg tea.Msg) tea.Cmd {
 }
 
 func (b *Box) key(k tea.KeyPressMsg) tea.Cmd {
-	switch {
-	case b.step == choosing:
-		cmd, _ := cardKeys.Handle(b, k)
-		return cmd
-	case b.step == reading:
-		if b.page.Typing() { // a search
-			return b.page.Update(k)
-		}
-		cmd, _ := readKeys.Handle(b, k)
-		return cmd
-	case b.step == sending && b.send.Busy():
-		if ui.K.Nav.Cancel.Matches(k) {
-			b.open = false // it carries on
-		}
-		return nil
-	case b.step == sending && b.send.Failed():
-		if cmd, ok := failedKeys.Handle(b, k); ok {
-			return cmd
-		}
-		return b.send.Key(k)
-	case b.step == sending:
-		cmd, _ := sentKeys.Handle(b, k)
+	if b.step == reading && b.page.Typing() { // a search
+		return b.page.Update(k)
+	}
+	if keys, ok := stepKeys[b.step]; ok {
+		cmd, _ := keys.Handle(b, k)
 		return cmd
 	}
 	if cmd, ok := boxKeys.Handle(b, k); ok {
