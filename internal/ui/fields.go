@@ -28,6 +28,9 @@ func TextInput() Input {
 	return t
 }
 
+// Area is a multi-line text field (see TextArea).
+type Area = textarea.Model
+
 // TextArea is a multi-line field.
 func TextArea() textarea.Model {
 	t := textarea.New()

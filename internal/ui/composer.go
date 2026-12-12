@@ -113,6 +113,10 @@ func ComposerInner(w int) int { return composerW(w) - 4 }
 // comes to Update.
 func (c *Composer) Waiting() bool { return c.stage == running }
 
+// Failed is whether an action didn't work, and Error is why.
+func (c *Composer) Failed() bool  { return c.Open && c.stage == failed }
+func (c *Composer) Error() string { return c.err }
+
 // start runs a's action behind the animation.
 func (c *Composer) start(a ComposeAction, body string) tea.Cmd {
 	c.run++
@@ -248,6 +252,7 @@ func (c *Composer) progress(w int) []string {
 	case finished:
 		water(Merging(w, true, float64(Now().Sub(c.since))/float64(finishedFor)), L(S("✓ "+c.says, FgS(Green).Bold(true))))
 	case failed:
+		ShowsError(c.err)
 		var lines []string
 		for _, p := range strings.Split(strings.TrimSpace(c.err), "\n") {
 			for _, l := range wrap(L(S(p, Plain)), w-4) { // the pager's gutter and scrollbar
@@ -258,7 +263,7 @@ func (c *Composer) progress(w int) []string {
 		c.view.SetLines(lines)
 		c.view.Resize(min(len(lines), max(4, c.h-len(c.req.Context)-12)))
 		parts = append(parts, strings.Split(c.view.View(w), "\n")...)
-		keys = append([]HelpItem{{Key: K.Nav.Open.Label(), Desc: "back to it"}, {Key: K.App.CopyLink.Label(), Desc: "copy the error"}}, keys...)
+		keys = append([]HelpItem{{Key: K.Nav.Open.Label(), Desc: "back to it"}, {Key: K.App.CopyLink.Label(), Desc: "copy the error"}, {Key: K.App.Feedback.Label(), Desc: "report it"}}, keys...)
 		if c.view.Percent() < 100 || c.view.Offset() > 0 {
 			keys = append(keys, HelpItem{Key: "j/k", Desc: "scroll"})
 		}

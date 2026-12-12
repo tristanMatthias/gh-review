@@ -109,8 +109,12 @@ func Center(box string, w, h, z int, id string) *lipgloss.Layer {
 // Empty is the line a list shows when there's nothing in it.
 func Empty(text string, w int) string { return L(S("  "+text, Dim)).Render(w, nil) }
 
-// Failed is the line a screen shows when it couldn't load.
-func Failed(err error, w int) string { return L(S("  ✗ "+err.Error(), FgS(Red))).Render(w, nil) }
+// Failed is the line a screen shows when it couldn't load, with the key
+// that reports it.
+func Failed(err error, w int) string {
+	ShowsError(err.Error())
+	return L(S("  ✗ "+err.Error(), FgS(Red)), S("  "+K.App.Feedback.Label()+" report this", Dim)).Render(w, nil)
+}
 
 // Divider is a vertical rule h lines tall, between side-by-side panes.
 func Divider(h int) string {

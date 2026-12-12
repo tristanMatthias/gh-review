@@ -37,11 +37,14 @@ type Store struct {
 	Me    *Query[Me]
 	PRs   *Query[[]gh.PullRequest] // the open ones you have a part in
 	Inbox *Query[[]gh.Inbox]       // the comments on them
+	Filed *Query[[]gh.Issue]       // the issues you've filed, and what's happened on them
 
 	prs   cache[*PR]
 	logs  cache[*Query[string]]
 	jobs  cache[*Query[[]gh.Job]]
 	files cache[*Query[string]]
+
+	searches cache[*Query[[]gh.Issue]] // for issues like one being written
 
 	tasks         ui.TaskSaver
 	wrote, marked int64 // the client's changes that have been dealt with
@@ -50,7 +53,7 @@ type Store struct {
 }
 
 func New(c *gh.Client) *Store {
-	return &Store{
+	s := &Store{
 		GH: c,
 		Me: query(0, func() (Me, error) {
 			login, err := c.Viewer()
@@ -65,7 +68,11 @@ func New(c *gh.Client) *Store {
 		logs:  cache[*Query[string]]{most: keepLogs},
 		jobs:  cache[*Query[[]gh.Job]]{most: keepJobs},
 		files: cache[*Query[string]]{most: keepFiles},
+
+		searches: cache[*Query[[]gh.Issue]]{most: keepSearches},
 	}
+	s.Filed = query(refreshEvery, s.filed(s.FiledIDs()))
+	return s
 }
 
 // ChangedMsg tells every screen that something here is different. Loaded is

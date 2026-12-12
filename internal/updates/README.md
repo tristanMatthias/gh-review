@@ -12,6 +12,7 @@ that you haven't dealt with yet, as big cards, newest first.
 | 👀 Review requested | someone asked for your review, with its size |
 | @ Mentioned | a comment mentions you |
 | 💬 New comments | comments you haven't read on a pull request you wrote or review |
+| 📣 Your feedback | someone replied to, labelled or closed an issue you filed with `!`; `⏎` reads it on GitHub |
 
 `⏎` opens the card where you'd act on it: a failure on its Checks tab at the
 error, a review request on its files, a comment in its conversation.
@@ -66,7 +67,7 @@ The globe's maps are NASA's: Blue Marble, Earth at Night, and the weather from [
 
 <!-- featured: Opens on what needs you: a failed job, an approval, a review request, as big cards. -->
 
-Everything on your pull requests that you haven't dealt with yet, as up to nine cards, newest first: CI that failed on your PR with the job and error that broke it, approvals and requests for changes with what the reviewer said, review requests with their size, mentions, and new comments. Reviews asked of a team you're in come last, after the ones that name you: to get someone's eyes on your own pull request, ask them by name. Each card's keys do its job, and a card goes once you've acted on it.
+Everything on your pull requests that you haven't dealt with yet, as up to nine cards, newest first: CI that failed on your PR with the job and error that broke it, approvals and requests for changes with what the reviewer said, review requests with their size, mentions, new comments, and answers to the feedback you've sent. Reviews asked of a team you're in come last, after the ones that name you: to get someone's eyes on your own pull request, ask them by name. Each card's keys do its job, and a card goes once you've acted on it.
 
 ![Updates](screenshots/updates.svg)
 

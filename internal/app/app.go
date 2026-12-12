@@ -5,11 +5,13 @@ package app
 
 import (
 	"strings"
+	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/tristanmatthias/gh-review/internal/feedback"
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
@@ -53,6 +55,7 @@ type Model struct {
 	pick     *ui.Picker     // a list to choose from, in front of everything
 	ask      *ui.Asker      // a field to fill in, in front of everything
 	desc     *description   // the description being read, in front of everything
+	box      *feedback.Box  // ! from anywhere
 	start    *gh.Ref        // the pull request to open on
 	restart  bool           // quit to run the version just installed
 	// shimmering: a frame is on its way for the skeletons on screen
@@ -71,10 +74,17 @@ type Model struct {
 	}
 	w, h int
 	body int // the height screens were last sized to
+
+	// for feedback: the last keys pressed, the colours the terminal can
+	// show, the last frame drawn, and the names of what's yours
+	keys    []string
+	profile string
+	frame   string
+	secrets atomic.Pointer[[]string]
 }
 
 func New(st *store.Store, pages ...Page) *Model {
-	m := &Model{store: st, gh: st.GH, pages: pages, stack: []ui.Screen{pages[0].Screen}, help: ui.NewHelp()}
+	m := &Model{store: st, gh: st.GH, pages: pages, stack: []ui.Screen{pages[0].Screen}, help: ui.NewHelp(), box: feedback.New(st)}
 	if p := update.ResumePage(); p > 0 && p < len(pages) { // back where you were before an update
 		m.page, m.stack = p, []ui.Screen{pages[p].Screen}
 	}
@@ -92,7 +102,7 @@ func (m *Model) top() ui.Screen { return m.stack[len(m.stack)-1] }
 
 // Every page loads up front so tab badges are live before you visit them.
 func (m *Model) Init() tea.Cmd {
-	cmds := []tea.Cmd{m.store.Me.Use(), checkUpdate, pollUpdates(), ui.Query()}
+	cmds := []tea.Cmd{m.store.Me.Use(), checkUpdate, pollUpdates(), ui.Query(), offerCrash()}
 	for _, p := range m.pages {
 		cmds = append(cmds, p.Screen.Init())
 	}
@@ -192,6 +202,12 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.w, m.h = msg.Width, msg.Height
 		m.resize()
 		return m, nil
+	case tea.ColorProfileMsg:
+		m.profile = msg.Profile.String()
+	case crashedMsg:
+		s := m.snapshot()
+		s.Crash, s.Error = &msg.Crash, ""
+		return m, m.box.Report(s)
 	case updateFoundMsg:
 		if m.zen() { // not now: it's found again in a few minutes
 			return m, nil
@@ -237,7 +253,12 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.found(msg)
 	case store.ChangedMsg:
 		m.described() // then on to every screen
+		names := m.private()
+		m.secrets.Store(&names)
 	case tea.PasteMsg:
+		if m.box.Open() {
+			return m, m.box.Update(msg)
+		}
 		if m.ask != nil {
 			return m, m.askUpdate(msg)
 		}
@@ -258,13 +279,11 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		m.lastKey = time.Now()
 		if ui.K.App.ForceQuit.Matches(msg) {
+			m.box.Keep()
 			return m, tea.Quit
 		}
 		if m.news.Open() {
 			return m, m.news.Update(msg, m.w)
-		}
-		if m.composer.Open {
-			return m, m.composer.Update(msg)
 		}
 		if c := m.confirm; c != nil { // modal: y or enter goes ahead, anything else cancels
 			m.confirm = nil
@@ -272,6 +291,15 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 				return m, c.Do
 			}
 			return m, nil
+		}
+		if m.box.Open() {
+			return m, m.box.Update(msg)
+		}
+		if m.composer.Failed() && ui.K.App.Feedback.Matches(msg) {
+			return m, m.report(m.composer.Error())
+		}
+		if m.composer.Open {
+			return m, m.composer.Update(msg)
 		}
 		if p := m.pick; p != nil {
 			cmd, done := p.Update(msg)
@@ -298,6 +326,10 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.top().Typing() {
 			return m, m.top().Update(msg)
+		}
+		m.pressed(msg)
+		if ui.K.App.Feedback.Matches(msg) {
+			return m, m.feedback()
 		}
 		if ui.K.App.Help.Matches(msg) {
 			m.help.Show()
@@ -329,6 +361,9 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.top().Update(msg)
 	case tea.MouseClickMsg:
+		if m.box.Open() && msg.Button == tea.MouseLeft {
+			return m, m.feedbackClick(msg)
+		}
 		if m.desc != nil && !m.composer.Open && msg.Button == tea.MouseLeft {
 			return m, m.descriptionClick(msg)
 		}
@@ -358,6 +393,7 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if m.composer.Open || m.composer.Waiting() {
 		cmds = append(cmds, m.composer.Update(msg))
 	}
+	cmds = append(cmds, m.box.Update(msg)) // what it's sending answers whenever it does
 	if m.ask != nil {
 		cmds = append(cmds, m.askUpdate(msg))
 	}
@@ -369,7 +405,7 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // modal is whether something in front of the screen has the keys.
 func (m *Model) modal() bool {
-	return m.composer.Open || m.confirm != nil || m.pick != nil || m.ask != nil || m.desc != nil || m.update.open || m.help.Open || m.news.Open()
+	return m.composer.Open || m.box.Open() || m.confirm != nil || m.pick != nil || m.ask != nil || m.desc != nil || m.update.open || m.help.Open || m.news.Open()
 }
 
 // handsOff is how long since a key before something may come up by itself.
@@ -377,7 +413,7 @@ const handsOff = 700 * time.Millisecond
 
 // calm is whether nothing would be interrupted.
 func (m *Model) calm() bool {
-	return m.w > 0 && !m.modal() && !m.composer.Waiting() && !m.zen() && !m.top().Typing()
+	return m.w > 0 && !m.modal() && !m.composer.Waiting() && !m.box.Busy() && !m.zen() && !m.top().Typing()
 }
 
 // shows is whether you're at a place: a route ("pullrequest", which all its
@@ -467,6 +503,7 @@ func (m *Model) bodyH() int {
 
 func (m *Model) resize() {
 	m.body = m.bodyH()
+	m.box.SetSize(m.w, m.h)
 	if m.desc != nil {
 		m.desc.SetSize(m.w, m.h)
 	}
@@ -516,6 +553,9 @@ func (m *Model) View() tea.View {
 	if m.composer.Open {
 		layers = append(layers, ui.Center(m.composer.View(m.w), m.w, m.h, 10, "composer"))
 	}
+	if m.box.Open() {
+		layers = append(layers, ui.Center(m.box.View(), m.w, m.h, 14, "feedback"))
+	}
 	if m.update.open {
 		layers = append(layers, ui.Center(updateView(&m.update, m.w, m.h), m.w, m.h, 30, "update"))
 	}
@@ -526,7 +566,8 @@ func (m *Model) View() tea.View {
 
 	canvas := lipgloss.NewCanvas(m.w, m.h).Compose(m.comp)
 	backdrop.Cut(canvas)
-	v := tea.NewView(canvas.Render())
+	m.frame = canvas.Render()
+	v := tea.NewView(m.frame)
 	v.AltScreen = true
 	v.MouseMode = tea.MouseModeCellMotion
 	if h, ok := m.top().(ui.Hoverer); ok && h.Hovers() {
@@ -603,17 +644,17 @@ func (m *Model) toastLine() ui.Line {
 	if m.toast.Text == "" {
 		return nil
 	}
-	st := ui.FgS(ui.Green)
-	if m.toast.Err {
-		st = ui.FgS(ui.Red)
+	if m.toast.Err { // with the key that reports it
+		ui.ShowsError(m.toast.Text)
+		return ui.L(ui.S(oneLine(m.toast.Text), ui.FgS(ui.Red)), ui.S(" "+ui.K.App.Feedback.Label()+" report ", ui.Dim))
 	}
-	return ui.L(ui.S(oneLine(m.toast.Text)+" ", st))
+	return ui.L(ui.S(oneLine(m.toast.Text)+" ", ui.FgS(ui.Green)))
 }
 
 func (m *Model) footer() string {
 	right := m.toastLine()
 	rw := min(right.Width(), m.w/2)
-	help := ui.HelpLine(append([]ui.HelpItem{{Key: ui.K.App.Help.Label(), Desc: "help"}}, ui.Bar(m.top().Help())...), m.w-rw-2)
+	help := ui.HelpLine(append([]ui.HelpItem{{Key: ui.K.App.Help.Label(), Desc: "help"}, {Key: ui.K.App.Feedback.Label(), Desc: "feedback"}}, ui.Bar(m.top().Help())...), m.w-rw-2)
 	left := append(ui.L(ui.Gap(1)), help...)
 	return left.Render(m.w-rw, ui.BgDark) + right.Render(rw, ui.BgDark)
 }
@@ -631,6 +672,7 @@ func (m *Model) helpSections() []ui.HelpSection {
 		ui.HelpItem{Key: ui.K.App.CopyLink.Label(), Desc: "copy link"},
 		ui.HelpItem{Key: ui.K.App.CopyBranch.Label(), Desc: "copy branch name"},
 		ui.HelpItem{Key: ui.K.App.Open.Label(), Desc: "open in browser"},
+		ui.HelpItem{Key: ui.K.App.Feedback.Label(), Desc: "feedback: a bug, an idea, a question"},
 		ui.HelpItem{Key: ui.K.App.Help.Label(), Desc: "this help"},
 		ui.HelpItem{Key: ui.K.App.ForceQuit.Label(), Desc: "quit"},
 	)

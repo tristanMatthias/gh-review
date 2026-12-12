@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/tristanmatthias/gh-review/internal/app"
+	"github.com/tristanmatthias/gh-review/internal/feedback"
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/github/sim"
 	"github.com/tristanmatthias/gh-review/internal/inbox"
@@ -49,6 +50,8 @@ func Start(t uitest.TB, stateDir string) *Session {
 	ui.Now = func() time.Time { return w.Now } // ages stay put across runs
 	updates.Pick = func(int) int { return 0 }  // the same greeting every run
 	backdrop.Still = true
+	feedback.SearchAfter = 0 // timers don't run here
+	app.System = func() (string, string, string) { return "darwin", "arm64", "Ghostty 1.2.3" }
 	gh.OpenInBrowser = func(string) error { return nil }
 	ui.Clipboard = func(string) error { return nil }
 	c := w.Client()

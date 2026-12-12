@@ -54,9 +54,10 @@ var (
 	TintYellow, EdgeYellow   = tone(0.09, 3), tone(0.45, 3)
 	TintBlue, EdgeBlue       = tone(0.09, 4), tone(0.45, 4)
 	TintMagenta, EdgeMagenta = tone(0.09, 5), tone(0.45, 5)
+	TintCyan, EdgeCyan       = tone(0.09, 6), tone(0.45, 6)
 	// Glows are a selected card's: a stronger wash.
-	GlowRed, GlowGreen, GlowYellow = tone(0.16, 1), tone(0.16, 2), tone(0.16, 3)
-	GlowBlue, GlowMagenta          = tone(0.16, 4), tone(0.16, 5)
+	GlowRed, GlowGreen, GlowYellow  = tone(0.16, 1), tone(0.16, 2), tone(0.16, 3)
+	GlowBlue, GlowMagenta, GlowCyan = tone(0.16, 4), tone(0.16, 5), tone(0.16, 6)
 )
 
 // A Tone is a colour mixed from the terminal's background: towards one of

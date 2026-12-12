@@ -49,7 +49,7 @@ func Advance() { frame.Add(1) }
 
 // BeginFrame starts a render; Animating then says whether it drew any
 // skeleton, so needs more frames.
-func BeginFrame()     { animating.Store(false) }
+func BeginFrame()     { animating.Store(false); onScreen.Store(nil) }
 func Animating() bool { return animating.Load() }
 
 // KeepAnimating asks for another frame after this one.

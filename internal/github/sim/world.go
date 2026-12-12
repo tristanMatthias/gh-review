@@ -110,6 +110,7 @@ type World struct {
 	Viewer User
 	Now    time.Time
 	PRs    []*PR
+	Issues []*Issue
 	nextID int
 	asked  map[string]int // query → times run
 	// Stacks are GitHub's own, by node ID from the bottom up; merges are the
@@ -126,6 +127,9 @@ type World struct {
 	Refuse, Down string
 	// MergeTime is how much longer a merge takes, as it does on GitHub.
 	MergeTime time.Duration
+	// Triage is whether the viewer may label issues they file. GitHub
+	// leaves the labels off, without a word, for whoever can't.
+	Triage bool
 }
 
 // id hands out node IDs.

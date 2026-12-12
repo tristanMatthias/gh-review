@@ -65,6 +65,9 @@ func CopyBranch(pr gh.PullRequest) tea.Cmd {
 	return copyText(pr.HeadRef, "🌿 copied branch "+pr.HeadRef)
 }
 
+// Copy copies text the same two ways, and says done.
+func Copy(text, done string) tea.Cmd { return copyText(text, done) }
+
 func copyText(text, done string) tea.Cmd {
 	return tea.Batch(tea.SetClipboard(text), func() tea.Msg {
 		_ = Clipboard(text) // OSC 52 may have done it; a missing tool isn't worth an error

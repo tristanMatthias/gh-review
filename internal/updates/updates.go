@@ -41,35 +41,59 @@ const (
 	reviewAsked
 	mentioned
 	comments
-	teamAsked // last, so cards dismissed before it was added stay dismissed
+	teamAsked // after the rest, so cards dismissed before one was added stay dismissed
+	answered  // an issue you filed: someone replied, labelled or closed it
 )
 
-// look is how a kind is drawn.
+// look is how a kind is drawn, and what ⏎ does on it.
 type look struct {
 	icon, label, legend string
 	fg                  color.Color
 	tint, edge, glow    color.Color
+	open                string
 }
 
 var looks = map[kind]look{
-	ciFailed:    {"✗", "CI FAILED", "CI failed", ui.Red, ui.TintRed, ui.EdgeRed, ui.GlowRed},
-	changes:     {"✎", "CHANGES REQUESTED", "changes requested", ui.Yellow, ui.TintYellow, ui.EdgeYellow, ui.GlowYellow},
-	approved:    {"✓", "APPROVED", "approved", ui.Green, ui.TintGreen, ui.EdgeGreen, ui.GlowGreen},
-	reviewAsked: {"👀", "REVIEW REQUESTED", "to review", ui.Blue, ui.TintBlue, ui.EdgeBlue, ui.GlowBlue},
-	teamAsked:   {"👥", "TEAM REVIEW REQUESTED", "for your team", ui.Teal, ui.BgRaised, ui.Border, ui.BgSelect},
-	mentioned:   {"@", "MENTIONED", "mentions", ui.Magenta, ui.TintMagenta, ui.EdgeMagenta, ui.GlowMagenta},
-	comments:    {"💬", "NEW COMMENTS", "new comments", ui.Magenta, ui.TintMagenta, ui.EdgeMagenta, ui.GlowMagenta},
+	ciFailed:    {"✗", "CI FAILED", "CI failed", ui.Red, ui.TintRed, ui.EdgeRed, ui.GlowRed, "open log"},
+	changes:     {"✎", "CHANGES REQUESTED", "changes requested", ui.Yellow, ui.TintYellow, ui.EdgeYellow, ui.GlowYellow, "open"},
+	approved:    {"✓", "APPROVED", "approved", ui.Green, ui.TintGreen, ui.EdgeGreen, ui.GlowGreen, "open"},
+	reviewAsked: {"👀", "REVIEW REQUESTED", "to review", ui.Blue, ui.TintBlue, ui.EdgeBlue, ui.GlowBlue, "review"},
+	teamAsked:   {"👥", "TEAM REVIEW REQUESTED", "for your team", ui.Teal, ui.BgRaised, ui.Border, ui.BgSelect, "review"},
+	mentioned:   {"@", "MENTIONED", "mentions", ui.Magenta, ui.TintMagenta, ui.EdgeMagenta, ui.GlowMagenta, "reply"},
+	comments:    {"💬", "NEW COMMENTS", "new comments", ui.Magenta, ui.TintMagenta, ui.EdgeMagenta, ui.GlowMagenta, "read"},
+	answered:    {"📣", "YOUR FEEDBACK", "on your feedback", ui.Cyan, ui.TintCyan, ui.EdgeCyan, ui.GlowCyan, "read on GitHub"},
 }
 
-// card is one update.
+// told is what someone did on an issue you filed, by what kind of thing
+// it was.
+var told = map[gh.EventKind]func(gh.IssueEvent) string{
+	gh.EventCommented: func(gh.IssueEvent) string { return " replied" },
+	gh.EventLabeled:   func(e gh.IssueEvent) string { return " labelled it " + e.Label },
+	gh.EventClosed: func(e gh.IssueEvent) string {
+		return cmp.Or(map[string]string{"COMPLETED": " closed it: done ✓", "NOT_PLANNED": " closed it: not planned", "DUPLICATE": " closed it: asked already"}[e.Reason], " closed it")
+	},
+	gh.EventReopened: func(gh.IssueEvent) string { return " opened it again" },
+}
+
+// card is one update: on a pull request, or on an issue you filed.
 type card struct {
 	kind  kind
 	pr    gh.PullRequest
+	issue *gh.Issue
+	event gh.IssueEvent // what happened on the issue
 	at    time.Time
 	who   string    // who did it
 	quote string    // what they said
 	n     int       // comments: how many
 	focus *gh.Inbox // mentioned, comments: the comment to open at
+}
+
+// about is what the card is about: its title, where it is, its link.
+func (c card) about() (title, where, branch, url string) {
+	if is := c.issue; is != nil {
+		return is.Title, is.Ref(), "yours", cmp.Or(c.event.URL, is.URL)
+	}
+	return c.pr.Title, fmt.Sprintf("%s#%d", c.pr.Repo, c.pr.Number), c.pr.HeadRef, c.pr.URL
 }
 
 // ciInfo is a failed run's first failure, loaded for its card.
@@ -83,7 +107,13 @@ type ciInfo struct {
 }
 
 // key names a card so dismissing it lasts until something new happens.
-func (c card) key() string { return fmt.Sprintf("%d:%s:%d", c.kind, c.pr.ID, c.at.Unix()) }
+func (c card) key() string {
+	id := c.pr.ID
+	if c.issue != nil {
+		id = c.issue.ID
+	}
+	return fmt.Sprintf("%d:%s:%d", c.kind, id, c.at.Unix())
+}
 
 // backdropSetting is the scene behind the cards, by ID; none saves a little
 // battery. seaSetting is what it was when the sea was the only one: whoever
@@ -92,6 +122,9 @@ var (
 	backdropSetting = statedir.Setting[string]{Key: "updates.backdrop"}
 	seaSetting      = statedir.Setting[bool]{Key: "updates.sea"}
 )
+
+// Background is the scene behind the cards, by ID: "ocean", "auto", "off".
+func Background() string { return showing() }
 
 func showing() string {
 	def := backdrop.Ocean
@@ -151,10 +184,12 @@ var keys = ui.Keymap[*Model]{
 }
 
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.store.Me.Use(), m.store.PRs.Use(), m.store.Inbox.Use())
+	return tea.Batch(m.store.Me.Use(), m.store.PRs.Use(), m.store.Inbox.Use(), m.store.Filed.Use())
 }
 
-func (m *Model) load() tea.Cmd { return tea.Batch(m.store.PRs.Refresh(), m.store.Inbox.Refresh()) }
+func (m *Model) load() tea.Cmd {
+	return tea.Batch(m.store.PRs.Refresh(), m.store.Inbox.Refresh(), m.store.Filed.Refresh())
+}
 
 // ready is whether there's everything the cards are made from.
 func (m *Model) ready() bool { return m.store.Me.Has && m.store.PRs.Has && m.store.Inbox.Has }
@@ -176,7 +211,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		me := m.store.Me.Data
-		all := build(me.Login, m.store.PRs.Data, m.store.Inbox.Data)
+		all := build(me.Login, m.store.PRs.Data, m.store.Inbox.Data, m.store.Filed.Data)
 		if m.hello != "" && newlyApproved(m.all, all) {
 			m.backdrop.Cheer()
 		}
@@ -215,10 +250,10 @@ func newlyApproved(was, now []card) bool {
 }
 
 // build makes the cards from your pull requests and the comments on them,
-// newest first. What a team of yours was asked to review comes after
-// everything that's for you: anyone on it could do it.
-func build(me string, prs []gh.PullRequest, feed []gh.Inbox) []card {
-	var out []card
+// and the issues you've filed, newest first. What a team of yours was asked
+// to review comes after everything that's for you: anyone on it could do it.
+func build(me string, prs []gh.PullRequest, feed []gh.Inbox, filed []gh.Issue) []card {
+	out := answers(me, filed)
 	latest := map[string]gh.Inbox{} // PR → its newest review with a verdict
 	unread := map[string][]gh.Inbox{}
 	for _, it := range feed {
@@ -286,6 +321,25 @@ func build(me string, prs []gh.PullRequest, feed []gh.Inbox) []card {
 	slices.SortStableFunc(out, func(a, b card) int {
 		return cmp.Or(team(a)-team(b), b.at.Compare(a.at), cmp.Compare(a.kind, b.kind))
 	})
+	return out
+}
+
+// answers are the cards for issues you've filed: the latest someone else
+// did on each, unless you've said something since.
+func answers(me string, filed []gh.Issue) []card {
+	var out []card
+	for i := range filed {
+		is := &filed[i]
+		for _, e := range slices.Backward(is.Events) { // newest first
+			if e.Actor == me && e.Kind == gh.EventCommented {
+				break // you've answered: it's dealt with
+			}
+			if _, ok := told[e.Kind]; ok && e.Actor != me && !e.IsBot {
+				out = append(out, card{kind: answered, issue: is, event: e, at: e.At, who: e.Actor, quote: firstLine(e.Body)})
+				break
+			}
+		}
+	}
 	return out
 }
 
@@ -361,6 +415,10 @@ func (m *Model) cur() card { return m.cards[m.sel] }
 
 func (m *Model) open() tea.Cmd {
 	c := m.cur()
+	if c.issue != nil { // it's on GitHub: there's nowhere here to read an issue
+		_, where, _, url := c.about()
+		return ui.OpenLink(url, where)
+	}
 	pr := pullrequest.New(m.store, c.pr)
 	switch c.kind {
 	case ciFailed:
@@ -455,22 +513,26 @@ func (m *Model) Help() []ui.HelpSection { return []ui.HelpSection{keys.Section(m
 func (m *Model) Shots() []ui.Shot {
 	return append([]ui.Shot{{Name: "updates", Title: "Updates", Icon: "✨", Pkg: ui.PkgOf(m),
 		Featured: "Opens on what needs you: a failed job, an approval, a review request, as big cards.",
-		Doc:      "Everything on your pull requests that you haven't dealt with yet, as up to nine cards, newest first: CI that failed on your PR with the job and error that broke it, approvals and requests for changes with what the reviewer said, review requests with their size, mentions, and new comments. Reviews asked of a team you're in come last, after the ones that name you: to get someone's eyes on your own pull request, ask them by name. Each card's keys do its job, and a card goes once you've acted on it."}},
+		Doc:      "Everything on your pull requests that you haven't dealt with yet, as up to nine cards, newest first: CI that failed on your PR with the job and error that broke it, approvals and requests for changes with what the reviewer said, review requests with their size, mentions, new comments, and answers to the feedback you've sent. Reviews asked of a team you're in come last, after the ones that name you: to get someone's eyes on your own pull request, ask them by name. Each card's keys do its job, and a card goes once you've acted on it."}},
 		keys.Shots(m)...)
 }
 func (m *Model) Claims() []ui.Key { return keys.Claims() }
 
-// Link is the selected card's pull request, for y and o.
+// Link is what the selected card is about, for y and o.
 func (m *Model) Link() (string, string) {
 	if !m.hasCard() {
 		return "", ""
 	}
+	if c := m.cur(); c.issue != nil {
+		_, where, _, url := c.about()
+		return url, where
+	}
 	return m.cur().pr.URL, "pull request"
 }
 
-// PR is the selected card's pull request.
+// PR is the selected card's pull request, if it's about one.
 func (m *Model) PR() (gh.PullRequest, bool) {
-	if !m.hasCard() {
+	if !m.hasCard() || m.cur().issue != nil {
 		return gh.PullRequest{}, false
 	}
 	return m.cur().pr, true
@@ -568,7 +630,7 @@ func (m *Model) header() (left, right string) {
 	}
 	title := ui.L(ui.S(fmt.Sprint(len(m.cards)), ui.FgS(ui.Blue).Bold(true)), ui.S(map[bool]string{true: " thing needs you", false: " things need you"}[len(m.cards) == 1], ui.Title))
 	var legend ui.Line
-	for _, k := range []kind{ciFailed, changes, approved, reviewAsked, mentioned, comments, teamAsked} {
+	for _, k := range []kind{ciFailed, changes, approved, reviewAsked, mentioned, comments, teamAsked, answered} {
 		if n[k] > 0 {
 			l := looks[k]
 			legend = append(legend, ui.S("● ", ui.FgS(l.fg)), ui.S(fmt.Sprint(n[k]), ui.Bold), ui.S(" "+l.legend+"   ", ui.Soft))
@@ -604,11 +666,16 @@ func (m *Model) renderCard(c card, sel bool, w int) string {
 	line := func(x ui.Line) string { return x.Render(in, bg) }
 
 	badge := ui.L(ui.Badge{Glyph: l.icon, Label: l.label, Color: l.fg}.Pill())
+	title, where, branch, _ := c.about()
+	age := ui.Age(c.at)
+	if ui.Ago(c.at) != "now" {
+		age = append(age, ui.S(" ago", ui.Dim))
+	}
 	lines := []string{
-		ui.Spread(badge, append(ui.Age(c.at), ui.S(" ago", ui.Dim)), in, bg),
+		ui.Spread(badge, age, in, bg),
 		ui.L().Render(in, bg),
-		line(ui.L(ui.S(ui.Truncate(c.pr.Title, in), ui.Title))),
-		line(ui.L(ui.S(fmt.Sprintf("%s#%d", c.pr.Repo, c.pr.Number), ui.FgS(ui.Teal)), ui.S("  "+c.pr.HeadRef, ui.Dim))),
+		line(ui.L(ui.S(ui.Truncate(title, in), ui.Title))),
+		line(ui.L(ui.S(where, ui.FgS(ui.Teal)), ui.S("  "+branch, ui.Dim))),
 	}
 	lines = append(lines, m.what(c, in, bg)...)
 	for len(lines) < cardH-3 {
@@ -664,14 +731,15 @@ func (m *Model) what(c card, w int, bg color.Color) []string {
 		return []string{append(line, ui.S("  ·  "+ui.Plural(c.pr.Files, "file"), ui.Dim)).Render(w, bg)}
 	case mentioned:
 		return []string{ui.L(who, ui.S(" mentioned you", ui.Dim)).Render(w, bg), quote(c.quote)}
+	case answered:
+		return []string{ui.L(who, ui.S(told[c.event.Kind](c.event), ui.Dim)).Render(w, bg), quote(c.quote)}
 	}
 	return []string{ui.L(ui.S(ui.Plural(c.n, "new comment"), ui.Bold), ui.S("  ·  latest from ", ui.Dim), who).Render(w, bg), quote(c.quote)}
 }
 
 // hints are the selected card's keys.
 func (m *Model) hints(c card) ui.Line {
-	open := map[kind]string{ciFailed: "open log", reviewAsked: "review", teamAsked: "review", mentioned: "reply", comments: "read", approved: "open", changes: "open"}[c.kind]
-	hs := []ui.Hint{{Key: "⏎", Label: open}}
+	hs := []ui.Hint{{Key: "⏎", Label: looks[c.kind].open}}
 	if m.canRerun() {
 		hs = append(hs, ui.Hint{Key: "^r", Label: "re-run"})
 	}

@@ -4,6 +4,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/tristanmatthias/gh-review/internal/feedback"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/update"
 )
@@ -17,10 +18,15 @@ func (r Root) SetSize(w, h int)           { r.Model.Update(tea.WindowSizeMsg{Wid
 func (r Root) View() *lipgloss.Layer      { return lipgloss.NewLayer(r.Model.View().Content) }
 func (r Root) Help() []ui.HelpSection     { return r.helpSections() }
 func (r Root) Crumb() string              { return r.top().Crumb() }
-func (r Root) Typing() bool               { return r.top().Typing() || r.composer.Open || r.ask != nil }
+func (r Root) Typing() bool {
+	return r.top().Typing() || r.composer.Open || r.ask != nil || r.box.Open()
+}
 
 // Top is the screen currently shown.
 func (r Root) Top() ui.Screen { return r.top() }
+
+// Box is the feedback box.
+func (r Root) Box() *feedback.Box { return r.box }
 
 // Depth is how many screens are stacked on the current page.
 func (r Root) Depth() int { return len(r.stack) }
@@ -28,6 +34,8 @@ func (r Root) Depth() int { return len(r.stack) }
 // Overlay names the modal open over the screen, if any.
 func (r Root) Overlay() string {
 	switch {
+	case r.box.Open():
+		return "feedback"
 	case r.composer.Open:
 		return "composer"
 	case r.ask != nil:
@@ -69,6 +77,9 @@ func (r Root) Shots() []ui.Shot {
 		{Name: "open-link", Title: "Open a link", Icon: "🎫", KeyLabel: ui.K.App.GoTo.Label(), Pkg: "app", Keys: ui.K.App.GoTo.Press(), Type: "acme/api#412",
 			Featured: "Paste any link, anywhere: a pull request, a comment, a line of code or of a failing log. It opens right there.",
 			Doc:      "Opens what a link goes to, at the exact spot: a pull request, a comment, thread or review, a file or line of the diff, or a workflow run, job, step or line of its log. Whatever `y` copies, this opens, and so do links copied from GitHub. You don't need the key: paste the link on any screen. `O` gives you a field to type in. It finds the link in the middle of a pasted message, and also takes Graphite's links and `owner/repo#12`. `gh review <link>` starts there."},
+		{Name: "feedback", Title: "Feedback", Icon: "📣", KeyLabel: ui.K.App.Feedback.Label(), Pkg: "feedback", Keys: append(ui.K.App.Feedback.Press(), ui.K.Nav.Enter.Press()...), Type: "The diff jumps to the top",
+			Featured: "Found a bug, or had an idea? Press ! and tell us, from wherever you are.",
+			Doc:      "Files a bug, an idea or a question on gh-review, from any screen: pick which from the cards it opens on, and its form opens. As you write the title it finds issues like yours, to 👍 instead. `ctrl+s` shows exactly what will be posted, and what goes with it: never anything that could name your work, unless you tick it. `esc` keeps it for later. With an error on screen, `!` reports it."},
 		{Name: "update-available", Title: "Updates", Icon: "⬆️", Pkg: "app", Msg: updateFoundMsg{demoRelease},
 			Doc: "When a new version is released, its notes open on launch: `u` upgrades in place, `s` skips that version, `esc` asks again next time. `gh review update` does the same from the shell."},
 	}
