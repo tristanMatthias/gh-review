@@ -2,7 +2,8 @@
 # 📣 Feedback
 
 `!` from anywhere opens a box to tell us about a bug, an idea or a
-question. It's filed as an issue on
+question: pick which from its cards (`hjkl` and `enter`, `1`-`4`, or a
+click), and it asks what that kind needs. It's filed as an issue on
 [gh-review](https://github.com/tristanMatthias/gh-review/issues), under your
 name, for anyone to see.
 
@@ -15,7 +16,7 @@ name, for anyone to see.
 
 While you write the title, it looks for issues like yours. `+` 👍s one
 instead of filing it again, and `o` opens it. `ctrl+s` shows you exactly
-what will be posted, and `ctrl+s` again sends it.
+what will be posted, as it will look on GitHub, and `ctrl+s` again sends it.
 
 **What goes with it.** Your pull requests are often private work, so
 nothing that could name one goes unless you tick it:
@@ -28,7 +29,8 @@ nothing that could name one goes unless you tick it:
 
 It all goes at the end of the issue, folded away.
 
-`esc` keeps what you've written for later, even if you quit. If it can't be
+`esc` goes back to the cards, and again closes the box. What you've written
+is kept for later, even if you quit, and `!` opens straight on it. If it can't be
 filed from here (you're offline, or GitHub says no), `b` opens it on GitHub
 with everything filled in. Once it's filed, `y` copies its link and `o` opens
 it, and when someone answers, labels or closes it, it shows in
@@ -42,7 +44,7 @@ time it starts.
 
 ![Feedback](screenshots/feedback.svg)
 
-<sub>From launch: <kbd>P</kbd> <kbd>!</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>!</kbd> <kbd>⏎</kbd></sub>
 
 ## Features
 
@@ -56,8 +58,8 @@ time it starts.
 
 <!-- featured: Found a bug, or had an idea? Press ! and tell us, from wherever you are. -->
 
-Files a bug, an idea or a question on gh-review, from any screen. As you write the title it finds issues like yours, to 👍 instead. `ctrl+s` shows exactly what will be posted, and what goes with it: never anything that could name your work, unless you tick it. `esc` keeps it for later. With an error on screen, `!` reports it.
+Files a bug, an idea or a question on gh-review, from any screen: pick which from the cards it opens on, and its form opens. As you write the title it finds issues like yours, to 👍 instead. `ctrl+s` shows exactly what will be posted, and what goes with it: never anything that could name your work, unless you tick it. `esc` keeps it for later. With an error on screen, `!` reports it.
 
 ![Feedback](screenshots/feedback.svg)
 
-<sub>From launch: <kbd>P</kbd> <kbd>!</kbd></sub>
+<sub>From launch: <kbd>P</kbd> <kbd>!</kbd> <kbd>⏎</kbd></sub>
