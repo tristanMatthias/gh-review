@@ -39,6 +39,18 @@ func (m *Model) report(err string) tea.Cmd {
 	return m.box.Report(s)
 }
 
+// feedbackClick gives the box a click on it, where on it it was.
+func (m *Model) feedbackClick(msg tea.MouseClickMsg) tea.Cmd {
+	if m.comp == nil {
+		return nil
+	}
+	hit := m.comp.Hit(msg.X, msg.Y)
+	if hit.ID() != "feedback" {
+		return nil
+	}
+	return m.box.Click(msg.X-hit.Bounds().Min.X, msg.Y-hit.Bounds().Min.Y)
+}
+
 // offerCrash asks, at launch, to tell us about the last crash, if there was
 // one it hasn't asked about.
 func offerCrash() tea.Cmd {

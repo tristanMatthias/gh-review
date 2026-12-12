@@ -19,36 +19,23 @@ func (b *Box) View() string {
 	inner := m.Inner(b.w)
 	room := max(8, b.h-2) // it's centred, a line off the top at least
 	switch b.step {
+	case choosing:
+		return b.cards()
 	case reading:
 		return b.reading(m, inner, room)
 	case sending:
 		return b.sending(m, inner, room)
 	}
-	m.Title = b.heading(inner)
+	m.Title = b.heading()
 	m.Body = b.form(inner, room-4-2-2) // the border and padding, the title, the keys
 	m.Keys = b.hints()
 	return m.Render(b.w)
 }
 
-// heading is the title, with what kind it is beside it.
-func (b *Box) heading(w int) ui.Line {
-	title := ui.L(ui.S("✎ ", ui.FgS(ui.Yellow)), ui.S("Feedback", ui.Title))
-	var kinds ui.Line
-	for _, k := range Kinds {
-		st := ui.Soft
-		if k.ID == b.draft.Of().ID {
-			st = ui.Title.Background(ui.BgSelect)
-			if b.focus == "kind" {
-				st = ui.FgS(ui.Bg).Background(ui.Blue).Bold(true)
-			}
-		}
-		kinds = append(kinds, ui.Gap(1), ui.S(" "+k.Icon+" "+k.Name+" ", st))
-	}
-	if title.Width()+kinds.Width() > w { // narrow: only the one it is
-		k := b.draft.Of()
-		kinds = ui.L(ui.S(" ← "+k.Icon+" "+k.Name+" → ", ui.Title.Background(ui.BgSelect)))
-	}
-	return ui.L(ui.Raw(ui.Spread(title, kinds, w, nil)))
+// heading is the title: what you're writing.
+func (b *Box) heading() ui.Line {
+	k := b.draft.Of()
+	return ui.L(ui.S(k.Icon+" ", ui.Plain), ui.S(k.Heading, ui.Title))
 }
 
 // form is everything to fill in, in about h lines: the field with the keys
@@ -168,7 +155,7 @@ func (b *Box) hints() []ui.Hint {
 	return append(hs,
 		ui.Hint{Key: ui.K.Feedback.Next.Label(), Label: "next"},
 		ui.Hint{Key: ui.K.Write.Send.Label(), Label: "look it over"},
-		ui.Hint{Key: ui.K.Nav.Cancel.Label(), Label: "keep for later"})
+		ui.Hint{Key: ui.K.Nav.Cancel.Label(), Label: "back"})
 }
 
 // reading is exactly what will be posted, to look over before it is.

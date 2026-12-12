@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/tristanmatthias/gh-review/internal/feedback"
@@ -23,9 +24,16 @@ func browsed(t *testing.T) *[]string {
 	return &to
 }
 
+// open opens the box on the cards and picks the nth kind, from 1.
+func open(s *Session, n string) {
+	s.Press(ui.K.App.Feedback.Press()...)
+	s.Contains("What would you like to tell us?")
+	s.Press(n)
+}
+
 // write fills in a bug.
 func write(s *Session, title, happened, expected string) {
-	s.Press(ui.K.App.Feedback.Press()...)
+	open(s, "1")
 	s.Type(title)
 	pastTitle(s)
 	s.Type(happened)
@@ -60,7 +68,7 @@ func TestFileABug(t *testing.T) {
 	s.Press("P", "enter") // a pull request of yours: acme/api#412
 	s.Contains("Add rate limiting")
 	write(s, "Refresh loses my place", "I pressed R and the diff went back to the top.", "It stays where I was.")
-	s.Contains("Feedback", "Refresh loses my place", "☐ the pull request")
+	s.Contains("Submit a bug", "Refresh loses my place", "☐ the pull request")
 
 	s.Press(ui.K.Write.Send.Press()...) // look it over
 	s.Contains("This is what will be posted", "🐛 Refresh loses my place", "### What happened?")
@@ -131,7 +139,7 @@ func TestTickToShare(t *testing.T) {
 func TestAlreadyAsked(t *testing.T) {
 	s := Start(t, t.TempDir())
 	to := browsed(t)
-	s.Press(ui.K.App.Feedback.Press()...)
+	open(s, "1")
 	s.Type("The diff jumps to the top")
 	s.Contains("Asked already?", "#31 Diff jumps back to the top after a refresh", "👍 3")
 	s.Press("tab", "+")
@@ -147,28 +155,69 @@ func TestAlreadyAsked(t *testing.T) {
 	s.Contains("👍 3")
 }
 
-// esc keeps what you've written: open it again and it's there, and so it is
-// the next time gh-review starts.
+// ! opens on what you can send, as cards: pick one with the keys, a
+// number or the mouse, and its form opens, under a title of its own. esc
+// goes back to the cards, and esc again closes the box.
+func TestPickAKind(t *testing.T) {
+	s := Start(t, t.TempDir())
+	s.Press(ui.K.App.Feedback.Press()...)
+	s.Contains("What would you like to tell us?", "🐛 Bug", "Something's broken", "💡 Idea", "❓ Question", "💬 Other")
+	s.Lacks("What happened?", "Submit")
+	s.Press("l", "enter")
+	s.Contains("💡 Submit an idea", "What would it let you do?")
+	s.Lacks("🐛 Bug", "Something's broken")
+	s.Press("esc")
+	s.Contains("What would you like to tell us?")
+	s.Press("4")
+	s.Contains("💬 Send feedback", "Tell us more")
+	s.Press("esc")
+
+	click(t, s, "❓ Question")
+	s.Contains("❓ Ask a question", "What would you like to know?")
+	s.Press("esc", "esc")
+	if s.App.Overlay() != "" {
+		t.Errorf("esc twice didn't close it: %s", s.App.Overlay())
+	}
+}
+
+// click clicks on text on screen.
+func click(t *testing.T, s *Session, text string) {
+	t.Helper()
+	for y, l := range strings.Split(ansi.Strip(s.View()), "\n") {
+		if i := strings.Index(l, text); i >= 0 {
+			s.Send(tea.MouseClickMsg{X: ansi.StringWidth(l[:i]) + 1, Y: y, Button: tea.MouseLeft})
+			return
+		}
+	}
+	t.Fatalf("%q isn't on screen:\n%s", text, s.View())
+}
+
+// esc keeps what you've written: open it again and it's straight back to it,
+// and so it is the next time gh-review starts.
 func TestDraftsAreKept(t *testing.T) {
 	dir := t.TempDir()
 	s := Start(t, dir)
-	s.Press(ui.K.App.Feedback.Press()...)
-	s.Press("shift+tab", "l", "tab") // to the kind, an idea, and back to the title
+	open(s, "2") // an idea
 	s.Type("Snooze a card")
-	s.Press("esc")
+	s.Press("esc") // back to the cards
+	s.Contains("What would you like to tell us?")
+	s.Press("enter") // the idea's still picked, and what's written still there
+	s.Contains("💡 Submit an idea", "Snooze a card")
+	s.Press("esc", "esc")
 	if s.App.Overlay() != "" {
 		t.Fatal("esc didn't close it")
 	}
 	if ts := s.Toasts(); !strings.Contains(ts[len(ts)-1], "kept for later") {
 		t.Errorf("toasts %q", ts)
 	}
-	s.Press("P", ui.K.App.Feedback.Press()[0])
-	s.Contains("Snooze a card", "What would it let you do?")
+	s.Press("P", ui.K.App.Feedback.Press()[0]) // straight to it
+	s.Contains("💡 Submit an idea", "Snooze a card", "What would it let you do?")
+	s.Lacks("What would you like to tell us?")
 
-	s.Press(ui.K.Nav.Cancel.Press()...)
+	s.Press("esc", "esc")
 	next := Start(t, dir) // the next run
 	next.Press(ui.K.App.Feedback.Press()...)
-	next.Contains("Snooze a card", "💡 Idea")
+	next.Contains("💡 Submit an idea", "Snooze a card")
 }
 
 // If GitHub won't take it, the whole error shows, and it opens on GitHub
@@ -176,8 +225,7 @@ func TestDraftsAreKept(t *testing.T) {
 func TestBrowserWhenRefused(t *testing.T) {
 	s := Start(t, t.TempDir())
 	to := browsed(t)
-	s.Press(ui.K.App.Feedback.Press()...)
-	s.Press("shift+tab", "l", "tab") // an idea
+	open(s, "2") // an idea
 	s.Type("Snooze a card")
 	pastTitle(s)
 	s.Type("It'd let me rest.")
@@ -212,7 +260,8 @@ func TestReportAnError(t *testing.T) {
 	if s.App.Overlay() != "feedback" {
 		t.Fatalf("! didn't open the box: %s", s.App.Overlay())
 	}
-	s.Contains("🐛 Bug", "☑ the last error")
+	s.Contains("🐛 Submit a bug", "☑ the last error") // straight to it, no cards
+	s.Lacks("What would you like to tell us?")
 	s.Type("Can't merge")
 	pastTitle(s)
 	s.Type("It said no.")
@@ -235,7 +284,7 @@ func TestOfferAfterACrash(t *testing.T) {
 	s := Start(t, dir)
 	s.Contains("gh-review stopped working last time")
 	s.Press("y")
-	s.Contains("It crashed: index out of range [7]", "☑ the crash")
+	s.Contains("🐛 Submit a bug", "It crashed: index out of range [7]", "☑ the crash")
 	s.Type("I opened a pull request.") // the title's there: it starts on what happened
 	s.Press("tab")
 	s.Type("It opens.")

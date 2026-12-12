@@ -32,9 +32,10 @@ type (
 type step int
 
 const (
-	writing step = iota
-	reading      // what will be posted, to look over
-	sending      // and the rest: ui.Sending has it from here
+	choosing step = iota // what kind it is: see cards.go
+	writing
+	reading // what will be posted, to look over
+	sending // and the rest: ui.Sending has it from here
 )
 
 // Box is the feedback box, in front of everything. Open it with Open, give
@@ -45,6 +46,7 @@ type Box struct {
 	draft   Draft
 	open    bool
 	step    step
+	card    int    // the kind picked among the cards
 	focus   string // the part with the keys: see parts
 	title   ui.Input
 	fields  map[string]*ui.Area // by Prompt.ID
@@ -82,13 +84,16 @@ func (b *Box) Keep() {
 // SetSize is the screen's.
 func (b *Box) SetSize(w, h int) { b.w, b.h = w, h }
 
-// Show opens the box on the draft there is, or a new one about where you are.
+// Show opens the box on the draft there is, or on the kinds to pick from
+// for a new one about where you are.
 func (b *Box) Show(about Snapshot) tea.Cmd {
 	b.sync()
-	if b.draft.Empty() {
-		b.draft = Draft{Kind: b.draft.Kind, About: about}
+	if !b.draft.Empty() || b.Busy() {
+		return b.start("")
 	}
-	return b.start("")
+	b.draft = Draft{Kind: b.draft.Kind, About: about}
+	b.choose()
+	return nil
 }
 
 // Report opens it to report a bug: what you've written stays, and it's about
@@ -100,6 +105,29 @@ func (b *Box) Report(about Snapshot) tea.Cmd {
 		b.draft.Title = "It crashed: " + ui.Truncate(firstLine(c.Value), 60)
 	}
 	return b.start(cmp.Or(b.firstEmpty(), "title"))
+}
+
+// choose shows the kinds, the draft's picked.
+func (b *Box) choose() {
+	b.open, b.step = true, choosing
+	b.send.Reset()
+	b.card = max(0, slices.IndexFunc(Kinds, func(k Kind) bool { return k.ID == b.draft.Of().ID }))
+}
+
+// pick writes one of the kind Kinds[i], keeping what's written.
+func (b *Box) pick(i int) tea.Cmd {
+	if i < 0 || i >= len(Kinds) {
+		return nil
+	}
+	b.draft.Kind = Kinds[i].ID
+	return b.start("")
+}
+
+// back goes from the form to the kinds, keeping what's written.
+func (b *Box) back() tea.Cmd {
+	b.Keep()
+	b.choose()
+	return nil
 }
 
 // start shows the draft, with focus on a part ("" for the first empty one).
@@ -172,17 +200,6 @@ type part struct {
 	hints  []ui.HelpItem
 }
 
-var kindKeys = ui.Keymap[*Box]{
-	{Key: ui.K.Nav.Left, Do: func(b *Box) tea.Cmd { return b.turn(-1) }},
-	{Key: ui.K.Nav.Right, Do: func(b *Box) tea.Cmd { return b.turn(1) }},
-	{Key: ui.K.Tabs.Jump, DoKey: func(b *Box, k tea.KeyPressMsg) tea.Cmd {
-		if i := ui.Digit(k); i < len(Kinds) {
-			return b.kind(i)
-		}
-		return nil
-	}},
-}
-
 var matchKeys = ui.Keymap[*Box]{
 	{Key: ui.K.Nav.Down, Do: func(b *Box) tea.Cmd { b.move("matches", 1, len(b.matches())); return nil }},
 	{Key: ui.K.Nav.Up, Do: func(b *Box) tea.Cmd { b.move("matches", -1, len(b.matches())); return nil }},
@@ -204,10 +221,7 @@ var sideways = ui.K.Nav.Left.Label() + "/" + ui.K.Nav.Right.Label()
 
 // parts is what there is to fill in for the kind it is, in order.
 func (b *Box) parts() []part {
-	out := []part{
-		{id: "kind", keys: kindKeys, hints: []ui.HelpItem{{Key: sideways, Desc: "what it is"}}},
-		{id: "title", typing: true},
-	}
+	out := []part{{id: "title", typing: true}}
 	if len(b.matches()) > 0 {
 		out = append(out, part{id: "matches", keys: matchKeys,
 			hints: []ui.HelpItem{{Key: ui.K.Feedback.Upvote.Label(), Desc: "👍 it"}, {Key: ui.K.App.Open.Label(), Desc: "open it"}}})
@@ -227,7 +241,7 @@ func (b *Box) cur() part {
 	if i := slices.IndexFunc(ps, func(p part) bool { return p.id == b.focus }); i >= 0 {
 		return ps[i]
 	}
-	return ps[1]
+	return ps[0]
 }
 
 // focusOn gives a part the keys.
@@ -267,7 +281,7 @@ var boxKeys = ui.Keymap[*Box]{
 	{Key: ui.K.Feedback.Prev, Do: func(b *Box) tea.Cmd { return b.next(-1) }},
 	{Key: ui.K.Write.Send, Do: (*Box).read},
 	{Key: ui.K.Feedback.Discard, Do: (*Box).discard},
-	{Key: ui.K.Nav.Cancel, Do: (*Box).close},
+	{Key: ui.K.Nav.Cancel, Do: (*Box).back},
 }
 
 var readKeys = ui.Keymap[*Box]{
@@ -309,19 +323,6 @@ func (b *Box) discard() tea.Cmd {
 }
 
 type discardMsg struct{}
-
-// turn picks the kind d along.
-func (b *Box) turn(d int) tea.Cmd {
-	i := slices.IndexFunc(Kinds, func(k Kind) bool { return k.ID == b.draft.Of().ID })
-	return b.kind((i + d + len(Kinds)) % len(Kinds))
-}
-
-func (b *Box) kind(i int) tea.Cmd {
-	b.sync()
-	b.draft.Kind = Kinds[i].ID
-	b.title.Placeholder = Kinds[i].Title
-	return nil
-}
 
 // matches is what's like it that's been found, for the title as it is.
 func (b *Box) matches() []gh.Issue {
@@ -459,6 +460,9 @@ func (b *Box) Update(msg tea.Msg) tea.Cmd {
 
 func (b *Box) key(k tea.KeyPressMsg) tea.Cmd {
 	switch {
+	case b.step == choosing:
+		cmd, _ := cardKeys.Handle(b, k)
+		return cmd
 	case b.step == reading:
 		if cmd, ok := readKeys.Handle(b, k); ok {
 			return cmd

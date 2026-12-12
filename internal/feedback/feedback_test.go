@@ -238,3 +238,48 @@ func (boom) Update(tea.Msg) (tea.Model, tea.Cmd) {
 	return boom{}, tea.Batch(func() tea.Msg { panic("in a command") }, func() tea.Msg { return nil })
 }
 func (boom) View() tea.View { return tea.NewView("") }
+
+// Every kind says what it's for and what the box is called while you write
+// one, and they're all different.
+func TestKindsSayWhatTheyAre(t *testing.T) {
+	seen := map[string]bool{}
+	for _, k := range Kinds {
+		for _, s := range []string{k.ID, k.Icon, k.Name, k.For, k.Heading, k.Title} {
+			if strings.TrimSpace(s) == "" || seen[s] {
+				t.Errorf("%s: %q is empty, or another kind's", k.ID, s)
+			}
+			seen[s] = true
+		}
+	}
+}
+
+// The cards go four across where there's room, two on 80 columns; they
+// lose their padding before they go off a short screen; and a click on one
+// picks it, anywhere on it but nowhere between.
+func TestCards(t *testing.T) {
+	t.Setenv("GH_REVIEW_STATE_DIR", t.TempDir())
+	for _, c := range []struct{ w, h, cols, pad int }{{150, 40, 4, 1}, {80, 24, 2, 1}, {80, 20, 2, 0}, {50, 40, 1, 1}} {
+		b := New(nil)
+		b.SetSize(c.w, c.h)
+		b.Show(Snapshot{})
+		g := b.grid()
+		if g.cols != c.cols || g.pad != c.pad {
+			t.Errorf("%d×%d: %d across, padded %d", c.w, c.h, g.cols, g.pad)
+		}
+		if h := strings.Count(b.View(), "\n") + 1; h > c.h-1 {
+			t.Errorf("%d×%d: %d lines high", c.w, c.h, h)
+		}
+	}
+
+	b := New(nil)
+	b.SetSize(80, 24)
+	b.Show(Snapshot{})
+	g := b.grid()
+	if b.Click(cardsLeft+g.w, cardsTop) != nil || b.step != choosing { // the gap between
+		t.Fatal("a click between the cards picked one")
+	}
+	b.Click(cardsLeft+g.w+cardGapX+g.w-1, cardsTop+g.h+cardGapY+g.h-1) // the far corner of the last
+	if b.step != writing || b.draft.Kind != Kinds[3].ID {
+		t.Errorf("picked %q at step %d", b.draft.Kind, b.step)
+	}
+}

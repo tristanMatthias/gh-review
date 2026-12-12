@@ -19,6 +19,8 @@ var Features = []Feature{
 		Clip: Clip{Show: "feedback", Height: 20, Trim: Trim{Top: 2, Right: 2, Bottom: 2, Left: 2},
 			Before: []Step{{Key: ui.K.App.Feedback}},
 			Steps: []Step{
+				{Say: "a bug, an idea or a question"},
+				{Key: ui.K.Nav.Enter, Say: "a bug"},
 				{Type: "The diff jumps to the top", Say: "say what's wrong"},
 				{Key: ui.K.Nav.Enter, Say: "someone's asked already"},
 				{Key: ui.K.Feedback.Upvote, Say: "👍 theirs instead", Busy: 800 * time.Millisecond, Hold: 2200 * time.Millisecond},

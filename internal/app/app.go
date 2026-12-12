@@ -361,6 +361,9 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.top().Update(msg)
 	case tea.MouseClickMsg:
+		if m.box.Open() && msg.Button == tea.MouseLeft {
+			return m, m.feedbackClick(msg)
+		}
 		if m.desc != nil && !m.composer.Open && msg.Button == tea.MouseLeft {
 			return m, m.descriptionClick(msg)
 		}
