@@ -11,6 +11,8 @@ import (
 	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/lucasb-eyer/go-colorful"
 )
 
@@ -44,23 +46,39 @@ func (g *glass) send(b []byte) {
 			}
 			g.csi(strings.Split(string(b[2:n]), ";"), b[n])
 			b = b[n+1:]
+		case b[0] == '\r':
+			g.x, b = 0, b[1:]
+		case b[0] == '\n':
+			g.y, b = min(g.y+1, g.h-1), b[1:]
 		default:
 			c, n := utf8.DecodeRune(b)
 			b = b[n:]
-			if g.x >= g.w {
+			wide := ansi.StringWidth(string(c))
+			if wide == 0 {
+				continue
+			}
+			if g.x+wide > g.w {
 				g.t.Fatalf("wrote past the edge of row %d", g.y)
 			}
-			k := g.y*g.w + g.x
-			switch g.drawn[k] = g.bg != plain; c {
-			case '▀':
-				g.px[k] = pair{g.fg, g.bg}
-			case '▄':
-				g.px[k] = pair{g.bg, g.fg}
-			default:
-				g.px[k] = pair{g.bg, g.bg}
+			for i := range wide {
+				g.put(g.x+i, c)
 			}
-			g.x++
+			g.x += wide
 		}
+	}
+}
+
+// put shows c at x on the cursor's row: a half block's two colours, or
+// anything else in the background colour.
+func (g *glass) put(x int, c rune) {
+	k := g.y*g.w + x
+	switch g.drawn[k] = g.bg != plain; c {
+	case '▀':
+		g.px[k] = pair{g.fg, g.bg}
+	case '▄':
+		g.px[k] = pair{g.bg, g.fg}
+	default:
+		g.px[k] = pair{g.bg, g.bg}
 	}
 }
 
@@ -73,21 +91,67 @@ func (g *glass) csi(args []string, what byte) {
 		}
 		return or
 	}
+	if strings.HasPrefix(args[0], "?") {
+		return // modes: none change what's shown
+	}
 	switch what {
 	case 'H':
 		g.y, g.x = n(0, 1)-1, n(1, 1)-1
+	case 'A':
+		g.y -= n(0, 1)
+	case 'B':
+		g.y += n(0, 1)
 	case 'C':
 		g.x += n(0, 1)
+	case 'D':
+		g.x -= n(0, 1)
+	case 'G':
+		g.x = n(0, 1) - 1
+	case 'd':
+		g.y = n(0, 1) - 1
+	case 'K': // erased, in the background colour
+		from, to := g.x, g.w
+		switch n(0, 0) {
+		case 1:
+			from, to = 0, g.x+1
+		case 2:
+			from = 0
+		}
+		for x := from; x < to; x++ {
+			g.put(x, ' ')
+		}
+	case 'X':
+		for x := g.x; x < min(g.x+n(0, 1), g.w); x++ {
+			g.put(x, ' ')
+		}
+	case 'J': // the screen, or all after the cursor, erased
+		from := g.y*g.w + g.x
+		if n(0, 0) == 2 {
+			from = 0
+		}
+		for k := from; k < len(g.px); k++ {
+			g.drawn[k], g.px[k] = g.bg != plain, pair{g.bg, g.bg}
+		}
+	case 'L', 'M', 'S', 'T', 'b', '@', 'P', 'r':
+		g.t.Fatalf("the glass can't show %q", what)
 	case 'm':
 		for i := 0; i < len(args); i++ {
 			c := uint32(n(i+2, 0)<<16 | n(i+3, 0)<<8 | n(i+4, 0))
-			switch n(i, 0) {
-			case 0:
+			switch v := n(i, 0); {
+			case v == 0:
 				g.fg, g.bg = plain, plain
-			case 38:
+			case v == 38:
 				g.fg, i = c, i+4
-			case 48:
+			case v == 48:
 				g.bg, i = c, i+4
+			case v == 39:
+				g.fg = plain
+			case v == 49:
+				g.bg = plain
+			case v >= 30 && v <= 37 || v >= 90 && v <= 97:
+				g.fg = uint32(v)
+			case v >= 40 && v <= 47 || v >= 100 && v <= 107:
+				g.bg = uint32(v)
 			}
 		}
 	}
@@ -162,7 +226,7 @@ func newOnStage(t *testing.T, w, h int) *onStage {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &onStage{Stage: &Stage{out: out, kick: make(chan struct{}, 1), colors: true}, t: t, g: newGlass(t, w, h), out: out,
+	s := &onStage{Stage: &Stage{out: out, kick: make(chan struct{}, 1), colors: true, pen: newCursor()}, t: t, g: newGlass(t, w, h), out: out,
 		more: make(chan struct{}, 1), done: make(chan struct{})}
 	go func() {
 		defer close(s.done)
@@ -397,4 +461,116 @@ func TestStageSwitch(t *testing.T) {
 	if n := s.flush(); n != 0 {
 		t.Fatalf("%d bytes after the scene left", n)
 	}
+}
+
+// Bubble Tea's renderer writes a row with a wide character in it, an emoji
+// say, afresh with every frame, erased from its first column, whether it's
+// changed or not. What it erases of the scene comes back, however long the
+// row has looked the same.
+func TestStageWideRows(t *testing.T) {
+	const w, h = 40, 8
+	s := newOnStage(t, w, h)
+	b := &Backdrop{}
+	cells := make([]pair, w*(h-2))
+	for k := range cells {
+		cells[k] = pair{uint32(k * 9000), uint32(k * 5000)}
+	}
+	var out bytes.Buffer
+	scr, screen := uv.NewTerminalRenderer(&out, nil), uv.NewScreenBuffer(w, h)
+	scr.SetFullscreen(true)
+	scr.SetRelativeCursor(false)
+	frame := func(clock string) {
+		t.Helper()
+		layers := []*lipgloss.Layer{
+			lipgloss.NewLayer(hole(w, h-2)).Y(1).Z(-1),
+			lipgloss.NewLayer(lipgloss.NewStyle().Background(lipgloss.Color("#223344")).Render(" 👀 REVIEW ")).X(4).Y(3),
+			lipgloss.NewLayer(clock).X(30).Y(5),
+		}
+		c := lipgloss.NewCanvas(w, h).Compose(lipgloss.NewCompositor(layers...))
+		s.next, s.nextW, s.nextH = b, w, h-2
+		s.cut(c)
+		screen.Clear()
+		uv.NewStyledString(c.Render()).Draw(screen, screen.Bounds())
+		scr.Render(screen.RenderBuffer)
+		out.Reset()
+		if err := scr.Flush(); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = s.Write(out.Bytes())
+		s.flush()
+	}
+	all := func(when string) {
+		t.Helper()
+		for k, open := range s.film.open {
+			if !open {
+				continue
+			}
+			if !s.g.drawn[k] {
+				t.Fatalf("%s: the scene's gone from %d,%d", when, k%w, k/w)
+			}
+			if d := max(apart(s.g.px[k].top, cells[k-w].top), apart(s.g.px[k].bot, cells[k-w].bot)); d > unseen {
+				t.Fatalf("%s: cell %d,%d is %d off", when, k%w, k/w, d)
+			}
+		}
+	}
+
+	s.app(b, w, h, h-2, "\x1b[?1049h\x1b[H\x1b[2J", lipgloss.NewLayer(hole(w, h-2)).Y(1).Z(-1))
+	frame("1m")
+	s.show(cells)
+	s.flush()
+	all("at first")
+	// a while later, the clock moves on, and only the clock's row changes
+	time.Sleep(300 * time.Millisecond)
+	frame("2m")
+	all("once the clock's moved on")
+}
+
+// The rows the app writes on, or erases, are where the scene may be gone:
+// the cursor follows it there, through every way there is of moving it.
+func TestCursor(t *testing.T) {
+	for _, c := range []struct {
+		sent string
+		rows []int // or nil, for the whole screen
+	}{
+		{"\x1b[3;1Hhi", []int{2}},
+		{"\x1b[H\x1b[2B\x1b[K", []int{2}},
+		{"\x1b[2;5H\r\n\x1b[3X", []int{2}},
+		{"\x1b[4;1H\x1b[2A\x1b[3Ga\x1bMb", []int{1, 0}},
+		{"\x1b[2d\x1b[1P\x1b7\x1b[4;1H\x1b8x", []int{1}},
+		{"\x1b[?7l\x1b[1;9Habc\x1b[?7h", []int{0}},
+		{"\x1b[1;9Habc", []int{0, 1}}, // wraps
+		{"\x1b[1;1H👀👀👀👀👀", []int{0}},  // as wide as the row
+		{"\x1b[1;1H👀👀👀👀👀👀", []int{0, 1}},
+		{"\x1b]8;;hole:1\x07\x1b[2;1H\x1b]8;;\x07", []int{}},
+		{"\x1b[?2026h\x1b[?25l\x1b[3 q\x1b[38;2;1;2;3m", []int{}},
+		{"\x1b[2J", nil},
+		{"\x1b[2;4r", nil},
+		{"\x1b[S", nil},
+		{"\x1b[4;1H\n", nil}, // scrolls
+		{"\x1b[H\x1bM", nil},
+	} {
+		pen := newCursor()
+		pen.size(10, 4)
+		pen.written(func(int) {}, func() {})
+		pen.read.Parse([]byte(c.sent))
+		var rows []int
+		all := false
+		pen.written(func(y int) { rows = append(rows, y) }, func() { all = true })
+		if all != (c.rows == nil) || !all && !sameRows(rows, c.rows) {
+			t.Errorf("%q: rows %v, all %v; want %v", c.sent, rows, all, c.rows)
+		}
+	}
+}
+
+func sameRows(a, b []int) bool {
+	seen := map[int]bool{}
+	for _, y := range a {
+		seen[y] = true
+	}
+	for _, y := range b {
+		if !seen[y] {
+			return false
+		}
+	}
+	return len(seen) == len(b)
 }

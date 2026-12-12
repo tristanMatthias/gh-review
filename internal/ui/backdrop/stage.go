@@ -36,8 +36,7 @@ type Stage struct {
 	alt    bool // the app has the screen
 	behind *Backdrop
 	next   *Backdrop // what asked to be behind the app's next frame
-	ui     *lipgloss.Canvas
-	last   []time.Time // when the app last changed each row
+	pen    *cursor   // where the app's written
 	film   reel
 	held   []pair // the last frame, as the film has it
 	buf    []byte
@@ -58,7 +57,7 @@ var stage *Stage
 
 // NewStage puts scenes on a terminal. It's for the program to write to.
 func NewStage(out *os.File) *Stage {
-	stage = &Stage{out: out, kick: make(chan struct{}, 1)}
+	stage = &Stage{out: out, kick: make(chan struct{}, 1), pen: newCursor()}
 	go stage.run()
 	return stage
 }
@@ -79,19 +78,12 @@ func (s *Stage) Write(p []byte) (int, error) {
 		s.film.forget()
 		s.wakeUp()
 	}
+	// the scene's gone from any row the app's written on: changed or not,
+	// with the rest of the row erased or not
+	s.pen.read.Parse(p)
+	s.pen.written(s.film.forgetRow, s.film.forget)
 	if !s.ready() {
 		return s.out.Write(p)
-	}
-	if clears(p) {
-		s.film.forget()
-	}
-	// a row the app has just changed may have been written over, from its
-	// first change to its last or to its end
-	now := time.Now()
-	for y, at := range s.last {
-		if now.Sub(at) < 250*time.Millisecond {
-			s.film.forgetRow(y)
-		}
 	}
 	body, sync := bytes.CutSuffix(p, []byte(syncEnd))
 	s.buf = append(s.buf[:0], body...)
@@ -109,24 +101,6 @@ const (
 	syncStart = "\x1b[?2026h"
 	syncEnd   = "\x1b[?2026l"
 )
-
-// clears is whether what's written moves or erases more than the rows it
-// says: scrolls, inserted and deleted lines, and clearing the screen.
-func clears(p []byte) bool {
-	for {
-		i := bytes.Index(p, []byte("\x1b["))
-		if i < 0 {
-			return false
-		}
-		p = p[i+2:]
-		for len(p) > 0 && p[0] < 0x40 {
-			p = p[1:]
-		}
-		if len(p) > 0 && strings.IndexByte("JLMSTr", p[0]) >= 0 {
-			return true
-		}
-	}
-}
 
 // Colors says whether the terminal shows any colour. Without, scenes are
 // drawn with the rest of the app, which makes do with what there is.
@@ -196,11 +170,10 @@ func (s *Stage) cut(c *lipgloss.Canvas) {
 	w, h := c.Width(), c.Height()
 	if s.film.w != w || s.film.h != h {
 		s.film = newReel(w, h)
-		s.ui, s.last = nil, make([]time.Time, h)
+		s.pen.size(w, h)
 	}
-	now, found := time.Now(), false
+	found := false
 	for y := range h {
-		changed := s.ui == nil
 		for x := range w {
 			cell := c.CellAt(x, y)
 			open := cell != nil && strings.HasPrefix(cell.Link.URL, holeMark)
@@ -214,7 +187,7 @@ func (s *Stage) cut(c *lipgloss.Canvas) {
 			}
 			k := y*w + x
 			if was := s.film.open[k]; was != open {
-				s.film.open[k], changed = open, true
+				s.film.open[k] = open
 				// the app thinks what was here is blank: if it still is,
 				// it won't say so
 				s.film.blank[k] = was && blank(cell)
@@ -222,15 +195,8 @@ func (s *Stage) cut(c *lipgloss.Canvas) {
 			} else if s.film.blank[k] && !blank(cell) {
 				s.film.blank[k] = false
 			}
-			if !changed && !same(s.ui.CellAt(x, y), cell) {
-				changed = true
-			}
-		}
-		if changed {
-			s.last[y] = now
 		}
 	}
-	s.ui = c
 	s.behind, s.behindW, s.behindH = s.next, s.nextW, s.nextH
 	if !found || s.behindW != w { // a frame's as wide as the screen
 		s.behind = nil
@@ -240,12 +206,6 @@ func (s *Stage) cut(c *lipgloss.Canvas) {
 }
 
 func blank(c *uv.Cell) bool { return c == nil || c.Equal(&uv.EmptyCell) }
-func same(a, b *uv.Cell) bool {
-	if a == nil || b == nil {
-		return blank(a) && blank(b)
-	}
-	return a.Equal(b)
-}
 
 // How often a frame is shown: even gaps look smoother than short ones.
 const (
