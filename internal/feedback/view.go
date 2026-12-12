@@ -158,24 +158,33 @@ func (b *Box) hints() []ui.Hint {
 		ui.Hint{Key: ui.K.Nav.Cancel.Label(), Label: "back"})
 }
 
-// reading is exactly what will be posted, to look over before it is.
+// readingTop is the lines of the box above the preview's text: its border
+// and padding, its title and the gap under it, then the issue's title,
+// where it goes and a gap.
+const readingTop = 7
+
+// reading is exactly what will be posted, as GitHub will show it, to look
+// over before it is.
 func (b *Box) reading(m ui.Modal, w, h int) string {
 	in := b.draft.Issue()
 	m.Edge = ui.Yellow
 	m.Title = ui.L(ui.S("👀 ", ui.Plain), ui.S("This is what will be posted", ui.Title), ui.S("  for anyone to see", ui.Dim))
-	var lines []string
-	lines = append(lines, ui.L(ui.S(in.Title, ui.Title)).Render(w-4, nil), "")
-	for _, l := range wrapped(in.Body, w-4) {
-		lines = append(lines, ui.L(ui.S(l, ui.Soft)).Render(w-4, nil))
-	}
-	b.page.SetLines(lines)
-	b.page.Resize(max(3, min(len(lines), h-4-2-2-2)))
+	b.page.SetTexts(b.preview.Lines(w-4), []ui.PlacedText{{View: b.preview}}) // less the pager's gutter and scrollbar
+	b.page.Resize(max(3, min(len(b.page.Lines()), h-readingTop-5)))
 	where := fmt.Sprintf("on github.com/%s", Repo)
 	if me := b.store.Me.Data.Login; me != "" {
 		where += ", as @" + me
 	}
-	m.Body = append([]string{ui.L(ui.S(where, ui.Dim)).Render(w, nil), ""}, strings.Split(b.page.View(w), "\n")...)
-	m.Keys = []ui.Hint{{Key: ui.K.Write.Send.Label(), Label: "send it"}, {Key: "j/k", Label: "scroll"}, {Key: ui.K.Nav.Cancel.Label(), Label: "back to it"}}
+	m.Body = append([]string{
+		ui.L(ui.S(ui.Truncate(in.Title, w), ui.Title)).Render(w, nil),
+		ui.L(ui.S(where, ui.Dim)).Render(w, nil),
+		"",
+	}, strings.Split(b.page.View(w), "\n")...)
+	m.Keys = []ui.Hint{{Key: ui.K.Write.Send.Label(), Label: "send it"}, {Key: "j/k", Label: "scroll"}}
+	if b.page.HasParts() {
+		m.Keys = append(m.Keys, ui.Hint{Key: ui.K.Nav.NextGroup.Label() + " " + ui.K.List.Fold.Label(), Label: "open the details"})
+	}
+	m.Keys = append(m.Keys, ui.Hint{Key: ui.K.Nav.Cancel.Label(), Label: "back to it"})
 	return m.Render(b.w)
 }
 

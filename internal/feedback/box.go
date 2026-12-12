@@ -53,7 +53,8 @@ type Box struct {
 	row     map[string]int      // the row picked in the parts that are lists
 	asked   int                 // searches asked for: only the last one's looked at
 	found   *store.Query[[]gh.Issue]
-	page    ui.Pager // what will be posted
+	preview *ui.MarkdownView // what will be posted, as GitHub will show it
+	page    ui.MarkdownPager
 	send    ui.Sending
 	posting string // the title of what's being sent
 	filed   gh.Issue
@@ -284,10 +285,15 @@ var boxKeys = ui.Keymap[*Box]{
 	{Key: ui.K.Nav.Cancel, Do: (*Box).back},
 }
 
-var readKeys = ui.Keymap[*Box]{
-	{Key: ui.K.Write.Send, Do: (*Box).post},
-	{Key: ui.K.Nav.Cancel, Do: func(b *Box) tea.Cmd { b.step = writing; return b.focusOn(b.focus) }},
-}
+// readKeys are the preview's: a markdown text's, to open what goes with
+// it and scroll, then send or go back.
+var readKeys = slices.Concat(
+	ui.MarkdownKeys(func(b *Box) *ui.MarkdownPager { return &b.page }, func(*Box) {}),
+	ui.PagerKeys(func(b *Box) *ui.Pager { return &b.page.Pager }),
+	ui.Keymap[*Box]{
+		{Key: ui.K.Write.Send, Do: (*Box).post},
+		{Key: ui.K.Nav.Cancel, Do: func(b *Box) tea.Cmd { b.step = writing; return b.focusOn(b.focus) }},
+	})
 
 var failedKeys = ui.Keymap[*Box]{
 	{Key: ui.K.Nav.Enter, Do: func(b *Box) tea.Cmd { return b.start(b.focus) }},
@@ -389,7 +395,8 @@ func (b *Box) read() tea.Cmd {
 	if err := b.draft.Missing(); err != nil {
 		return ui.Toast("✎ " + err.Error())
 	}
-	b.step, b.page = reading, ui.NewPager()
+	b.step, b.page = reading, ui.MarkdownPager{Pager: ui.NewPager()}
+	b.preview = &ui.MarkdownView{Markdown: ui.Markdown{Repo: "https://github.com/" + Repo}, Text: b.draft.Body()}
 	return nil
 }
 
@@ -464,11 +471,11 @@ func (b *Box) key(k tea.KeyPressMsg) tea.Cmd {
 		cmd, _ := cardKeys.Handle(b, k)
 		return cmd
 	case b.step == reading:
-		if cmd, ok := readKeys.Handle(b, k); ok {
-			return cmd
+		if b.page.Typing() { // a search
+			return b.page.Update(k)
 		}
-		ui.PagerKeys(func(b *Box) *ui.Pager { return &b.page }).Handle(b, k)
-		return nil
+		cmd, _ := readKeys.Handle(b, k)
+		return cmd
 	case b.step == sending && b.send.Busy():
 		if ui.K.Nav.Cancel.Matches(k) {
 			b.open = false // it carries on

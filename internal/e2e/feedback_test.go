@@ -70,8 +70,12 @@ func TestFileABug(t *testing.T) {
 	write(s, "Refresh loses my place", "I pressed R and the diff went back to the top.", "It stays where I was.")
 	s.Contains("Submit a bug", "Refresh loses my place", "☐ the pull request")
 
-	s.Press(ui.K.Write.Send.Press()...) // look it over
-	s.Contains("This is what will be posted", "🐛 Refresh loses my place", "### What happened?")
+	s.Press(ui.K.Write.Send.Press()...) // look it over, as it'll look on GitHub
+	s.Contains("This is what will be posted", "🐛 Refresh loses my place", "What happened?", "▸ About gh-review and where it was", "Sent from gh-review with !")
+	s.Lacks("###", "<details>", "<summary>", "| Screen |", "Last keys")
+	s.Press("]", "space") // what goes with it, folded away as on GitHub
+	s.Contains("▾ About gh-review and where it was", "Screen", "pullrequest/conversation", "Last keys")
+	s.Lacks("| Screen |")
 	for _, secret := range []string{"acme", "rate limiting", "rate-limit", "412"} {
 		if b := box(s); strings.Contains(strings.ToLower(b), secret) {
 			t.Errorf("%q is in what will be posted:\n%s", secret, b)
@@ -268,7 +272,13 @@ func TestReportAnError(t *testing.T) {
 	s.Press("tab")
 	s.Type("It merges.")
 	s.Press(ui.K.Write.Send.Press()...)
-	s.Contains("Last error", "requires signed commits")
+	if strings.Contains(box(s), "requires signed commits") {
+		t.Error("what goes with it isn't folded away")
+	}
+	click(t, s, "About gh-review and where it was")
+	if b := box(s); !strings.Contains(b, "Last error") || !strings.Contains(b, "requires signed commits") {
+		t.Errorf("the error isn't in what's sent:\n%s", b)
+	}
 }
 
 // After a crash, the next time it starts it offers to tell us, with what

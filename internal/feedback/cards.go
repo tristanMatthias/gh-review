@@ -135,9 +135,14 @@ func card(k Kind, i int, sel bool, g grid) string {
 	return p.Render(lines, g.w)
 }
 
-// Click picks the card at x, y of the box, if there's one there.
+// Click picks the card at x, y of the box, if there's one there; on the
+// preview, it opens or closes what goes with it.
 func (b *Box) Click(x, y int) tea.Cmd {
-	if b.step != choosing {
+	switch b.step {
+	case reading:
+		return b.page.Click(y - readingTop)
+	case choosing:
+	default:
 		return nil
 	}
 	g := b.grid()
