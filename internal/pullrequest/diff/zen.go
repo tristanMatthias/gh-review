@@ -100,6 +100,7 @@ func (m *Model) SetZen(on bool) {
 	}
 	now := ui.Now()
 	if on {
+		m.ShowConflicts(false) // zen is for reading the changes
 		z.since, z.last, z.best = now, now, max(1, z.best)
 		z.hand = paceRoom
 		if z.opened == nil {

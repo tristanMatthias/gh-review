@@ -26,7 +26,7 @@ type Model struct {
 	rows       []row
 	scroll     ui.List // the code view
 	tree       ui.List // the sidebar; its cursor follows m.file
-	built      [7]int  // file, width, session version, fold version, theme version, split, whole file
+	built      [9]int  // file, width, session version, fold version, theme version, split, whole file, conflicts, their view
 	hl         map[*gitdiff.TextFragment][]ui.Line
 	expanded   ui.Folds // resolved threads opened by the user
 	collapsed  ui.Folds // unresolved threads folded by the user
@@ -53,6 +53,7 @@ type Model struct {
 
 	whole    whole
 	zen      zen
+	clash    clash
 	read     map[string]*readFile // by path; loaded when first needed
 	numbered map[*gitdiff.File]*fileLines
 	unsaved  bool // read something since it was last saved
@@ -82,6 +83,10 @@ func (m *Model) toggleHideViewed() tea.Cmd {
 }
 
 func (m *Model) toggleSplit() tea.Cmd {
+	if m.clash.on {
+		m.clash.unified = !m.clash.unified
+		return ui.Toast(map[bool]string{false: "side by side", true: "one above the other"}[m.clash.unified])
+	}
 	m.split = !m.split
 	splitSetting.Set(m.split)
 	if m.split && m.diffW() < splitMinW {
@@ -93,7 +98,7 @@ func (m *Model) toggleSplit() tea.Cmd {
 func New(s *session.Session) *Model {
 	p := ui.TextInput()
 	p.Prompt = ""
-	return &Model{s: s, numbered: map[*gitdiff.File]*fileLines{}, visual: -1, built: [7]int{-1}, prompt: p,
+	return &Model{s: s, numbered: map[*gitdiff.File]*fileLines{}, visual: -1, built: [9]int{-1}, prompt: p,
 		whole:    whole{on: wholeSetting.Get(false), text: map[string]*contents{}, hunks: map[*gitdiff.File]*gitdiff.TextFragment{}},
 		hideTree: hideTreeSetting.Get(false), hideViewed: hideViewedSetting.Get(false), treeMode: treeModeSetting.Get(0) % len(layouts),
 		split: splitSetting.Get(false), vim: vimSetting.Get(false),
@@ -147,8 +152,8 @@ var diffKeys = ui.Keymap[*Model]{
 	{Key: ui.K.List.Search, Help: "search", Icon: "🔎", ShotType: "limit", Doc: "Searches the file as you type; `enter` keeps the search. `n` goes to the next match and `N` to the one before.", Do: func(m *Model) tea.Cmd { return m.openPrompt("/") }},
 	{Key: ui.K.Find.Next, Count: true, Hidden: true, When: func(m *Model) bool { return m.search != "" }, Do: func(m *Model) tea.Cmd { return m.findNext(!m.searchBack) }},
 	{Key: ui.K.Find.Prev, Count: true, Hidden: true, When: func(m *Model) bool { return m.search != "" }, Do: func(m *Model) tea.Cmd { return m.findNext(m.searchBack) }},
-	{Key: ui.K.Write.Comment, Help: "comment", Icon: "💬", When: (*Model).onCode, Do: (*Model).commentLine, Shot: "pr-line-comment", ShotType: "Can we read this from the environment instead?", Doc: "Comments on the selected line. **add to review** (`ctrl+s`) queues it as a pending comment that goes out when you [submit your review](@pullrequest); **post now** (`ctrl+p`) sends it straight away. Use `v` first to comment on a range."},
-	{Key: ui.K.Diff.Range, Help: "select range", Icon: "📏", ShotThen: []string{"j", "j", "c"}, When: (*Model).onCode, Do: func(m *Model) tea.Cmd {
+	{Key: ui.K.Write.Comment, Help: "comment", Icon: "💬", When: (*Model).commenting, Do: (*Model).commentLine, Shot: "pr-line-comment", ShotType: "Can we read this from the environment instead?", Doc: "Comments on the selected line. **add to review** (`ctrl+s`) queues it as a pending comment that goes out when you [submit your review](@pullrequest); **post now** (`ctrl+p`) sends it straight away. Use `v` first to comment on a range."},
+	{Key: ui.K.Diff.Range, Help: "select range", Icon: "📏", ShotThen: []string{"j", "j", "c"}, When: (*Model).commenting, Do: func(m *Model) tea.Cmd {
 		m.visual = map[bool]int{true: -1, false: m.scroll.Cursor}[m.visual >= 0]
 		return nil
 	}, Shot: "pr-select-range", Featured: "Select a few lines and comment on all of them, like on github.com.", ShotType: "These three lines could be one strings.Cut call.", Doc: "Starts a line range at the cursor: move with `j`/`k` to extend it, then `c` to comment on the whole range. `esc` cancels."},
@@ -189,9 +194,9 @@ var sharedKeys = ui.Keymap[*Model]{
 	{Key: ui.K.Diff.PrevUnviewed, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, true) }},
 	{Key: ui.K.Diff.NextFile, Help: "any file", Icon: "🗂️", Doc: "Moves to the next file, viewed or not. `K` goes to the previous one.", Label: "J/K", Do: func(m *Model) tea.Cmd { return m.stepFile(1, false) }},
 	{Key: ui.K.Diff.PrevFile, Hidden: true, Do: func(m *Model) tea.Cmd { return m.stepFile(-1, false) }},
-	{Key: ui.K.Diff.FileViewed, Help: "viewed", Icon: "☑️", When: func(m *Model) bool { return len(m.s.Files) > 0 && m.s.Detail != nil }, Do: (*Model).toggleViewed, Shot: "pr-file-viewed", Featured: "Tick off files as you go. It's GitHub's own checkbox, so the web stays in sync.", Doc: "Marks the current file viewed, the same checkbox as on github.com, so it stays in sync with the web. Viewed files are ticked in the file list, and `n`/`p` skip them."},
+	{Key: ui.K.Diff.FileViewed, Help: "viewed", Icon: "☑️", When: func(m *Model) bool { return len(m.files()) > 0 && m.s.Detail != nil && !m.clash.on }, Do: (*Model).toggleViewed, Shot: "pr-file-viewed", Featured: "Tick off files as you go. It's GitHub's own checkbox, so the web stays in sync.", Doc: "Marks the current file viewed, the same checkbox as on github.com, so it stays in sync with the web. Viewed files are ticked in the file list, and `n`/`p` skip them."},
 	{Key: ui.K.Diff.Split, Help: "side by side", Icon: "🪞", Do: (*Model).toggleSplit, Shot: "pr-files-split", Featured: "Read a change side by side, old on the left and new on the right.", Doc: "Shows the old and new file side by side instead of one above the other. Press `s` again to go back. gh-review remembers this choice; on a narrow window it shows the unified diff until there's room."},
-	{Key: ui.K.Diff.WholeFile, Help: "whole file", Icon: "🔭", Do: (*Model).toggleWhole, Shot: "pr-files-whole", ShotSetup: []string{"J", "J"}, Featured: "See the whole file around a change, not just the few lines GitHub shows.",
+	{Key: ui.K.Diff.WholeFile, Help: "whole file", Icon: "🔭", When: func(m *Model) bool { return !m.clash.on }, Do: (*Model).toggleWhole, Shot: "pr-files-whole", ShotSetup: []string{"J", "J"}, Featured: "See the whole file around a change, not just the few lines GitHub shows.",
 		Doc: "Shows the whole file, with its changes in place, instead of only the lines around each change. The line you're on stays put. `]c` and `[c` jump between the changes, and `/` searches all of it. Press `f` again to go back; gh-review remembers this choice. GitHub only takes comments on lines that are in the diff."},
 	{Key: ui.K.Diff.Layout, Help: "tree view", Icon: "🌲", When: (*Model).listing, Do: (*Model).cycleLayout, Shot: "pr-files-tree-view", Doc: "Cycles the file list between a directory tree and a flat list of paths."},
 	{Key: ui.K.Diff.HideViewed, Help: "hide viewed", Icon: "🙈", When: (*Model).listing, Do: (*Model).toggleHideViewed, ShotSetup: []string{"m"},
@@ -207,8 +212,17 @@ var sharedKeys = ui.Keymap[*Model]{
 		m.inTree = m.inTree && !m.hideTree
 		return nil
 	}, Shot: "pr-files-no-tree", Doc: "Hides the file list to give the diff the full width. Press `t` again to bring it back."},
+	{Key: ui.K.Diff.Conflicts, Help: "conflicts", Icon: "⚠️", When: (*Model).conflicting, Do: (*Model).toggleConflicts, Shot: "pr-files-conflicts", ShotSetup: onConflicts,
+		Featured: "See where a pull request conflicts with its branch, side by side, before you merge.",
+		Doc:      "When GitHub says the pull request has conflicts with its base branch, shows only the files that conflict, and in each, every conflict: the base branch on the left and the pull request on the right, named by their branches. `]]` and `[[` jump from one conflict to the next, `J` and `K` from file to file, and `b` compares each side with the base, the commit the branch was made from. Files deleted on one side, moved apart or binary are listed with why. Press `C` again, or `esc`, to go back to the files.\n\ngh-review works the conflicts out from GitHub alone, with no clone: it merges each file changed on both sides, as git would. It checks the first 20 such files; conflicting files are marked `⚠` in the file list."},
+	{Key: ui.K.Diff.ConflictBase, Help: "compare with base", Icon: "🧬", When: func(m *Model) bool { return m.clash.on && m.s.Conflicts != nil }, Do: (*Model).cycleClashView, ShotSetup: append(slices.Clone(onConflicts), ui.K.Diff.Conflicts.Press()...),
+		Doc: "In the [conflicts](#pr-files-conflicts), changes what's compared: the base branch against the pull request, then each of them against the base, the commit the pull request's branch was made from, to see what each side did."},
+	{Key: ui.K.Nav.Cancel, Hidden: true, When: func(m *Model) bool { return m.clash.on }, Do: func(m *Model) tea.Cmd { m.ShowConflicts(false); return nil }},
 	{Key: ui.K.Diff.Command, Help: "command", Icon: "⌨️", ShotType: "set vim", Doc: "Runs a command, as in vim:\n\n- `:42` goes to line 42\n- `:set vim` turns on **vim mode**, where digits are counts: `10j`, `3]c`, `42G`. (Without it, `1` and `2` switch tabs.) `:set novim` turns it off.\n- `:set split` and `:set nosplit` switch [side by side](#pr-files-split)\n\ngh-review remembers vim mode.", Do: func(m *Model) tea.Cmd { return m.openPrompt(":") }},
 }
+
+// onConflicts goes to a pull request that conflicts, for screenshots.
+var onConflicts = slices.Concat(ui.K.App.GoTo.Press(), strings.Split("acme/infra#88", ""), ui.K.Nav.Enter.Press(), []string{"2"})
 
 // ---- lifecycle ----
 
@@ -247,8 +261,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 		if m.promptKind != "" {
 			return m.updatePrompt(msg), true
 		}
-		m.zen.finish = false // any key puts the end card away
-		if len(m.s.Files) > 0 {
+		m.zen.finish = false                   // any key puts the end card away
+		if len(m.files()) > 0 && !m.clash.on { // reading the conflicts isn't reading the changes
 			defer m.track(m.file, m.scroll.Cursor, msg)
 		}
 		km := diffKeys
@@ -314,7 +328,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 // Focus shows a file (and optionally a line) — used when jumping from the
 // conversation.
 func (m *Model) Focus(path string, line int, side gh.Side) {
-	for i, f := range m.s.Files {
+	m.ShowConflicts(false)
+	for i, f := range m.files() {
 		if pathOf(f) == path {
 			m.selectFile(i)
 			break
@@ -340,13 +355,14 @@ func (m *Model) land(side gh.Side, line int) bool {
 // Goto shows the line a link goes to. One outside the diff needs the whole
 // file, so that's shown.
 func (m *Model) Goto(p gh.Place) (tea.Cmd, bool) {
-	if len(m.s.Files) == 0 {
+	if len(m.files()) == 0 {
 		return nil, false
 	}
 	if p.File == "" && p.Sum == "" {
 		return nil, true // the tab will do
 	}
-	i := slices.IndexFunc(m.s.Files, func(f *gitdiff.File) bool { return pathOf(f) == p.File || pathSum(pathOf(f)) == p.Sum })
+	m.ShowConflicts(false)
+	i := slices.IndexFunc(m.files(), func(f *gitdiff.File) bool { return pathOf(f) == p.File || pathSum(pathOf(f)) == p.Sum })
 	if i < 0 {
 		return ui.Toast("that file isn't in this pull request any more"), true
 	}
@@ -354,7 +370,7 @@ func (m *Model) Goto(p gh.Place) (tea.Cmd, bool) {
 	if p.Line == 0 || m.land(p.Side, p.Line) {
 		return nil, true
 	}
-	f := m.s.Files[i]
+	f := m.files()[i]
 	if c := m.whole.text[m.wholeKey(f)]; partial(f) && (!m.whole.on || c == nil || c.loading) {
 		m.whole.on = true // for now: what you chose with f is kept
 		cmd := m.Fetch()
@@ -371,7 +387,7 @@ func (m *Model) Goto(p gh.Place) (tea.Cmd, bool) {
 // ---- state ----
 
 func (m *Model) ensure() {
-	if len(m.s.Files) == 0 {
+	if len(m.files()) == 0 {
 		m.rows = nil
 		return
 	}
@@ -383,8 +399,8 @@ func (m *Model) ensure() {
 			m.file = o[i]
 		}
 	}
-	m.file = max(0, min(m.file, len(m.s.Files)-1))
-	key := [7]int{m.file, m.diffW(), m.s.Version, m.folds, int(ui.ThemeVersion.Load()), b2i(m.splitOn()), b2i(m.wholeHunk(m.s.Files[m.file]) != nil)}
+	m.file = max(0, min(m.file, len(m.files())-1))
+	key := [9]int{m.file, m.diffW(), m.s.Version, m.folds, int(ui.ThemeVersion.Load()), b2i(m.splitOn()), b2i(m.wholeHunk(m.files()[m.file]) != nil), b2i(m.clash.on), m.clash.view}
 	if key == m.built {
 		return
 	}
@@ -399,17 +415,17 @@ func (m *Model) ensure() {
 		m.visual = -1 // its rows have moved
 	}
 	m.built = key
-	m.rows = m.build(m.s.Files[m.file], m.diffW(), m.splitOn())
+	m.rows = m.build(m.files()[m.file], m.diffW(), m.splitOn())
 	m.code().Set(m.scroll.Cursor)
 	m.snap(1)
 	m.stayOn(was, up)
 }
 
 func (m *Model) selectFile(i int) {
-	if len(m.s.Files) == 0 {
+	if len(m.files()) == 0 {
 		return
 	}
-	i = max(0, min(i, len(m.s.Files)-1))
+	i = max(0, min(i, len(m.files())-1))
 	if i == m.file && m.built[0] == i {
 		return
 	}
@@ -422,7 +438,7 @@ func (m *Model) selectFile(i int) {
 	m.revealFile()
 }
 
-func (m *Model) viewed(i int) bool { return m.s.Viewed(pathOf(m.s.Files[i])) }
+func (m *Model) viewed(i int) bool { return !m.clash.on && m.s.Viewed(pathOf(m.files()[i])) }
 
 // toggleViewed marks the file viewed (and moves on to the next unviewed
 // one, like GitHub) or unmarks it.
@@ -445,8 +461,12 @@ func (m *Model) cur() *row {
 	return nil
 }
 
-func (m *Model) onCode() bool   { r := m.cur(); return r != nil && r.kind == rowCode }
-func (m *Model) onThread() bool { r := m.cur(); return r != nil && r.thread != nil }
+func (m *Model) onCode() bool { r := m.cur(); return r != nil && r.kind == rowCode }
+
+// commenting is whether the cursor is on a line that can be commented on:
+// not in conflicts mode, whose lines aren't the diff's.
+func (m *Model) commenting() bool { return m.onCode() && !m.clash.on }
+func (m *Model) onThread() bool   { r := m.cur(); return r != nil && r.thread != nil }
 
 func (m *Model) toggleFold() tea.Cmd {
 	t := m.cur().thread
@@ -474,7 +494,7 @@ func (m *Model) commentLine() tea.Cmd {
 	}
 	last := m.rows[end]
 	side, line := last.anchor()
-	draft := gh.DraftThread{Path: pathOf(m.s.Files[m.file]), Line: line, Side: side}
+	draft := gh.DraftThread{Path: pathOf(m.files()[m.file]), Line: line, Side: side}
 	var ctx []string
 	cw := ui.ComposerInner(m.w)
 	for i := start; i <= end; i++ {
@@ -592,7 +612,13 @@ func (m *Model) paneH() int {
 // splitMinW is the narrowest diff that's shown side by side.
 const splitMinW = 100
 
-func (m *Model) splitOn() bool { return m.split && m.diffW() >= splitMinW }
+func (m *Model) splitOn() bool {
+	split := m.split
+	if m.clash.on {
+		split = !m.clash.unified // conflicts are side by side, unless you say
+	}
+	return split && m.diffW() >= splitMinW
+}
 
 func sign(d int) int {
 	if d < 0 {
@@ -613,7 +639,10 @@ func b2i(b bool) int {
 func (m *Model) View() *lipgloss.Layer {
 	m.ensure()
 	root := ui.Canvas(m.h)
-	if len(m.s.Files) == 0 {
+	if m.clash.on && len(m.files()) == 0 {
+		return root.AddLayers(lipgloss.NewLayer(m.clashEmpty().Render(m.w, nil)).Y(1))
+	}
+	if len(m.files()) == 0 {
 		if m.s.Loading() { // the file tree beside the code, still to come
 			tw := min(32, m.w/4)
 			var code []string
@@ -650,14 +679,22 @@ func (m *Model) View() *lipgloss.Layer {
 }
 
 func (m *Model) fileHeader(w int) string {
-	f := m.s.Files[m.file]
+	f := m.files()[m.file]
 	add, del := stats(f)
 	name := pathOf(f)
 	if f.IsRename {
 		name = f.OldName + " → " + f.NewName
 	}
+	if m.clash.on {
+		l := append(ui.L(ui.Gap(1), ui.ConflictBadge.Seg(), ui.S(" "+name+" ", ui.Title)), m.clashSummary(f)...)
+		l = append(l, ui.S(fmt.Sprintf("   file %d/%d", slices.Index(m.order(), m.file)+1, len(m.files())), ui.Dim))
+		return l.Render(w, ui.BgRaised)
+	}
 	l := append(ui.L(ui.Gap(1), kindOf(f).Seg(), ui.S(" "+name+" ", ui.Title)), ui.Diffstat(add, del)...)
-	l = append(l, ui.S(fmt.Sprintf("   file %d/%d", slices.Index(m.order(), m.file)+1, len(m.s.Files)), ui.Dim))
+	l = append(l, ui.S(fmt.Sprintf("   file %d/%d", slices.Index(m.order(), m.file)+1, len(m.files())), ui.Dim))
+	if _, ok := m.conflictsIn(name); ok {
+		l = append(l, ui.S("   ⚠ conflicts · "+ui.K.Diff.Conflicts.Label()+" to see", ui.FgS(ui.Orange)))
+	}
 	if m.whole.on && partial(f) {
 		if c := m.whole.text[m.wholeKey(f)]; c != nil && c.loading {
 			l = append(append(l, ui.Gap(3)), ui.Busy("loading the whole file")...)
@@ -669,7 +706,7 @@ func (m *Model) fileHeader(w int) string {
 		l = append(l, ui.S("   ✓ viewed", ui.FgS(ui.Green)))
 	}
 	if n := m.viewedCount(); n > 0 {
-		l = append(l, ui.S(fmt.Sprintf("   %d/%d viewed", n, len(m.s.Files)), ui.Dim))
+		l = append(l, ui.S(fmt.Sprintf("   %d/%d viewed", n, len(m.files())), ui.Dim))
 	}
 	if m.visual >= 0 {
 		l = append(l, ui.S("   ▌VISUAL", ui.FgS(ui.Magenta).Bold(true)))
@@ -692,6 +729,9 @@ func (m *Model) renderRow(i, w int) string {
 	cursor := i == m.scroll.Cursor
 	switch r.kind {
 	case rowHunk:
+		if m.clash.on {
+			return m.clashHeader(r, w)
+		}
 		if m.zen.on { // just where it is, not the numbers
 			name := hunkName(r.text)
 			if i == 0 && name == "" {
@@ -813,16 +853,18 @@ func pathSum(path string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte
 func (m *Model) Link() (string, string) {
 	r := m.cur()
 	switch {
-	case r == nil || len(m.s.Files) == 0:
+	case m.clash.on:
+		return m.s.PR.URL + "/conflicts", "conflicts"
+	case r == nil || len(m.files()) == 0:
 		return "", ""
 	case r.thread != nil && len(r.thread.Comments) > 0:
 		return r.thread.Comments[0].URL, "thread"
 	case r.kind == rowCode:
 		side, line := r.anchor()
 		if !m.commentable(m.scroll.Cursor) { // not on that page: the file's own
-			return fmt.Sprintf("%s/blob/%s/%s#L%d", m.s.PR.RepoURL(), m.s.PR.HeadSHA, pathOf(m.s.Files[m.file]), line), "line"
+			return fmt.Sprintf("%s/blob/%s/%s#L%d", m.s.PR.RepoURL(), m.s.PR.HeadSHA, pathOf(m.files()[m.file]), line), "line"
 		}
-		return fmt.Sprintf("%s/files#diff-%s%s%d", m.s.PR.URL, pathSum(pathOf(m.s.Files[m.file])), map[gh.Side]string{gh.SideLeft: "L", gh.SideRight: "R"}[side], line), "line"
+		return fmt.Sprintf("%s/files#diff-%s%s%d", m.s.PR.URL, pathSum(pathOf(m.files()[m.file])), map[gh.Side]string{gh.SideLeft: "L", gh.SideRight: "R"}[side], line), "line"
 	}
 	return "", ""
 }

@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
 
+	"github.com/tristanmatthias/gh-review/internal/conflicts"
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
@@ -29,7 +30,12 @@ type Session struct {
 	// is why it couldn't load, shown in the Checks tab only.
 	Checks    *gh.Checks
 	ChecksErr error
-	Version   int // bumps whenever anything changes, so views can memoise
+	// Conflicts is where it clashes with its base branch, once they're
+	// known; nil until then, and if it doesn't. ConflictsErr is why they
+	// couldn't be found.
+	Conflicts    *conflicts.Report
+	ConflictsErr error
+	Version      int // bumps whenever anything changes, so views can memoise
 
 	store *store.Store
 	pr    *store.PR
@@ -43,6 +49,8 @@ type (
 		Line int
 		Side gh.Side
 	}
+	// ConflictsMsg asks the PR screen to show its conflicts.
+	ConflictsMsg struct{}
 	// pollMsg is that checks which were running may have got further.
 	pollMsg struct {
 		s     *Session
@@ -70,12 +78,31 @@ func (s *Session) Sync() {
 		c := s.pr.Checks.Data
 		s.Checks = &c
 	}
+	s.Conflicts, s.ConflictsErr = nil, s.pr.Conflicts.Err
+	if q := s.pr.Conflicts; q.Has && s.Conflicting() {
+		r := q.Data
+		s.Conflicts = &r
+	}
 	s.Version++
 }
 
 // Loading is whether any of what's shown is on its way.
 func (s *Session) Loading() bool {
-	return s.pr != nil && (s.pr.Detail.Loading() || s.pr.Diff.Loading())
+	return s.pr != nil && (s.pr.Detail.Loading() || s.pr.Diff.Loading() || s.pr.Conflicts.Loading() && s.FindingConflicts())
+}
+
+// Conflicting is whether GitHub says it has conflicts with its base branch.
+func (s *Session) Conflicting() bool {
+	state := ""
+	if s.Detail != nil {
+		state = s.Detail.MergeState
+	}
+	return conflicts.Expected(s.PR, state)
+}
+
+// FindingConflicts is whether they're on their way.
+func (s *Session) FindingConflicts() bool {
+	return s.Conflicting() && s.Conflicts == nil && s.ConflictsErr == nil
 }
 
 // DiffMoved is whether Files are from before the latest push.
@@ -83,7 +110,7 @@ func (s *Session) DiffMoved() bool { return s.pr.Diff.Loading() }
 
 // Open loads what isn't here and what may have changed; Refresh loads
 // everything again.
-func (s *Session) Open() tea.Cmd    { return s.pr.Open() }
+func (s *Session) Open() tea.Cmd    { return tea.Batch(s.pr.Open(), s.pr.UseConflicts()) }
 func (s *Session) Refresh() tea.Cmd { return s.pr.Refresh() }
 
 // Update follows the store.
@@ -92,15 +119,17 @@ func (s *Session) Update(msg tea.Msg) tea.Cmd {
 	case store.ChangedMsg:
 		s.Sync()
 		d, f, c := s.pr.Detail, s.pr.Diff, s.pr.Checks
+		find := s.pr.UseConflicts() // as soon as GitHub says there are some
 		switch {
 		case msg.Loaded == d && d.Err != nil && !d.Has: // with something to show, the store says
 			return ui.Fail(d.Err)
 		case msg.Loaded == f && f.Err != nil && !f.Has:
-			return ui.Fail(f.Err)
+			return tea.Batch(find, ui.Fail(f.Err))
 		case msg.Loaded == c && c.Has && running(c.Data): // follow them until they finish
 			loads := c.Loads()
-			return tea.Tick(pollEvery, func(time.Time) tea.Msg { return pollMsg{s, loads} })
+			return tea.Batch(find, tea.Tick(pollEvery, func(time.Time) tea.Msg { return pollMsg{s, loads} }))
 		}
+		return find
 	case store.StaleMsg:
 		return s.pr.Detail.Invalidate()
 	case pollMsg:

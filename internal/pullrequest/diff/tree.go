@@ -101,12 +101,12 @@ func (m *Model) cycleLayout() tea.Cmd {
 
 // order is the file indices in sidebar order.
 func (m *Model) order() []int {
-	idx := make([]int, len(m.s.Files))
+	idx := make([]int, len(m.files()))
 	for i := range idx {
 		idx[i] = i
 	}
 	slices.SortStableFunc(idx, func(a, b int) int {
-		return m.layout().Less(pathOf(m.s.Files[a]), pathOf(m.s.Files[b]))
+		return m.layout().Less(pathOf(m.files()[a]), pathOf(m.files()[b]))
 	})
 	if m.hideViewed { // the open file stays, so you're never left on nothing
 		shown := slices.DeleteFunc(slices.Clone(idx), func(i int) bool { return m.viewed(i) && !(m.picked && i == m.file) })
@@ -136,7 +136,7 @@ func (m *Model) stepFile(d int, skipViewed bool) tea.Cmd {
 
 func (m *Model) viewedCount() int {
 	n := 0
-	for i := range m.s.Files {
+	for i := range m.files() {
 		if m.viewed(i) {
 			n++
 		}
@@ -153,17 +153,17 @@ type treeEntry struct {
 func (m *Model) treeEntries() []treeEntry {
 	order := m.order()
 	if q := strings.ToLower(m.filter); q != "" {
-		order = slices.DeleteFunc(order, func(i int) bool { return !strings.Contains(strings.ToLower(pathOf(m.s.Files[i])), q) })
+		order = slices.DeleteFunc(order, func(i int) bool { return !strings.Contains(strings.ToLower(pathOf(m.files()[i])), q) })
 	}
 	paths := make([]string, len(order))
 	for j, i := range order {
-		paths[j] = pathOf(m.s.Files[i])
+		paths[j] = pathOf(m.files()[i])
 	}
 	dirs := m.layout().Dirs(paths)
 	var out []treeEntry
 	var prev []string
 	for j, i := range order {
-		f, p := m.s.Files[i], paths[j]
+		f, p := m.files()[i], paths[j]
 		segs := dirs[p]
 		same := 0 // headers shared with the previous file aren't repeated
 		for same < min(len(prev), len(segs)) && prev[same] == segs[same] {
@@ -173,20 +173,36 @@ func (m *Model) treeEntries() []treeEntry {
 			out = append(out, treeEntry{file: -1, label: ui.L(ui.S(" "+ui.Indent(d)+segs[d]+"/", ui.FgS(ui.Blue)))})
 		}
 		prev = segs
-		add, del := stats(f)
 		name := path.Base(p)
 		indent := ui.S(" "+ui.Indent(len(segs)), ui.Dim)
+		if m.clash.on { // how many conflicts, rather than lines
+			c, _ := m.clashOf(f)
+			var st ui.Line
+			if n := len(c.Hunks); n > 0 {
+				st = ui.L(ui.S(fmt.Sprintf("%d ", n), ui.FgS(ui.Orange)))
+			}
+			out = append(out, treeEntry{file: i, label: ui.L(indent, ui.ConflictBadge.Seg(), ui.S(" "+name, ui.Plain)), stats: st})
+			continue
+		}
+		add, del := stats(f)
 		lbl := ui.L(indent, kindOf(f).Seg(), ui.S(" "+name, ui.Plain))
-		var st ui.Line
-		if n := len(m.s.Threads(p)); n > 0 {
+		var clashes ui.Line // marked whether it's viewed or not: it still conflicts
+		if _, ok := m.conflictsIn(p); ok {
+			clashes = ui.L(ui.S(ui.ConflictBadge.Glyph+" ", ui.FgS(ui.ConflictBadge.Color)))
+		}
+		st := slices.Clone(clashes)
+		if n := len(m.threads(p)); n > 0 {
 			st = append(st, ui.S(fmt.Sprintf("●%d ", n), ui.FgS(ui.Yellow)))
 		}
 		st = append(append(st, ui.Diffstat(add, del)...), ui.Gap(1))
 		if m.viewed(i) { // checked off: a tick, and everything else greyed out
 			lbl = ui.L(indent, ui.S("✓", ui.FgS(ui.Green).Bold(true)), ui.S(" "+name, ui.Dim))
-			st = append(ui.Diffstat(add, del, true), ui.Gap(1))
+			st = append(append(slices.Clone(clashes), ui.Diffstat(add, del, true)...), ui.Gap(1))
 		}
 		out = append(out, treeEntry{file: i, label: lbl, stats: st})
+	}
+	if r := m.s.Conflicts; m.clash.on && r != nil && r.More > 0 {
+		out = append(out, treeEntry{file: -1, label: ui.L(ui.S(fmt.Sprintf(" …and %d more, not checked", r.More), ui.Dim))})
 	}
 	return out
 }
