@@ -340,13 +340,20 @@ func (w *World) seed() {
 	dark.Reviews[0].Old, dark.Asked = true, []User{mira}
 	pg := w.add(prSpec{repo: "acme/infra", number: 88, author: alex, title: "Bump Postgres to 17",
 		head: "pg17", base: "main", decision: "REVIEW_REQUIRED", checks: "FAILURE", mergeable: "CONFLICTING", created: 6 * d, updated: 1 * d,
-		files: []File{{Path: "modules/db/main.tf", Patch: hunk(12, 12, `resource "aws_db_instance" "main" {`,
-			`   identifier     = "acme-${var.env}"`,
-			`   engine         = "postgres"`,
-			`-  engine_version = "16.4"`,
-			`+  engine_version = "17.2"`,
-			`   instance_class = var.instance_class`,
-		)}}})
+		files: []File{
+			swap("modules/db/main.tf", dbMain, map[int]string{4: `  engine_version = "17.2"`, 16: `  name   = "acme-${var.env}-pg17"`, 17: `  family = "postgres17"`}),
+			swap("modules/db/variables.tf", dbVars, map[int]string{7: `  default = "db.r7g.large"`}),
+			swap("modules/db/README.md", dbReadme, map[int]string{7: "Postgres 17, upgraded in place: see the runbook."}),
+			{Path: "docs/db-diagram.png", Binary: true, Patch: "pg17"},
+		}})
+	// …while main moved on under it: three of them conflict
+	pg.Upstream = []File{
+		swap("modules/db/main.tf", dbMain, map[int]string{4: `  engine_version = "16.6"`, 11: "  backup_retention_period = 14", 16: `  name   = "acme-${var.env}-v2"`}),
+		swap("modules/db/variables.tf", dbVars, map[int]string{7: `  default = "db.r6g.xlarge"`}),
+		swap("modules/db/README.md", dbReadme, map[int]string{3: "Terraform for acme's databases, one module per engine."}),
+		{Path: "docs/db-diagram.png", Binary: true, Patch: "main"},
+		swap("modules/cache/main.tf", []string{`resource "aws_elasticache_cluster" "main" {`, `  engine = "redis"`, `}`}, map[int]string{2: `  engine = "valkey"`}),
+	}
 	w.comment(pg, actionsBo, 1*d, "❌ **terraform plan** failed for `staging`:\n\n```\nError: Cannot upgrade postgres from 16.4 to 17.2: parameter group family mismatch\n```")
 
 	// ---- asked to review ----
@@ -556,3 +563,51 @@ func page(r *http.Request) int {
 	}
 	writeJSON(w, orders)
 }`, "\n")
+
+// The Postgres module as it was when pg17 branched off main.
+var (
+	dbMain = []string{
+		`resource "aws_db_instance" "main" {`,
+		`  identifier     = "acme-${var.env}"`,
+		`  engine         = "postgres"`,
+		`  engine_version = "16.4"`,
+		`  instance_class = var.instance_class`,
+		``,
+		`  allocated_storage     = 100`,
+		`  max_allocated_storage = 500`,
+		``,
+		`  parameter_group_name    = aws_db_parameter_group.main.name`,
+		`  backup_retention_period = 7`,
+		`  deletion_protection     = true`,
+		`}`,
+		``,
+		`resource "aws_db_parameter_group" "main" {`,
+		`  name   = "acme-${var.env}"`,
+		`  family = "postgres16"`,
+		``,
+		`  parameter {`,
+		`    name  = "log_min_duration_statement"`,
+		`    value = "500"`,
+		`  }`,
+		`}`,
+	}
+	dbVars = []string{
+		`variable "env" {`,
+		`  type = string`,
+		`}`,
+		``,
+		`variable "instance_class" {`,
+		`  type    = string`,
+		`  default = "db.r6g.large"`,
+		`}`,
+	}
+	dbReadme = []string{
+		"# db",
+		"",
+		"Terraform for acme's database.",
+		"",
+		"## Version",
+		"",
+		"Postgres 16.",
+	}
+)

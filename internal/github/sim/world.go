@@ -60,7 +60,10 @@ type File struct {
 	Patch  string
 	Viewed bool
 	New    bool
+	Gone   bool     // deleted
+	Binary bool     // no lines: Patch is empty
 	Around []string // the lines of the file the patch leaves out, in order; blank if there are too few
+	Base   []string // all of it at the merge base, if it's known (see swap)
 }
 
 type PR struct {
@@ -81,6 +84,7 @@ type PR struct {
 	Involved              bool // the viewer commented, was mentioned, or is assigned
 	Created, Updated      time.Time
 	Files                 []File
+	Upstream              []File // what the base branch has changed since this branched off it
 	Comments              []Comment
 	Reviews               []Review
 	Threads               []Thread
@@ -175,6 +179,10 @@ func (p *PR) Diff() string {
 	var b strings.Builder
 	for i, f := range p.Files {
 		fmt.Fprintf(&b, "diff --git a/%s b/%s\n", f.Path, f.Path)
+		if f.Binary {
+			fmt.Fprintf(&b, "index %07x..%07x 100644\nBinary files a/%s and b/%s differ\n", i+1, i+100, f.Path, f.Path)
+			continue
+		}
 		if f.New {
 			fmt.Fprintf(&b, "new file mode 100644\nindex 0000000..%07x\n--- /dev/null\n", i+1)
 		} else {
