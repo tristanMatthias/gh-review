@@ -61,6 +61,8 @@ In vim mode (`:set vim`), digits are counts: `10j`, `3]c`, `42G`.
 | 🌲 | [Tree view](#pr-files-tree-view) | <kbd>`</kbd> |
 | 🙈 | [Hide viewed](#diff-hide-viewed) | <kbd>H</kbd> |
 | 🫥 | [Tree](#pr-files-no-tree) | <kbd>t</kbd> |
+| ⚠️ | [Conflicts](#pr-files-conflicts) | <kbd>C</kbd> |
+| 🧬 | [Compare with base](#diff-compare-with-base) | <kbd>b</kbd> |
 | ⌨️ | [Command](#diff-command) | <kbd>:</kbd> |
 | 👆 | [Pick a file](#diff-pick-a-file) | <kbd>j/k</kbd> |
 | 📂 | [Open file](#diff-open-file) | <kbd>⏎/l</kbd> |
@@ -344,6 +346,30 @@ Hides the file list to give the diff the full width. Press `t` again to bring it
 ![Tree](screenshots/pr-files-no-tree.svg)
 
 <sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>t</kbd></sub>
+
+<a id="pr-files-conflicts"></a>
+
+### ⚠️ Conflicts <kbd>C</kbd>
+
+<!-- featured: See where a pull request conflicts with its branch, side by side, before you merge. -->
+
+When GitHub says the pull request has conflicts with its base branch, shows only the files that conflict, and in each, every conflict: the base branch on the left and the pull request on the right, named by their branches. `]]` and `[[` jump from one conflict to the next, `J` and `K` from file to file, and `b` compares each side with the base, the commit the branch was made from. Files deleted on one side, moved apart or binary are listed with why. Press `C` again, or `esc`, to go back to the files.
+
+gh-review works the conflicts out from GitHub alone, with no clone: it merges each file changed on both sides, as git would. It checks the first 20 such files; conflicting files are marked `⚠` in the file list.
+
+![Conflicts](screenshots/pr-files-conflicts.svg)
+
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>O</kbd> <kbd>a</kbd> <kbd>c</kbd> <kbd>m</kbd> <kbd>e</kbd> <kbd>/</kbd> <kbd>i</kbd> <kbd>n</kbd> <kbd>f</kbd> <kbd>r</kbd> <kbd>a</kbd> <kbd>#</kbd> <kbd>8</kbd> <kbd>8</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>C</kbd></sub>
+
+<a id="diff-compare-with-base"></a>
+
+### 🧬 Compare with base <kbd>b</kbd>
+
+In the [conflicts](#pr-files-conflicts), changes what's compared: the base branch against the pull request, then each of them against the base, the commit the pull request's branch was made from, to see what each side did.
+
+![Compare with base](screenshots/diff-compare-with-base.svg)
+
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>O</kbd> <kbd>a</kbd> <kbd>c</kbd> <kbd>m</kbd> <kbd>e</kbd> <kbd>/</kbd> <kbd>i</kbd> <kbd>n</kbd> <kbd>f</kbd> <kbd>r</kbd> <kbd>a</kbd> <kbd>#</kbd> <kbd>8</kbd> <kbd>8</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>C</kbd> <kbd>b</kbd></sub>
 
 <a id="diff-command"></a>
 
