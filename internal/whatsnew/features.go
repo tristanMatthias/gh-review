@@ -13,7 +13,7 @@ import (
 // started, all of it, the oldest first, as a tour.
 var Features = []Feature{
 	{
-		ID: "conflicts", In: "v0.14.0", PR: 0, At: "pullrequest/diff", Icon: "⚠️",
+		ID: "conflicts", In: "v0.14.0", PR: 58, At: "pullrequest/diff", Icon: "⚠️",
 		Title: "See the conflicts",
 		Text:  "When a pull request conflicts with its branch, `C` on its files shows where: each conflict, the branch's side against yours, worked out from GitHub with no clone. `M` lists them too, and Reviews and your cards mark pull requests that conflict.",
 		Clip: screen("acme/infra#88", Trim{Top: 3, Bottom: 2}, []Step{{Key: ui.Key{"2"}}, {Key: ui.K.Diff.NextFile}, {Key: ui.K.Diff.NextFile}}, // to main.tf
