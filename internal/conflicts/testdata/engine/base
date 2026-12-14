@@ -1,0 +1,10 @@
+resource "aws_db_instance" "main" {
+  identifier     = "acme-${var.env}"
+  engine         = "postgres"
+  engine_version = "16.4"
+  instance_class = var.instance_class
+
+  parameter_group_name = aws_db_parameter_group.pg16.name
+  backup_retention_period = 7
+  deletion_protection     = true
+}

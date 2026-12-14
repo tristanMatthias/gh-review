@@ -414,7 +414,7 @@ func (p prCore) toDomain() PullRequest {
 	pr := PullRequest{
 		ID: p.ID, Number: p.Number, Title: p.Title, URL: p.URL,
 		Repo: p.Repository.NameWithOwner, Author: p.Author.login(),
-		HeadRef: p.HeadRefName, BaseRef: p.BaseRefName, HeadSHA: p.HeadRefOid,
+		HeadRef: p.HeadRefName, BaseRef: p.BaseRefName, HeadSHA: p.HeadRefOid, BaseSHA: p.BaseRefOid,
 		State: PRState(p.State), IsDraft: p.IsDraft,
 		Decision: ReviewDecision(p.ReviewDecision), Mergeable: Mergeable(p.Mergeable),
 		Additions: p.Additions, Deletions: p.Deletions, Files: p.ChangedFiles,

@@ -37,6 +37,7 @@ type prCore struct {
 	HeadRefName    string
 	BaseRefName    string
 	HeadRefOid     string
+	BaseRefOid     string
 	Author         *actor
 	Repository     struct{ NameWithOwner string }
 	Commits        struct {

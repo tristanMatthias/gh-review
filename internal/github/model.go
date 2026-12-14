@@ -69,6 +69,7 @@ type PullRequest struct {
 	ID, Title, URL, Repo, Author string
 	Number                       int
 	HeadRef, BaseRef, HeadSHA    string
+	BaseSHA                      string // the base branch's latest commit
 	State                        PRState
 	IsDraft                      bool
 	Decision                     ReviewDecision
