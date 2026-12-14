@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/bluekeyes/go-gitdiff/gitdiff"
 
+	"github.com/tristanmatthias/gh-review/internal/conflicts"
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 )
 
@@ -27,11 +28,16 @@ type PR struct {
 	Detail *Query[*gh.Detail]      // Data is nil until it Has
 	Diff   *Query[[]*gitdiff.File] // of the head commit: only loaded again when that moves
 	Checks *Query[gh.Checks]       // what ran on it
+	// Conflicts is where it clashes with its base branch. It's only
+	// loaded when asked for (see UseConflicts), and again when either
+	// branch moves.
+	Conflicts *Query[conflicts.Report]
 
-	drafts  []gh.DraftThread
-	changes int
-	known   gh.PullRequest // the newest there is of it, from anywhere
-	checks  func(gh.PullRequest) func() (gh.Checks, error)
+	drafts    []gh.DraftThread
+	changes   int
+	known     gh.PullRequest // the newest there is of it, from anywhere
+	checks    func(gh.PullRequest) func() (gh.Checks, error)
+	conflicts func(gh.PullRequest) func() (conflicts.Report, error)
 }
 
 // PR is the store's copy of pr.
@@ -49,6 +55,15 @@ func (s *Store) newPR(pr gh.PullRequest) *PR {
 		return func() (gh.Checks, error) { return c.Checks(pr.Repo, pr.HeadSHA, pr.HeadRef) }
 	}}
 	p.Checks = query(0, p.checks(pr))
+	p.conflicts = func(pr gh.PullRequest) func() (conflicts.Report, error) {
+		return func() (conflicts.Report, error) {
+			if pr.Mergeable == gh.MergeableYes || pr.State != gh.StateOpen { // it doesn't conflict, or not any more
+				return conflicts.Report{Ours: pr.BaseRef, Theirs: pr.HeadRef}, nil
+			}
+			return conflicts.Find(c, pr)
+		}
+	}
+	p.Conflicts = query(0, p.conflicts(pr))
 	p.Detail = query(0, func() (*gh.Detail, error) {
 		var (
 			wg    sync.WaitGroup
@@ -69,7 +84,7 @@ func (s *Store) newPR(pr gh.PullRequest) *PR {
 	})
 	p.Detail.then = func() tea.Cmd {
 		p.moved(p.Detail.base.PullRequest)
-		return tea.Batch(p.Diff.catchUp(), p.Checks.catchUp())
+		return tea.Batch(p.Diff.catchUp(), p.Checks.catchUp(), p.Conflicts.catchUp())
 	}
 	p.Diff = query(0, func() ([]*gitdiff.File, error) {
 		raw, err := c.Diff(repo, n)
@@ -90,10 +105,24 @@ func (p *PR) moved(pr gh.PullRequest) {
 		pr.Roles = was.Roles
 	}
 	p.known = pr
-	p.Checks.fetch = p.checks(pr)
+	p.Checks.fetch, p.Conflicts.fetch = p.checks(pr), p.conflicts(pr)
 	if pr.HeadSHA != was.HeadSHA || pr.BaseRef != was.BaseRef {
 		p.Diff.stale, p.Checks.stale = true, true
 	}
+	if pr.HeadSHA != was.HeadSHA || pr.BaseSHA != was.BaseSHA || pr.BaseRef != was.BaseRef || (pr.Mergeable == gh.MergeableConflict) != (was.Mergeable == gh.MergeableConflict) {
+		p.Conflicts.stale = true
+	}
+}
+
+// UseConflicts loads the conflicts, if GitHub says there are any, and
+// they aren't here. If they couldn't be had, it doesn't try again until
+// something moves.
+func (p *PR) UseConflicts() tea.Cmd {
+	d := p.Detail
+	if !d.Has || !conflicts.Expected(p.Now(), d.Data.MergeState) || p.Conflicts.Err != nil && !p.Conflicts.stale {
+		return nil
+	}
+	return p.Conflicts.Use()
 }
 
 // Open loads what's missing, and what may have changed since it was last
@@ -119,7 +148,7 @@ func (p *PR) Now() gh.PullRequest {
 
 // Version goes up whenever any of it changes.
 func (p *PR) Version() int {
-	return p.changes + p.Detail.changes + p.Diff.changes + p.Checks.changes
+	return p.changes + p.Detail.changes + p.Diff.changes + p.Checks.changes + p.Conflicts.changes
 }
 
 // Drafts are your line comments that haven't been sent.
