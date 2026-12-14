@@ -414,11 +414,14 @@ func (p prCore) toDomain() PullRequest {
 	pr := PullRequest{
 		ID: p.ID, Number: p.Number, Title: p.Title, URL: p.URL,
 		Repo: p.Repository.NameWithOwner, Author: p.Author.login(),
-		HeadRef: p.HeadRefName, BaseRef: p.BaseRefName, HeadSHA: p.HeadRefOid, BaseSHA: p.BaseRefOid,
+		HeadRef: p.HeadRefName, BaseRef: p.BaseRefName, HeadSHA: p.HeadRefOid,
 		State: PRState(p.State), IsDraft: p.IsDraft,
 		Decision: ReviewDecision(p.ReviewDecision), Mergeable: Mergeable(p.Mergeable),
 		Additions: p.Additions, Deletions: p.Deletions, Files: p.ChangedFiles,
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+	}
+	if p.BaseRef != nil && p.BaseRef.Target != nil {
+		pr.BaseSHA = p.BaseRef.Target.Oid // not baseRefOid: that's where the pull request last saw it
 	}
 	if n := p.Commits.Nodes; len(n) > 0 && n[0].Commit.StatusCheckRollup != nil {
 		pr.Checks = CheckState(n[0].Commit.StatusCheckRollup.State)

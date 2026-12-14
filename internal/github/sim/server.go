@@ -284,7 +284,7 @@ func (w *World) core(p *PR) obj {
 		"state": p.State, "isDraft": p.Draft, "reviewDecision": p.Decision, "mergeable": p.Mergeable,
 		"additions": p.additions(), "deletions": p.deletions(), "changedFiles": len(p.Files),
 		"createdAt": p.Created, "updatedAt": p.Updated,
-		"headRefName": p.Head, "baseRefName": p.Base, "headRefOid": p.sha(), "baseRefOid": p.tip(),
+		"headRefName": p.Head, "baseRefName": p.Base, "headRefOid": p.sha(), "baseRef": obj{"target": obj{"oid": p.tip()}},
 		"author": actor(p.Author), "repository": obj{"nameWithOwner": p.Repo},
 		"commits": obj{"nodes": []obj{{"commit": obj{"statusCheckRollup": rollup}}}},
 	}

@@ -37,7 +37,7 @@ type prCore struct {
 	HeadRefName    string
 	BaseRefName    string
 	HeadRefOid     string
-	BaseRefOid     string
+	BaseRef        *struct{ Target *struct{ Oid string } } // the base branch as it is now; nil once it's deleted
 	Author         *actor
 	Repository     struct{ NameWithOwner string }
 	Commits        struct {
