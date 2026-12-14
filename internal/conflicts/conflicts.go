@@ -283,7 +283,9 @@ func binary(s string) bool { return strings.IndexByte(s[:min(len(s), 8000)], 0) 
 func Merge(base, ours, theirs string) []Hunk {
 	o, a, b := lines(base), lines(ours), lines(theirs)
 	var out []Hunk
-	for _, r := range diff3.Diff3MergeWithOptions(a, o, b, diff3.MergeOptions{Algorithm: diff3.DiffAlgorithmMyers, ExcludeFalseConflicts: true}) {
+	// the library's own diff (Hunt–McIlroy): its Myers misses some
+	// conflicts git finds, where both sides add lines in the same place
+	for _, r := range diff3.Diff3Merge(a, o, b, true) {
 		c := r.Conflict
 		if c == nil {
 			continue
