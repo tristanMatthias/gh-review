@@ -24,7 +24,7 @@ type Changed struct {
 	Was    string // where it was, if it moved
 	Status ChangeStatus
 	Blob   string // its contents' SHA, the same for the same contents
-	Binary bool   // GitHub has no lines to show for it
+	Binary bool   // GitHub has no lines to show for it; false when it can't say
 }
 
 // From is where the file was before: its old name if it moved.
@@ -40,6 +40,10 @@ type Compared struct {
 	Base, MergeBase string // SHAs
 	Files           []Changed
 }
+
+// CompareMost is how many files GitHub lists in a comparison: one that has
+// this many may have more.
+const CompareMost = 300
 
 // Compare is GitHub's comparison of two commits, or branches: the newest
 // commit they share, and the files head has changed since. GitHub lists 300
@@ -60,13 +64,33 @@ func (c *Client) Compare(repo, base, head string) (Compared, error) {
 		return Compared{}, fmt.Errorf("compare: %w", err)
 	}
 	out := Compared{Base: resp.BaseCommit.SHA, MergeBase: resp.MergeBaseCommit.SHA}
+	full := len(resp.Files) >= CompareMost // GitHub leaves the patches and line counts off the later files
 	for _, f := range resp.Files {
 		st := ChangeStatus(f.Status)
 		out.Files = append(out.Files, Changed{
 			Path: f.Filename, Was: f.PreviousFilename, Status: st, Blob: f.SHA,
 			// a binary file has no patch, nor any lines changed; a big one has lines
-			Binary: f.Patch == "" && f.Changes == 0 && (st == ChangeAdded || st == ChangeModified || st == ChangeChanged),
+			Binary: !full && f.Patch == "" && f.Changes == 0 && (st == ChangeAdded || st == ChangeModified || st == ChangeChanged),
 		})
 	}
 	return out, nil
+}
+
+// Tree is every file at a commit: its path, and its contents' SHA. Truncated
+// is whether GitHub left some out, as it does for huge repositories.
+func (c *Client) Tree(repo, sha string) (files map[string]string, truncated bool, err error) {
+	var resp struct {
+		Truncated bool
+		Tree      []struct{ Path, Type, SHA string }
+	}
+	if err := c.rest.Get(fmt.Sprintf("repos/%s/git/trees/%s?recursive=1", repo, url.PathEscape(sha)), &resp); err != nil {
+		return nil, false, fmt.Errorf("tree: %w", err)
+	}
+	files = map[string]string{}
+	for _, e := range resp.Tree {
+		if e.Type == "blob" {
+			files[e.Path] = e.SHA
+		}
+	}
+	return files, resp.Truncated, nil
 }

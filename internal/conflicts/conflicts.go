@@ -108,6 +108,7 @@ func Expected(pr gh.PullRequest, mergeState string) bool {
 type Source interface {
 	Compare(repo, base, head string) (gh.Compared, error)
 	File(repo, sha, path string) (string, error)
+	Tree(repo, sha string) (map[string]string, bool, error)
 }
 
 // Find works out pr's conflicts.
@@ -120,6 +121,11 @@ func Find(src Source, pr gh.PullRequest) (Report, error) {
 	ours, err := src.Compare(pr.Repo, theirs.MergeBase, theirs.Base)
 	if err != nil {
 		return r, err
+	}
+	if len(ours.Files) >= gh.CompareMost { // the base branch has moved on so far that GitHub doesn't list it all
+		if ours.Files, err = fromTrees(src, pr.Repo, theirs, ours.Files); err != nil {
+			return r, err
+		}
 	}
 	both := Both(ours.Files, theirs.Files)
 	if len(both) > MaxFiles {
@@ -147,6 +153,47 @@ func Find(src Source, pr gh.PullRequest) (Report, error) {
 		}
 	}
 	return r, nil
+}
+
+// fromTrees adds what the base branch changed of the files the pull
+// request changed, which a comparison too big to list in full may leave
+// out: the files' contents' SHAs at the merge base and at the base branch's
+// tip say. Moves on the base branch aren't noticed.
+func fromTrees(src Source, repo string, theirs gh.Compared, listed []gh.Changed) ([]gh.Changed, error) {
+	var then, now map[string]string
+	var cut [2]bool // GitHub left some of the tree out
+	var errs [2]error
+	var wg sync.WaitGroup
+	wg.Go(func() { then, cut[0], errs[0] = src.Tree(repo, theirs.MergeBase) })
+	wg.Go(func() { now, cut[1], errs[1] = src.Tree(repo, theirs.Base) })
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return nil, err
+		}
+	}
+	seen := map[string]bool{}
+	for _, c := range listed {
+		seen[c.From()] = true
+	}
+	out := slices.Clone(listed)
+	for _, c := range theirs.Files {
+		path := c.From()
+		was, before := then[path]
+		is, after := now[path]
+		if seen[path] || was == is || !before && cut[0] || !after && cut[1] { // unchanged, or can't be told
+			continue
+		}
+		st := gh.ChangeModified
+		switch {
+		case !after:
+			st = gh.ChangeRemoved
+		case !before:
+			st = gh.ChangeAdded
+		}
+		out = append(out, gh.Changed{Path: path, Status: st, Blob: is})
+	}
+	return out, nil
 }
 
 // Pair is a file changed on both sides.

@@ -105,6 +105,18 @@ func (r *repo) Compare(_, base, head string) (gh.Compared, error) {
 	return gh.Compared{Base: "main", MergeBase: "mb", Files: fs}, nil
 }
 
+// Tree is the files at a commit, with their contents as their SHAs.
+func (r *repo) Tree(_, sha string) (map[string]string, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.fetched = append(r.fetched, sha+":/")
+	out := map[string]string{}
+	for p, s := range r.files[sha] {
+		out[p] = s
+	}
+	return out, false, nil
+}
+
 func (r *repo) File(_, sha, path string) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -225,5 +237,33 @@ func TestFindFails(t *testing.T) {
 func TestWhy(t *testing.T) {
 	if got := DeletedOurs.Why("main", "pg17"); got != "deleted on main, and changed on pg17" {
 		t.Error(got)
+	}
+}
+
+// When the base branch has changed more files than GitHub lists, what it
+// changed of the pull request's files is found from the trees.
+func TestFindTooManyToList(t *testing.T) {
+	r := world(t)
+	var many []gh.Changed
+	for i := range gh.CompareMost {
+		many = append(many, gh.Changed{Path: fmt.Sprintf("other/%03d.go", i), Status: gh.ChangeModified, Blob: "x"})
+	}
+	r.changed["mb...main"] = many
+	rep, err := Find(r, pg17)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]Kind{}
+	for _, f := range rep.Files {
+		got[f.Path] = f.Kind
+	}
+	// moves on main aren't seen this way: main moved moved.tf, so to the
+	// trees it deleted it
+	want := map[string]Kind{"db.tf": Lines, "new.tf": Lines, "legacy.tf": DeletedOurs, "logo.png": Binary, "there.tf": DeletedOurs}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	if !slices.Contains(r.fetched, "mb:/") || !slices.Contains(r.fetched, "main:/") {
+		t.Errorf("no trees: %q", r.fetched)
 	}
 }
