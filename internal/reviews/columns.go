@@ -60,6 +60,9 @@ var columns = []column{
 			if p.IsDraft {
 				st = ui.Soft.Italic(true)
 			}
+			if p.Mergeable == gh.MergeableConflict && p.State == gh.StateOpen {
+				return ui.L(ui.ConflictBadge.Seg(), ui.S(" "+p.Title, st))
+			}
 			return ui.L(ui.S(p.Title, st))
 		},
 		Stack: func(s *Stack) ui.Line {
