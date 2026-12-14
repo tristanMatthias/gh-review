@@ -13,6 +13,20 @@ import (
 // started, all of it, the oldest first, as a tour.
 var Features = []Feature{
 	{
+		ID: "conflicts", In: "v0.14.0", PR: 0, At: "pullrequest/diff", Icon: "⚠️",
+		Title: "See the conflicts",
+		Text:  "When a pull request conflicts with its branch, `C` on its files shows where: each conflict, the branch's side against yours, worked out from GitHub with no clone. `M` lists them too, and Reviews and your cards mark pull requests that conflict.",
+		Clip: screen("acme/infra#88", Trim{Top: 3, Bottom: 2}, []Step{{Key: ui.Key{"2"}}, {Key: ui.K.Diff.NextFile}, {Key: ui.K.Diff.NextFile}}, // to main.tf
+			[]Step{
+				{Say: "it conflicts with main", Hold: look},
+				{Key: ui.K.Diff.Conflicts, Say: "where", Hold: look},
+				{Key: ui.K.Diff.NextHunk, Say: "the next conflict"},
+				{Key: ui.K.Diff.ConflictBase, Say: "what main did"},
+				{Key: ui.K.Diff.ConflictBase, Say: "what this did"},
+				{Key: ui.K.Diff.NextFile, Say: "the next file", Hold: last},
+			}),
+	},
+	{
 		ID: "feedback", In: "v0.13.3", PR: 56, At: "updates", Icon: "📣",
 		Title: "Tell us what you think",
 		Text:  "`!` from anywhere files a bug, an idea or a question on gh-review. If someone's asked already, 👍 theirs instead. You see exactly what's sent, nothing of yours goes unless you tick it, and replies show in your updates.",
