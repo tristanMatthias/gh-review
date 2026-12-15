@@ -10,6 +10,7 @@ import (
 
 	"github.com/tristanmatthias/gh-review/internal/conflicts"
 	gh "github.com/tristanmatthias/gh-review/internal/github"
+	"github.com/tristanmatthias/gh-review/internal/stack"
 )
 
 // How much is kept of what there's one of for each pull request, job or
@@ -32,12 +33,16 @@ type PR struct {
 	// loaded when asked for (see UseConflicts), and again when either
 	// branch moves.
 	Conflicts *Query[conflicts.Report]
+	// Stack is the whole stack it's in (see package stack), Stack{} if
+	// none. Once it's loaded, the rest of the stack has it too.
+	Stack *Query[stack.Stack]
 
 	drafts    []gh.DraftThread
 	changes   int
 	known     gh.PullRequest // the newest there is of it, from anywhere
 	checks    func(gh.PullRequest) func() (gh.Checks, error)
 	conflicts func(gh.PullRequest) func() (conflicts.Report, error)
+	stack     func(gh.PullRequest) func() (stack.Stack, error)
 }
 
 // PR is the store's copy of pr.
@@ -64,6 +69,17 @@ func (s *Store) newPR(pr gh.PullRequest) *PR {
 		}
 	}
 	p.Conflicts = query(0, p.conflicts(pr))
+	p.stack = func(pr gh.PullRequest) func() (stack.Stack, error) {
+		return func() (stack.Stack, error) {
+			f, err := c.Family(pr.ID)
+			if err != nil {
+				return stack.Stack{}, err
+			}
+			return stack.Of(pr, f), nil
+		}
+	}
+	p.Stack = query(0, p.stack(pr))
+	p.Stack.then = func() tea.Cmd { s.shareStack(p.Stack.base); return nil }
 	p.Detail = query(0, func() (*gh.Detail, error) {
 		var (
 			wg    sync.WaitGroup
@@ -105,12 +121,25 @@ func (p *PR) moved(pr gh.PullRequest) {
 		pr.Roles = was.Roles
 	}
 	p.known = pr
-	p.Checks.fetch, p.Conflicts.fetch = p.checks(pr), p.conflicts(pr)
+	p.Checks.fetch, p.Conflicts.fetch, p.Stack.fetch = p.checks(pr), p.conflicts(pr), p.stack(pr)
+	if pr.HeadRef != was.HeadRef || pr.BaseRef != was.BaseRef || pr.State != was.State {
+		p.Stack.stale = true
+	}
 	if pr.HeadSHA != was.HeadSHA || pr.BaseRef != was.BaseRef {
 		p.Diff.stale, p.Checks.stale = true, true
 	}
 	if pr.HeadSHA != was.HeadSHA || pr.BaseSHA != was.BaseSHA || pr.BaseRef != was.BaseRef || (pr.Mergeable == gh.MergeableConflict) != (was.Mergeable == gh.MergeableConflict) {
 		p.Conflicts.stale = true
+	}
+}
+
+// shareStack gives a stack to every one in it that hasn't got one: they're
+// in the same stack.
+func (s *Store) shareStack(st stack.Stack) {
+	for _, m := range st.Members {
+		if q := s.PR(m).Stack; !q.Has && !q.busy {
+			q.set(st)
+		}
 	}
 }
 
@@ -128,12 +157,12 @@ func (p *PR) UseConflicts() tea.Cmd {
 // Open loads what's missing, and what may have changed since it was last
 // looked at; what there is shows meanwhile.
 func (p *PR) Open() tea.Cmd {
-	return tea.Batch(p.Detail.Refresh(), p.Diff.Use(), p.Checks.Refresh())
+	return tea.Batch(p.Detail.Refresh(), p.Diff.Use(), p.Checks.Refresh(), p.Stack.Use())
 }
 
 // Refresh loads all of it again.
 func (p *PR) Refresh() tea.Cmd {
-	return tea.Batch(p.Detail.Refresh(), p.Diff.Refresh(), p.Checks.Refresh())
+	return tea.Batch(p.Detail.Refresh(), p.Diff.Refresh(), p.Checks.Refresh(), p.Stack.Refresh())
 }
 
 // Now is the pull request as it is.
@@ -148,7 +177,7 @@ func (p *PR) Now() gh.PullRequest {
 
 // Version goes up whenever any of it changes.
 func (p *PR) Version() int {
-	return p.changes + p.Detail.changes + p.Diff.changes + p.Checks.changes + p.Conflicts.changes
+	return p.changes + p.Detail.changes + p.Diff.changes + p.Checks.changes + p.Conflicts.changes + p.Stack.changes
 }
 
 // Drafts are your line comments that haven't been sent.

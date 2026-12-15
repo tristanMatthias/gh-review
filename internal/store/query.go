@@ -115,6 +115,12 @@ func (q *Query[T]) loaded(n int64, data T, err error) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
+// set takes data had some other way, as if it had been loaded.
+func (q *Query[T]) set(data T) {
+	q.base, q.Has, q.Err, q.stale = data, true, nil, false
+	q.work()
+}
+
 // work makes the edits to what was loaded.
 func (q *Query[T]) work() {
 	q.changes++
