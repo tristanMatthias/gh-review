@@ -48,22 +48,3 @@ func TestGroup(t *testing.T) {
 		t.Fatalf("fold: %d rows", len(folded))
 	}
 }
-
-func TestStackName(t *testing.T) {
-	for _, c := range []struct {
-		heads []string
-		want  string
-	}{
-		{[]string{"me/abc-1183-checkout-6-auth", "me/abc-1176-checkout-8-tax"}, "checkout"},
-		{[]string{"sam/abc-1057-checkout-6-command", "sam/abc-1057-checkout-5-start"}, "ABC-1057 checkout"},
-		{[]string{"a/x", "a/y"}, "a/x"},
-	} {
-		var ms []gh.PullRequest
-		for _, h := range c.heads {
-			ms = append(ms, gh.PullRequest{HeadRef: h})
-		}
-		if got := stackName(ms); got != c.want {
-			t.Errorf("stackName(%v) = %q, want %q", c.heads, got, c.want)
-		}
-	}
-}

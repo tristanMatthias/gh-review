@@ -7,6 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	gh "github.com/tristanmatthias/gh-review/internal/github"
+	"github.com/tristanmatthias/gh-review/internal/stack"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
@@ -79,7 +80,7 @@ var columns = []column{
 		}},
 	{Title: "CI", Width: 11,
 		Cell:  func(p gh.PullRequest) ui.Line { return ui.L(ui.Lookup(ui.CheckBadges, p.Checks).Long()) },
-		Stack: func(s *Stack) ui.Line { return ui.L(ui.Lookup(ui.CheckBadges, worstChecks(s.Members)).Long()) }},
+		Stack: func(s *Stack) ui.Line { return ui.L(ui.Lookup(ui.CheckBadges, stack.WorstChecks(s.Members)).Long()) }},
 	{Title: "REVIEW", Width: 11,
 		Cell: func(p gh.PullRequest) ui.Line { return ui.L(ui.Lookup(ui.DecisionBadges, p.Decision).Long()) },
 		Stack: func(s *Stack) ui.Line {
