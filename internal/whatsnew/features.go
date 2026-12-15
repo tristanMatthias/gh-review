@@ -13,7 +13,7 @@ import (
 // started, all of it, the oldest first, as a tour.
 var Features = []Feature{
 	{
-		ID: "stacks", In: "v0.14.0", PR: 0, At: "pullrequest", Icon: "🧱",
+		ID: "stacks", In: "v0.14.0", PR: 59, At: "pullrequest", Icon: "🧱",
 		Title: "Move through a stack",
 		Text:  "`a` shows the whole stack a pull request is in, from the pull request or a list: each one's state, CI and review, merged ones too. `enter` or `1`-`9` opens one, and on a pull request `ctrl+j` and `ctrl+k` go to the one below or above, on the same tab.",
 		Clip: screen("acme/api#419", Trim{Top: 1, Bottom: 2}, []Step{{Key: ui.Key{"2"}}}, // its files
