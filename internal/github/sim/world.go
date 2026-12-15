@@ -120,7 +120,10 @@ type World struct {
 	// Stacks are GitHub's own, by node ID from the bottom up; merges are the
 	// ones asked for in the background.
 	Stacks [][]string
-	merges map[string]*PR
+	// NoStacks is a server that has never heard of them, like an older
+	// GitHub Enterprise: asking about them is an error.
+	NoStacks bool
+	merges   map[string]*PR
 	// Latency delays every response, to show loading states in recordings.
 	Latency time.Duration
 	// SearchLags has search go on finding what you've reviewed as waiting

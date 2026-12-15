@@ -21,26 +21,27 @@ func (a *actor) login() string {
 }
 
 type prCore struct {
-	ID             string
-	Number         int
-	Title          string
-	URL            string `graphql:"url"`
-	State          string
-	IsDraft        bool
-	ReviewDecision string
-	Mergeable      string
-	Additions      int
-	Deletions      int
-	ChangedFiles   int
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	HeadRefName    string
-	BaseRefName    string
-	HeadRefOid     string
-	BaseRef        *struct{ Target *struct{ Oid string } } // the base branch as it is now; nil once it's deleted
-	Author         *actor
-	Repository     struct{ NameWithOwner string }
-	Commits        struct {
+	ID                string
+	Number            int
+	Title             string
+	URL               string `graphql:"url"`
+	State             string
+	IsDraft           bool
+	ReviewDecision    string
+	Mergeable         string
+	Additions         int
+	Deletions         int
+	ChangedFiles      int
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+	HeadRefName       string
+	BaseRefName       string
+	HeadRefOid        string
+	IsCrossRepository bool                                    // from a fork
+	BaseRef           *struct{ Target *struct{ Oid string } } // the base branch as it is now; nil once it's deleted
+	Author            *actor
+	Repository        struct{ NameWithOwner string }
+	Commits           struct {
 		Nodes []struct {
 			Commit struct {
 				StatusCheckRollup *struct{ State string }

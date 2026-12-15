@@ -72,6 +72,7 @@ type PullRequest struct {
 	BaseSHA                      string // the base branch's latest commit
 	State                        PRState
 	IsDraft                      bool
+	Fork                         bool // its branch is in another repository
 	Decision                     ReviewDecision
 	Checks                       CheckState
 	Mergeable                    Mergeable

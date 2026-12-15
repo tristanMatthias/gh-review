@@ -2,7 +2,9 @@ package sim
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -37,9 +39,34 @@ func (w *World) stackNode(id string) obj {
 	var es []obj
 	for i, e := range s {
 		p := w.pr(e)
-		es = append(es, obj{"position": i + 1, "pullRequest": obj{"number": p.Number, "title": p.Title, "state": p.State}})
+		es = append(es, obj{"position": i + 1, "pullRequest": w.core(p)})
 	}
 	return obj{"stack": obj{"baseRefName": w.pr(s[0]).Base, "entries": obj{"nodes": es}}, "stackEntry": obj{"position": slices.Index(s, id) + 1}}
+}
+
+// family answers Family, and Chain: a pull request's stack, if GitHub has
+// one, and its repository's open pull requests, the latest first.
+func (w *World) family(id string, native bool) (obj, error) {
+	p := w.pr(id)
+	if p == nil {
+		return nil, fmt.Errorf("could not resolve to a node with the global id of '%s'", id)
+	}
+	if native && w.NoStacks {
+		return nil, errors.New("Field 'stack' doesn't exist on type 'PullRequest'")
+	}
+	prs := slices.Clone(w.PRs)
+	slices.SortStableFunc(prs, func(a, b *PR) int { return b.Updated.Compare(a.Updated) })
+	open := []obj{}
+	for _, q := range prs {
+		if q.Repo == p.Repo && q.State == "OPEN" && len(open) < 100 {
+			open = append(open, w.core(q))
+		}
+	}
+	node := obj{"repository": obj{"pullRequests": obj{"nodes": open}}}
+	if native {
+		maps.Copy(node, w.stackNode(id))
+	}
+	return obj{"node": node}, nil
 }
 
 // mergeAsync takes a merge request, and does it by the time it's asked about.

@@ -415,7 +415,7 @@ func (p prCore) toDomain() PullRequest {
 		ID: p.ID, Number: p.Number, Title: p.Title, URL: p.URL,
 		Repo: p.Repository.NameWithOwner, Author: p.Author.login(),
 		HeadRef: p.HeadRefName, BaseRef: p.BaseRefName, HeadSHA: p.HeadRefOid,
-		State: PRState(p.State), IsDraft: p.IsDraft,
+		State: PRState(p.State), IsDraft: p.IsDraft, Fork: p.IsCrossRepository,
 		Decision: ReviewDecision(p.ReviewDecision), Mergeable: Mergeable(p.Mergeable),
 		Additions: p.Additions, Deletions: p.Deletions, Files: p.ChangedFiles,
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
