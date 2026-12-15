@@ -5,6 +5,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/tristanmatthias/gh-review/internal/feedback"
+	"github.com/tristanmatthias/gh-review/internal/stack"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/update"
 )
@@ -42,6 +43,8 @@ func (r Root) Overlay() string {
 		return "ask"
 	case r.desc != nil:
 		return "description"
+	case r.stacked != nil:
+		return "stack"
 	case r.update.open:
 		return "update"
 	case r.help.Open:
@@ -74,6 +77,9 @@ func (r Root) Shots() []ui.Shot {
 		{Name: "description", Title: "Read the description", Icon: "📰", KeyLabel: ui.K.App.Describe.Label(), Pkg: "app", Keys: ui.K.App.Describe.Press(),
 			Featured: "Read any pull request's description from wherever you are, without losing your place.",
 			Doc:      "Opens the description of the pull request you're on, in front of whatever you're doing: the one that's open, on any of its tabs and in zen mode, or the one selected in Updates, Reviews or the inbox. It's the description as you'd read it in the [conversation](@pullrequest/conversation): `/` finds, `]` and `space` tick tasks and fold sections. `i` again, or `esc`, puts you back where you were."},
+		{Name: "stack", Title: "See its stack", Icon: "🧱", KeyLabel: ui.K.Stack.Show.Label(), Pkg: "stack", Keys: ui.K.Stack.Show.Press(), Ready: r.onStacked,
+			Featured: "See the whole stack a pull request is in, and jump to any of it.",
+			Doc:      "Shows the whole stack of the pull request you're on, or the one selected in Updates, Reviews or the inbox, top to bottom over the trunk. Each row has its state, CI, review, ⚠ conflicts, size and author, with merged and closed ones faded. `j`/`k` and `enter`, or `1`-`9` for the one at that place, open one in place of the pull request on screen; `esc` closes it."},
 		{Name: "open-link", Title: "Open a link", Icon: "🎫", KeyLabel: ui.K.App.GoTo.Label(), Pkg: "app", Keys: ui.K.App.GoTo.Press(), Type: "acme/api#412",
 			Featured: "Paste any link, anywhere: a pull request, a comment, a line of code or of a failing log. It opens right there.",
 			Doc:      "Opens what a link goes to, at the exact spot: a pull request, a comment, thread or review, a file or line of the diff, or a workflow run, job, step or line of its log. Whatever `y` copies, this opens, and so do links copied from GitHub. You don't need the key: paste the link on any screen. `O` gives you a field to type in. It finds the link in the middle of a pasted message, and also takes Graphite's links and `owner/repo#12`. `gh review <link>` starts there."},
@@ -87,6 +93,22 @@ func (r Root) Shots() []ui.Shot {
 		out = append(out, s.Shots()...)
 	}
 	return out
+}
+
+// onStacked is whether the pull request on screen, or selected, is in one of
+// the stacks among the loaded ones.
+func (r Root) onStacked() bool {
+	p, ok := r.top().(ui.OnPR)
+	if !ok {
+		return false
+	}
+	pr, ok := p.PR()
+	for _, g := range stack.Chains(r.store.PRs.Data) {
+		if ok && g.Stack != nil && g.Stack.Index(pr.ID) >= 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // demoRelease is what the update prompt shows in screenshots.

@@ -31,6 +31,7 @@ then submit them together as one review with your verdict.
 | 🔀 | [Merge](#pr-merge) | <kbd>M</kbd> |
 | 📝 | [Draft / ready](#pullrequest-draft-ready) | <kbd>D</kbd> |
 | 🏷️ | [Edit title](#pullrequest-edit-title) | <kbd>E</kbd> |
+| ⤵️ | [Below / above in its stack](#pr-stack-below) | <kbd>^j/^k</kbd> |
 | 🔄 | [Refresh](#pullrequest-refresh) | <kbd>R</kbd> |
 | 🔙 | [Back](#pullrequest-back) | <kbd>esc</kbd> |
 | 📄 | [Files changed](#pr-files) | <kbd>2</kbd> |
@@ -113,6 +114,16 @@ Edits the pull request's title. `ctrl+s` saves, `esc` cancels. To edit the descr
 ![Edit title](screenshots/pullrequest-edit-title.svg)
 
 <sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>E</kbd></sub>
+
+<a id="pr-stack-below"></a>
+
+### ⤵️ Below / above in its stack <kbd>^j/^k</kbd>
+
+Opens the pull request below this one in its [stack](../stack/README.md), nearer the trunk, on the tab you're on: from the Files tab, the next one's files. `ctrl+k` opens the one above. The header says where in its stack it is, like *3 of 4 in stack auth*. It takes the place of this one, so `esc` still goes back to where you came from.
+
+![Below / above in its stack](screenshots/pr-stack-below.svg)
+
+<sub>From launch: <kbd>P</kbd> <kbd>5</kbd> <kbd>⏎</kbd> <kbd>esc</kbd> <kbd>/</kbd> <kbd>r</kbd> <kbd>o</kbd> <kbd>t</kbd> <kbd>a</kbd> <kbd>t</kbd> <kbd>e</kbd> <kbd>⏎</kbd> <kbd>g</kbd> <kbd>⏎</kbd> <kbd>2</kbd> <kbd>^j</kbd></sub>
 
 <a id="pullrequest-refresh"></a>
 

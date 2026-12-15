@@ -19,8 +19,9 @@ import (
 // Stack is the pull requests GitHub has stacked under one. They merge from
 // the bottom: merging one merges every open one below it.
 type Stack struct {
-	Base  string        // the branch the whole stack goes into; "" when it's in none
-	Below []PullRequest // the open ones under it, from the bottom: number and title only
+	Base    string        // the branch the whole stack goes into; "" when it's in none
+	Below   []PullRequest // the open ones under it, from the bottom
+	Members []PullRequest // every one in it, itself too, from the bottom, whatever their state
 }
 
 func (s Stack) same(t Stack) bool {
@@ -29,23 +30,41 @@ func (s Stack) same(t Stack) bool {
 
 type stackEntry struct {
 	Position    int // from 1, at the bottom
-	PullRequest struct {
-		Number       int
-		Title, State string
+	PullRequest prCore
+}
+
+// stackFields is GitHub's stack, on a pull request. Servers without stacks
+// don't know them.
+type stackFields struct {
+	StackEntry *struct{ Position int }
+	Stack      *struct {
+		BaseRefName string
+		Entries     struct {
+			Nodes []stackEntry
+		} `graphql:"entries(first: 100)"`
 	}
+}
+
+func (f stackFields) toDomain() Stack {
+	if f.Stack == nil || f.StackEntry == nil {
+		return Stack{}
+	}
+	out := Stack{Base: f.Stack.BaseRefName}
+	es := f.Stack.Entries.Nodes
+	slices.SortFunc(es, func(a, b stackEntry) int { return cmp.Compare(a.Position, b.Position) })
+	for _, e := range es {
+		pr := e.PullRequest.toDomain()
+		out.Members = append(out.Members, pr)
+		if e.Position < f.StackEntry.Position && pr.State == StateOpen {
+			out.Below = append(out.Below, pr)
+		}
+	}
+	return out
 }
 
 type stackQuery struct {
 	Node struct {
-		PullRequest struct {
-			StackEntry *struct{ Position int }
-			Stack      *struct {
-				BaseRefName string
-				Entries     struct {
-					Nodes []stackEntry
-				} `graphql:"entries(first: 100)"`
-			}
-		} `graphql:"... on PullRequest"`
+		PullRequest stackFields `graphql:"... on PullRequest"`
 	} `graphql:"node(id: $id)"`
 }
 
@@ -56,19 +75,60 @@ func (c *Client) Stack(id string) (Stack, error) {
 	if err := c.gql.Query("Stack", &q, map[string]any{"id": graphql.ID(id)}); err != nil {
 		return Stack{}, err
 	}
-	p := q.Node.PullRequest
-	if p.Stack == nil || p.StackEntry == nil {
-		return Stack{}, nil
+	return q.Node.PullRequest.toDomain(), nil
+}
+
+// Family is what it takes to work out the whole stack a pull request is in
+// (see package stack): the stack GitHub has it in, if any, and its
+// repository's open pull requests, for the chain of branches.
+type Family struct {
+	Native Stack
+	Open   []PullRequest // the 100 updated last
+}
+
+// openFields is a pull request's repository's open pull requests.
+type openFields struct {
+	Repository struct {
+		PullRequests struct {
+			Nodes []prCore
+		} `graphql:"pullRequests(states: OPEN, first: 100, orderBy: {field: UPDATED_AT, direction: DESC})"`
 	}
-	out := Stack{Base: p.Stack.BaseRefName}
-	es := p.Stack.Entries.Nodes
-	slices.SortFunc(es, func(a, b stackEntry) int { return cmp.Compare(a.Position, b.Position) })
-	for _, e := range es {
-		if e.Position < p.StackEntry.Position && e.PullRequest.State == string(StateOpen) {
-			out.Below = append(out.Below, PullRequest{Number: e.PullRequest.Number, Title: e.PullRequest.Title})
-		}
+}
+
+func (f openFields) toDomain() []PullRequest {
+	return mapSlice(f.Repository.PullRequests.Nodes, prCore.toDomain)
+}
+
+type familyQuery struct {
+	Node struct {
+		PullRequest struct {
+			stackFields
+			openFields
+		} `graphql:"... on PullRequest"`
+	} `graphql:"node(id: $id)"`
+}
+
+type chainQuery struct {
+	Node struct {
+		PullRequest openFields `graphql:"... on PullRequest"`
+	} `graphql:"node(id: $id)"`
+}
+
+// Family asks for everything about a pull request's stack at once. Where
+// that fails, as it does on servers without stacks, it asks again for only
+// the open pull requests.
+func (c *Client) Family(id string) (Family, error) {
+	vars := map[string]any{"id": graphql.ID(id)}
+	var q familyQuery
+	if err := c.gql.Query("Family", &q, vars); err == nil {
+		p := q.Node.PullRequest
+		return Family{Native: p.stackFields.toDomain(), Open: p.openFields.toDomain()}, nil
 	}
-	return out, nil
+	var r chainQuery
+	if err := c.gql.Query("Chain", &r, vars); err != nil {
+		return Family{}, err
+	}
+	return Family{Open: r.Node.PullRequest.toDomain()}, nil
 }
 
 // How often, and how many times, to ask how a merge is going.

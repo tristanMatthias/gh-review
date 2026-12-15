@@ -14,6 +14,7 @@ import (
 
 	"github.com/tristanmatthias/gh-review/internal/conflicts"
 	gh "github.com/tristanmatthias/gh-review/internal/github"
+	"github.com/tristanmatthias/gh-review/internal/stack"
 	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 )
@@ -35,7 +36,10 @@ type Session struct {
 	// couldn't be found.
 	Conflicts    *conflicts.Report
 	ConflictsErr error
-	Version      int // bumps whenever anything changes, so views can memoise
+	// Stack is the whole stack it's in, Stack{} until that's known and if
+	// it's in none.
+	Stack   stack.Stack
+	Version int // bumps whenever anything changes, so views can memoise
 
 	store *store.Store
 	pr    *store.PR
@@ -78,6 +82,7 @@ func (s *Session) Sync() {
 		c := s.pr.Checks.Data
 		s.Checks = &c
 	}
+	s.Stack = s.pr.Stack.Data
 	s.Conflicts, s.ConflictsErr = nil, s.pr.Conflicts.Err
 	if q := s.pr.Conflicts; q.Has && s.Conflicting() {
 		r := q.Data
@@ -131,7 +136,7 @@ func (s *Session) Update(msg tea.Msg) tea.Cmd {
 		}
 		return find
 	case store.StaleMsg:
-		return s.pr.Detail.Invalidate()
+		return tea.Batch(s.pr.Detail.Invalidate(), s.pr.Stack.Invalidate())
 	case pollMsg:
 		if msg.s == s && msg.loads == s.pr.Checks.Loads() { // else someone has looked since
 			return s.pr.Checks.Refresh()

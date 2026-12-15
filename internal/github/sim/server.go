@@ -153,8 +153,14 @@ func (w *World) query(op string, vars map[string]any) (any, error) {
 		}
 		return obj{"repository": obj{"pullRequest": w.summary(p)}}, nil
 	case "Stack":
+		if w.NoStacks {
+			return nil, errNoStacks
+		}
 		id, _ := vars["id"].(string)
 		return obj{"node": w.stackNode(id)}, nil
+	case "Family", "Chain":
+		id, _ := vars["id"].(string)
+		return w.family(id, op == "Family")
 	case "Body":
 		id, _ := vars["id"].(string)
 		if p := w.pr(id); p != nil {

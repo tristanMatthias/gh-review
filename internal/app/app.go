@@ -13,6 +13,7 @@ import (
 
 	"github.com/tristanmatthias/gh-review/internal/feedback"
 	gh "github.com/tristanmatthias/gh-review/internal/github"
+	"github.com/tristanmatthias/gh-review/internal/stack"
 	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/ui/backdrop"
@@ -55,6 +56,7 @@ type Model struct {
 	pick     *ui.Picker     // a list to choose from, in front of everything
 	ask      *ui.Asker      // a field to fill in, in front of everything
 	desc     *description   // the description being read, in front of everything
+	stacked  *stack.Modal   // a pull request's stack, in front of everything
 	box      *feedback.Box  // ! from anywhere
 	start    *gh.Ref        // the pull request to open on
 	restart  bool           // quit to run the version just installed
@@ -251,8 +253,11 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case foundMsg:
 		return m, m.found(msg)
+	case stack.OpenMsg:
+		return m, m.openInStack(msg.PR)
 	case store.ChangedMsg:
 		m.described() // then on to every screen
+		m.restack()
 		names := m.private()
 		m.secrets.Store(&names)
 	case tea.PasteMsg:
@@ -318,6 +323,13 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, cmd
 		}
+		if m.stacked != nil {
+			cmd, done := m.stacked.Update(msg)
+			if done {
+				m.stacked = nil
+			}
+			return m, cmd
+		}
 		if m.update.open {
 			return m, m.updateKey(msg)
 		}
@@ -349,15 +361,19 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if ui.K.App.GoTo.Matches(msg) {
 			return m, m.askRef()
 		}
-		if p, ok := m.top().(ui.OnPR); ok && (ui.K.App.CopyBranch.Matches(msg) || ui.K.App.Describe.Matches(msg)) {
-			pr, ok := p.PR()
-			switch {
-			case !ok:
-				return m, ui.Toast("no pull request selected")
-			case ui.K.App.CopyBranch.Matches(msg):
-				return m, ui.CopyBranch(pr)
+		if cmd, ok := m.step(msg); ok {
+			return m, cmd
+		}
+		if p, ok := m.top().(ui.OnPR); ok {
+			for _, a := range onPR {
+				if a.key.Matches(msg) {
+					pr, ok := p.PR()
+					if !ok {
+						return m, ui.Toast("no pull request selected")
+					}
+					return m, a.do(m, pr)
+				}
 			}
-			return m, m.describe(pr)
 		}
 		return m, m.top().Update(msg)
 	case tea.MouseClickMsg:
@@ -403,9 +419,20 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(cmds...)
 }
 
+// onPR is what the app's own keys do with the pull request on screen, or
+// the one selected in a list.
+var onPR = []struct {
+	key ui.Key
+	do  func(*Model, gh.PullRequest) tea.Cmd
+}{
+	{ui.K.App.CopyBranch, func(_ *Model, pr gh.PullRequest) tea.Cmd { return ui.CopyBranch(pr) }},
+	{ui.K.App.Describe, (*Model).describe},
+	{ui.K.Stack.Show, (*Model).showStack},
+}
+
 // modal is whether something in front of the screen has the keys.
 func (m *Model) modal() bool {
-	return m.composer.Open || m.box.Open() || m.confirm != nil || m.pick != nil || m.ask != nil || m.desc != nil || m.update.open || m.help.Open || m.news.Open()
+	return m.composer.Open || m.box.Open() || m.confirm != nil || m.pick != nil || m.ask != nil || m.desc != nil || m.stacked != nil || m.update.open || m.help.Open || m.news.Open()
 }
 
 // handsOff is how long since a key before something may come up by itself.
@@ -507,6 +534,9 @@ func (m *Model) resize() {
 	if m.desc != nil {
 		m.desc.SetSize(m.w, m.h)
 	}
+	if m.stacked != nil {
+		m.stacked.SetSize(m.w, m.h)
+	}
 	for _, s := range m.screens() {
 		s.SetSize(m.w, m.body)
 	}
@@ -540,6 +570,9 @@ func (m *Model) View() tea.View {
 	}
 	if m.desc != nil {
 		layers = append(layers, ui.Center(m.desc.View(), m.w, m.h, 12, "description"))
+	}
+	if m.stacked != nil {
+		layers = append(layers, ui.Center(m.stacked.View(), m.w, m.h, 12, "stack"))
 	}
 	if m.ask != nil {
 		layers = append(layers, ui.Center(m.ask.View(m.w), m.w, m.h, 15, "ask"))
@@ -668,6 +701,7 @@ func (m *Model) helpSections() []ui.HelpSection {
 	}
 	global.Items = append(global.Items,
 		ui.HelpItem{Key: ui.K.App.Describe.Label(), Desc: "description"},
+		ui.HelpItem{Key: ui.K.Stack.Show.Label(), Desc: "its stack"},
 		ui.HelpItem{Key: ui.K.App.GoTo.Label(), Desc: "open a link (or paste it)"},
 		ui.HelpItem{Key: ui.K.App.CopyLink.Label(), Desc: "copy link"},
 		ui.HelpItem{Key: ui.K.App.CopyBranch.Label(), Desc: "copy branch name"},

@@ -13,6 +13,20 @@ import (
 // started, all of it, the oldest first, as a tour.
 var Features = []Feature{
 	{
+		ID: "stacks", In: "v0.14.0", PR: 59, At: "pullrequest", Icon: "🧱",
+		Title: "Move through a stack",
+		Text:  "`a` shows the whole stack a pull request is in, from the pull request or a list: each one's state, CI and review, merged ones too. `enter` or `1`-`9` opens one, and on a pull request `ctrl+j` and `ctrl+k` go to the one below or above, on the same tab.",
+		Clip: screen("acme/api#419", Trim{Top: 1, Bottom: 2}, []Step{{Key: ui.Key{"2"}}}, // its files
+			[]Step{
+				{Say: "3 of 4 in its stack", Hold: look},
+				{Key: ui.K.Stack.Show, Say: "the whole stack", Hold: look},
+				{Key: ui.K.Nav.Up, Say: "the one above"},
+				{Key: ui.K.Nav.Enter, Say: "open it, on the same tab"},
+				{Key: ui.K.Stack.Down, Say: "the one below"},
+				{Key: ui.K.Stack.Down, Say: "and below that", Hold: last},
+			}),
+	},
+	{
 		ID: "conflicts", In: "v0.14.0", PR: 58, At: "pullrequest/diff", Icon: "⚠️",
 		Title: "See the conflicts",
 		Text:  "When a pull request conflicts with its branch, `C` on its files shows where: each conflict, the branch's side against yours, worked out from GitHub with no clone. `M` lists them too, and Reviews and your cards mark pull requests that conflict.",
