@@ -50,10 +50,10 @@ func (m *Model) wholeKey(f *gitdiff.File) string { return m.s.PR.HeadSHA + ":" +
 // aren't here.
 func (m *Model) Fetch() tea.Cmd {
 	m.ensure()
-	if !m.whole.on || len(m.s.Files) == 0 || m.s.PR.HeadSHA == "" || m.s.DiffMoved() {
+	if !m.whole.on || m.clash.on || len(m.files()) == 0 || m.s.PR.HeadSHA == "" || m.s.DiffMoved() {
 		return nil
 	}
-	f := m.s.Files[m.file]
+	f := m.files()[m.file]
 	key := m.wholeKey(f)
 	c := m.whole.text[key]
 	if !partial(f) || c != nil && !c.loading {
@@ -84,7 +84,7 @@ func (m *Model) Fetch() tea.Cmd {
 // wholeHunk is all of f as one hunk, or nil if it isn't to be shown, isn't
 // here yet, or doesn't match the diff.
 func (m *Model) wholeHunk(f *gitdiff.File) *gitdiff.TextFragment {
-	if !m.whole.on || !partial(f) {
+	if !m.whole.on || m.clash.on || !partial(f) {
 		return nil
 	}
 	if h, ok := m.whole.hunks[f]; ok {
@@ -159,7 +159,7 @@ func inDiff(f *gitdiff.File, side gh.Side, line int) bool {
 // commentable is whether row i takes a comment.
 func (m *Model) commentable(i int) bool {
 	side, line := m.rows[i].anchor()
-	return m.rows[i].kind != rowCode || inDiff(m.s.Files[m.file], side, line)
+	return m.rows[i].kind != rowCode || inDiff(m.files()[m.file], side, line)
 }
 
 // stayOn keeps the cursor on the line it was on, at the same height, when

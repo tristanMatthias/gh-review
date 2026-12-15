@@ -142,7 +142,7 @@ func (m *Model) build(f *gitdiff.File, width int, split bool) []row {
 	p := pathOf(f)
 	threads := map[location][]gh.Thread{}
 	var orphans []gh.Thread
-	for _, t := range m.s.Threads(p) {
+	for _, t := range m.threads(p) {
 		if t.Line == 0 {
 			orphans = append(orphans, t)
 			continue
@@ -152,7 +152,7 @@ func (m *Model) build(f *gitdiff.File, width int, split bool) []row {
 	}
 	drafts := map[location][]int{}
 	for i, d := range m.s.Drafts {
-		if d.Path == p {
+		if d.Path == p && !m.clash.on {
 			k := location{d.Side, d.Line}
 			drafts[k] = append(drafts[k], i)
 		}
@@ -172,6 +172,9 @@ func (m *Model) build(f *gitdiff.File, width int, split bool) []row {
 	}
 	if f.IsBinary || len(f.TextFragments) == 0 {
 		msg := map[bool]string{true: "binary file not shown", false: "no textual changes (mode or rename only)"}[f.IsBinary]
+		if c, ok := m.clashOf(f); ok {
+			msg = "⚠ " + c.Kind.Why(m.s.Conflicts.Ours, m.s.Conflicts.Theirs)
+		}
 		addBlock([]string{"", ui.L(ui.Gap(gw), ui.S(msg, ui.Dim.Italic(true))).Render(width, nil)}, nil, -1)
 		return rows
 	}
@@ -184,6 +187,9 @@ func (m *Model) build(f *gitdiff.File, width int, split bool) []row {
 	for _, frag := range frags {
 		code := m.highlighted(lang, frag)
 		header := fmt.Sprintf("@@ -%d,%d +%d,%d @@ %s", frag.OldPosition, frag.OldLines, frag.NewPosition, frag.NewLines, strings.TrimSpace(frag.Comment))
+		if m.clash.on {
+			header = frag.Comment
+		}
 		if all == nil {
 			rows = append(rows, row{kind: rowHunk, text: header, draft: -1})
 		}
@@ -277,6 +283,15 @@ func pairs(frag *gitdiff.TextFragment, code []ui.Line, old, nw int) []row {
 	}
 	flush()
 	return out
+}
+
+// threads are the review threads on the file at p, as the tab shows it:
+// none on the conflicts.
+func (m *Model) threads(p string) []gh.Thread {
+	if m.clash.on {
+		return nil
+	}
+	return m.s.Threads(p)
 }
 
 func marks(ts []gh.Thread, ds []int) ui.Line {

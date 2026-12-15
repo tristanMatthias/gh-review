@@ -675,7 +675,7 @@ func (m *Model) renderCard(c card, sel bool, w int) string {
 		ui.Spread(badge, age, in, bg),
 		ui.L().Render(in, bg),
 		line(ui.L(ui.S(ui.Truncate(title, in), ui.Title))),
-		line(ui.L(ui.S(where, ui.FgS(ui.Teal)), ui.S("  "+branch, ui.Dim))),
+		line(append(ui.L(ui.S(where, ui.FgS(ui.Teal)), ui.S("  "+branch, ui.Dim)), conflictMark(c)...)),
 	}
 	lines = append(lines, m.what(c, in, bg)...)
 	for len(lines) < cardH-3 {
@@ -692,6 +692,15 @@ func (m *Model) renderCard(c card, sel bool, w int) string {
 		lines[len(lines)-1] = ui.L().Render(in, bg)
 	}
 	return panel.Render(lines, w)
+}
+
+// conflictMark says your pull request conflicts with its base branch, as
+// GitHub has it: it can't be merged until that's sorted.
+func conflictMark(c card) ui.Line {
+	if c.issue != nil || !c.pr.Roles.Has(gh.RoleAuthor) || c.pr.Mergeable != gh.MergeableConflict {
+		return nil
+	}
+	return ui.L(ui.S("  ", ui.Dim), ui.ConflictBadge.Long())
 }
 
 // what is the two lines saying what happened.

@@ -94,6 +94,7 @@ var keys = append(ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, (*M
 		Doc: "Marks a draft pull request ready for review, or turns an open one back into a draft."},
 	{Key: ui.K.PR.Title, Help: "edit title", Icon: "🏷️", When: func(m *Model) bool { return m.s.Detail != nil && m.s.Detail.CanUpdate }, Do: func(m *Model) tea.Cmd { return m.s.EditTitle() },
 		Doc: "Edits the pull request's title. `ctrl+s` saves, `esc` cancels. To edit the description, press `e` on it in the [conversation](@pullrequest/conversation)."},
+	{Key: ui.K.Diff.Conflicts, When: func(m *Model) bool { return m.s.Conflicting() }, Do: (*Model).showConflicts}, // from any tab: see the Files tab's
 	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the pull request.", Do: func(m *Model) tea.Cmd { return m.s.Refresh() }},
 	{Key: ui.K.App.Back, Help: "back", Icon: "🔙", Doc: "Goes back to where you opened it from.", Do: (*Model).back},
 }...)
@@ -172,6 +173,8 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case store.ChangedMsg:
 		cmd, _ := m.checks.Update(msg) // the runs and the log it's waiting for
 		return cmd
+	case session.ConflictsMsg:
+		return m.showConflicts()
 	case session.JumpMsg:
 		m.show(1)
 		m.diff.Focus(msg.Path, msg.Line, msg.Side)
@@ -304,8 +307,8 @@ func (m *Model) View() *lipgloss.Layer {
 		colour := map[bool]color.Color{true: ui.Yellow, false: ui.Muted}[d.Unresolved > 0]
 		meta = append(meta, ui.S(fmt.Sprintf("● %d/%d unresolved", d.Unresolved, len(d.Threads)), ui.FgS(colour)), sep)
 	}
-	if pr.Mergeable == gh.MergeableConflict {
-		meta = append(meta, ui.ConflictBadge.Long(), sep)
+	if m.s.Conflicting() {
+		meta = append(meta, conflictCount(m.s), sep)
 	}
 	meta = append(append(meta, ui.Diffstat(pr.Additions, pr.Deletions)...), sep,
 		ui.User(pr.Author), ui.S(" · ", ui.Dim), ui.S(pr.HeadRef, ui.FgS(ui.Teal)), ui.S(" → ", ui.Dim), ui.S(pr.BaseRef, ui.FgS(ui.Teal)))
@@ -382,6 +385,14 @@ func (m *Model) canMerge() bool {
 	return m.canEdit() && !m.s.PR.IsDraft && len(m.s.Detail.MergeMethods) > 0
 }
 
+// showConflicts opens the Files tab on the conflicts.
+func (m *Model) showConflicts() tea.Cmd {
+	m.ShowFiles()
+	m.setZen(false)
+	m.diff.ShowConflicts(true)
+	return nil
+}
+
 // mergeBlockers explains GitHub's merge state, when it's anything but clean.
 var mergeBlockers = map[string]string{
 	"BLOCKED":  "blocked: required reviews or checks aren't satisfied yet",
@@ -396,8 +407,13 @@ func (m *Model) merge() tea.Cmd {
 	d := m.s.Detail
 	cw := ui.ComposerInner(m.w)
 	ctx := []string{ui.L(ui.S(fmt.Sprintf("%s → %s", m.s.PR.HeadRef, m.s.PR.BaseRef), ui.FgS(ui.Cyan)), ui.S("  "+m.s.PR.Title, ui.Soft)).Render(cw, nil)}
-	if why, ok := mergeBlockers[d.MergeState]; ok {
+	if why, ok := mergeBlockers[d.MergeState]; ok && !m.s.Conflicting() {
 		ctx = append(ctx, ui.L(ui.S("⚠ "+why, ui.FgS(ui.Yellow))).Render(cw, nil))
+	}
+	var acts []ui.ComposeAction
+	if m.s.Conflicting() {
+		ctx = append(ctx, conflictLines(m.s, cw)...)
+		acts = append(acts, ui.ComposeAction{Key: ui.K.PR.SeeConflicts, Label: "see the conflicts", AllowEmpty: true, Do: func(string) tea.Cmd { return ui.Emit(session.ConflictsMsg{}) }})
 	}
 	title, into := fmt.Sprintf("Merge #%d", m.s.PR.Number), cmp.Or(d.Stack.Base, m.s.PR.BaseRef)
 	if n := len(d.Stack.Below); n > 0 {
@@ -412,7 +428,6 @@ func (m *Model) merge() tea.Cmd {
 		gh.MergeCommit: {Key: ui.K.PR.MergeCommit, Label: "merge commit"},
 		gh.MergeRebase: {Key: ui.K.PR.Rebase, Label: "rebase"},
 	}
-	var acts []ui.ComposeAction
 	for _, mm := range d.MergeMethods {
 		a := how[mm]
 		a.AllowEmpty = true

@@ -420,6 +420,9 @@ func (p prCore) toDomain() PullRequest {
 		Additions: p.Additions, Deletions: p.Deletions, Files: p.ChangedFiles,
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	}
+	if p.BaseRef != nil && p.BaseRef.Target != nil {
+		pr.BaseSHA = p.BaseRef.Target.Oid // not baseRefOid: that's where the pull request last saw it
+	}
 	if n := p.Commits.Nodes; len(n) > 0 && n[0].Commit.StatusCheckRollup != nil {
 		pr.Checks = CheckState(n[0].Commit.StatusCheckRollup.State)
 	}

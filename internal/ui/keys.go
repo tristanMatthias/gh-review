@@ -68,7 +68,7 @@ var K = struct {
 	// Write is comments and replies, and editing anything you can.
 	Write struct{ Reply, Comment, Edit, Send, PostNow, Discard Key }
 	// PR acts on a pull request.
-	PR struct{ Title, Merge, Draft, Submit, Zen, Squash, MergeCommit, Rebase, Approve, RequestChanges Key }
+	PR struct{ Title, Merge, Draft, Submit, Zen, Squash, MergeCommit, Rebase, Approve, RequestChanges, SeeConflicts Key }
 	// Reviews is the dashboard's own.
 	Reviews struct{ FoldStack Key }
 	// Inbox is the list of comments' own.
@@ -80,7 +80,7 @@ var K = struct {
 		Range, FileViewed, HideViewed                  Key
 		NextUnviewed, PrevUnviewed, NextFile, PrevFile Key
 		Split, Layout, Tree, FoldThread, Command       Key
-		WholeFile                                      Key
+		WholeFile, Conflicts, ConflictBase             Key
 		SearchBack, NextMatch, PrevMatch               Key
 		LineStart, LineEnd, BlockUp, BlockDown         Key
 		NextHunk, PrevHunk, NextChange, PrevChange     Key
@@ -133,9 +133,9 @@ var K = struct {
 		Viewed: key("v"), Done: key("x"), AllDone: key("X"), ShowDone: key("H"), PickDown: key("J", "shift+down"), PickUp: key("K", "shift+up"),
 	},
 	Write: struct{ Reply, Comment, Edit, Send, PostNow, Discard Key }{Reply: key("r"), Comment: key("c"), Edit: key("e"), Send: key("ctrl+s"), PostNow: key("ctrl+p"), Discard: key("d")},
-	PR: struct{ Title, Merge, Draft, Submit, Zen, Squash, MergeCommit, Rebase, Approve, RequestChanges Key }{
+	PR: struct{ Title, Merge, Draft, Submit, Zen, Squash, MergeCommit, Rebase, Approve, RequestChanges, SeeConflicts Key }{
 		Title: key("E"), Merge: key("M"), Draft: key("D"), Submit: key("S"), Zen: key("Z"), Squash: key("ctrl+s"), MergeCommit: key("ctrl+g"), Rebase: key("ctrl+r"),
-		Approve: key("ctrl+y"), RequestChanges: key("ctrl+x"),
+		Approve: key("ctrl+y"), RequestChanges: key("ctrl+x"), SeeConflicts: key("ctrl+o"),
 	},
 	Reviews: struct{ FoldStack Key }{FoldStack: key("space", "l")},
 	Inbox:   struct{ ByTime Key }{ByTime: key("T")},
@@ -147,7 +147,7 @@ var K = struct {
 		Range, FileViewed, HideViewed                  Key
 		NextUnviewed, PrevUnviewed, NextFile, PrevFile Key
 		Split, Layout, Tree, FoldThread, Command       Key
-		WholeFile                                      Key
+		WholeFile, Conflicts, ConflictBase             Key
 		SearchBack, NextMatch, PrevMatch               Key
 		LineStart, LineEnd, BlockUp, BlockDown         Key
 		NextHunk, PrevHunk, NextChange, PrevChange     Key
@@ -158,6 +158,7 @@ var K = struct {
 		FileViewed: key("m"), HideViewed: key("H"),
 		NextUnviewed: key("n"), PrevUnviewed: key("p"), NextFile: key("J"), PrevFile: key("K"),
 		Split: key("s"), Layout: key("`"), Tree: key("t"), FoldThread: key("space"), Command: key(":"), WholeFile: key("f"),
+		Conflicts: key("C"), ConflictBase: key("b"),
 
 		LineStart: key("0"), LineEnd: key("$"), BlockUp: key("{"), BlockDown: key("}"),
 		NextHunk: key("] ]"), PrevHunk: key("[ ["), NextChange: key("] c"), PrevChange: key("[ c"),

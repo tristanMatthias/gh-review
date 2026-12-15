@@ -68,16 +68,12 @@ func (w *World) RoundTrip(r *http.Request) (*http.Response, error) {
 		}
 		return reply(r, 404, `{"message":"Not Found"}`), nil
 	}
+	if m := comparePath.FindStringSubmatch(r.URL.Path); m != nil {
+		return w.compare(r, m[1], m[2], m[3]), nil
+	}
 	if m := filePath.FindStringSubmatch(r.URL.Path); m != nil {
-		for _, p := range w.PRs {
-			if p.Repo != m[1] || p.sha() != r.URL.Query().Get("ref") {
-				continue
-			}
-			for _, f := range p.Files {
-				if f.Path == m[2] {
-					return reply(r, 200, f.whole()), nil
-				}
-			}
+		if s, ok := w.contentsAt(m[1], r.URL.Query().Get("ref"), m[2]); ok {
+			return reply(r, 200, s), nil
 		}
 		return reply(r, 404, `{"message":"Not Found"}`), nil
 	}
@@ -288,7 +284,7 @@ func (w *World) core(p *PR) obj {
 		"state": p.State, "isDraft": p.Draft, "reviewDecision": p.Decision, "mergeable": p.Mergeable,
 		"additions": p.additions(), "deletions": p.deletions(), "changedFiles": len(p.Files),
 		"createdAt": p.Created, "updatedAt": p.Updated,
-		"headRefName": p.Head, "baseRefName": p.Base, "headRefOid": p.sha(),
+		"headRefName": p.Head, "baseRefName": p.Base, "headRefOid": p.sha(), "baseRef": obj{"target": obj{"oid": p.tip()}},
 		"author": actor(p.Author), "repository": obj{"nameWithOwner": p.Repo},
 		"commits": obj{"nodes": []obj{{"commit": obj{"statusCheckRollup": rollup}}}},
 	}
