@@ -46,7 +46,7 @@ var table = func() ui.Table[entry] {
 
 var columns = []column{
 	{Title: "", Width: 2,
-		Cell: func(p gh.PullRequest) ui.Line { return ui.L(ui.PRBadge(p).Seg()) },
+		Cell: ui.PRCells.State,
 		Stack: func(s *Stack) ui.Line {
 			return ui.L(ui.S(map[bool]string{true: "▸", false: "▾"}[s.Folded], ui.FgS(ui.Blue).Bold(true)))
 		}},
@@ -54,24 +54,15 @@ var columns = []column{
 		Cell:  func(p gh.PullRequest) ui.Line { return ui.L(ui.S(p.Repo, ui.Dim)) },
 		Stack: func(s *Stack) ui.Line { return ui.L(ui.S(s.Repo, ui.Dim)) }},
 	{Title: "#", Width: 6, Align: lipgloss.Right,
-		Cell: func(p gh.PullRequest) ui.Line { return ui.L(ui.S(fmt.Sprintf("%d", p.Number), ui.FgS(ui.Cyan))) }},
+		Cell: ui.PRCells.Number},
 	{Title: "TITLE", Tree: true,
-		Cell: func(p gh.PullRequest) ui.Line {
-			st := ui.Plain
-			if p.IsDraft {
-				st = ui.Soft.Italic(true)
-			}
-			if p.Mergeable == gh.MergeableConflict && p.State == gh.StateOpen {
-				return ui.L(ui.ConflictBadge.Seg(), ui.S(" "+p.Title, st))
-			}
-			return ui.L(ui.S(p.Title, st))
-		},
+		Cell: ui.PRCells.Title,
 		Stack: func(s *Stack) ui.Line {
 			return ui.L(ui.S("≡ ", ui.FgS(ui.Blue)), ui.S(s.Name, ui.FgS(ui.Blue).Bold(true)),
 				ui.S(fmt.Sprintf("  %d PRs onto ", len(s.Members)), ui.Dim), ui.S(s.Base, ui.FgS(ui.Teal)))
 		}},
 	{Title: "AUTHOR", Width: 14, Shed: 1,
-		Cell: func(p gh.PullRequest) ui.Line { return ui.L(ui.User(p.Author)) },
+		Cell: ui.PRCells.Author,
 		Stack: func(s *Stack) ui.Line {
 			if n := count(s.Members, func(p gh.PullRequest) bool { return p.Author != s.Members[0].Author }); n > 0 {
 				return ui.L(ui.S("several", ui.FgS(ui.Magenta)))
@@ -79,10 +70,10 @@ var columns = []column{
 			return ui.L(ui.User(s.Members[0].Author))
 		}},
 	{Title: "CI", Width: 11,
-		Cell:  func(p gh.PullRequest) ui.Line { return ui.L(ui.Lookup(ui.CheckBadges, p.Checks).Long()) },
+		Cell:  ui.PRCells.Checks,
 		Stack: func(s *Stack) ui.Line { return ui.L(ui.Lookup(ui.CheckBadges, stack.WorstChecks(s.Members)).Long()) }},
 	{Title: "REVIEW", Width: 11,
-		Cell: func(p gh.PullRequest) ui.Line { return ui.L(ui.Lookup(ui.DecisionBadges, p.Decision).Long()) },
+		Cell: ui.PRCells.Decision,
 		Stack: func(s *Stack) ui.Line {
 			is := func(d gh.ReviewDecision) func(gh.PullRequest) bool {
 				return func(p gh.PullRequest) bool { return p.Decision == d }
@@ -102,17 +93,13 @@ var columns = []column{
 			})
 		}},
 	{Title: "CHANGES", Width: 13, Shed: 2,
-		Cell: func(p gh.PullRequest) ui.Line { return changesCell(p.Additions, p.Deletions) },
+		Cell: ui.PRCells.Changes,
 		Stack: func(s *Stack) ui.Line {
-			return changesCell(sum(s.Members, func(p gh.PullRequest) int { return p.Additions }), sum(s.Members, func(p gh.PullRequest) int { return p.Deletions }))
+			return ui.Diffstat(sum(s.Members, func(p gh.PullRequest) int { return p.Additions }), sum(s.Members, func(p gh.PullRequest) int { return p.Deletions }))
 		}},
 	{Title: "AGE", Width: 4, Align: lipgloss.Right, Shed: 4,
-		Cell:  func(p gh.PullRequest) ui.Line { return ui.Age(p.UpdatedAt) },
+		Cell:  ui.PRCells.Age,
 		Stack: func(s *Stack) ui.Line { return ui.Age(s.Updated()) }},
-}
-
-func changesCell(add, del int) ui.Line {
-	return ui.Diffstat(add, del)
 }
 
 func threadsCell(p gh.PullRequest) ui.Line {
