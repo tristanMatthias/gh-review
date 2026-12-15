@@ -154,7 +154,7 @@ func (w *World) query(op string, vars map[string]any) (any, error) {
 		return obj{"repository": obj{"pullRequest": w.summary(p)}}, nil
 	case "Stack":
 		if w.NoStacks {
-			return nil, errors.New("Field 'stack' doesn't exist on type 'PullRequest'")
+			return nil, errNoStacks
 		}
 		id, _ := vars["id"].(string)
 		return obj{"node": w.stackNode(id)}, nil

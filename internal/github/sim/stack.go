@@ -11,6 +11,9 @@ import (
 	"strconv"
 )
 
+// errNoStacks is what a server without stacks says when asked about them.
+var errNoStacks = errors.New("field 'stack' doesn't exist on type 'PullRequest'")
+
 var mergePath = regexp.MustCompile(`/repos/([^/]+/[^/]+)/pulls/(\d+)/merge-async(?:/(\w+))?$`)
 
 // Stack puts pull requests in a GitHub stack, from the bottom.
@@ -52,7 +55,7 @@ func (w *World) family(id string, native bool) (obj, error) {
 		return nil, fmt.Errorf("could not resolve to a node with the global id of '%s'", id)
 	}
 	if native && w.NoStacks {
-		return nil, errors.New("Field 'stack' doesn't exist on type 'PullRequest'")
+		return nil, errNoStacks
 	}
 	prs := slices.Clone(w.PRs)
 	slices.SortStableFunc(prs, func(a, b *PR) int { return b.Updated.Compare(a.Updated) })
