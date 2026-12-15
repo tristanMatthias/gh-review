@@ -143,6 +143,15 @@ func (s *Store) shareStack(st stack.Stack) {
 	}
 }
 
+// KnownStack is the whole stack pr is in, if it's been loaded: it isn't
+// loaded for asking.
+func (s *Store) KnownStack(pr gh.PullRequest) (stack.Stack, bool) {
+	if x, ok := s.prs.items[pr.ID]; ok && x.it.Stack.Has {
+		return x.it.Stack.Data, true
+	}
+	return stack.Stack{}, false
+}
+
 // UseConflicts loads the conflicts, if GitHub says there are any, and
 // they aren't here. If they couldn't be had, it doesn't try again until
 // something moves.

@@ -20,6 +20,7 @@ import (
 
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest"
+	"github.com/tristanmatthias/gh-review/internal/stack"
 	statedir "github.com/tristanmatthias/gh-review/internal/state"
 	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
@@ -85,6 +86,7 @@ type row struct {
 
 type Model struct {
 	store    *store.Store
+	marks    map[string]ui.Line // where pull requests are in their stacks
 	gh       *gh.Client
 	me       string
 	groups   []group
@@ -719,6 +721,7 @@ func (m *Model) listTop() int {
 }
 
 func (m *Model) View() *lipgloss.Layer {
+	m.marks = stack.Marks(m.store.PRs.Data, m.store.KnownStack)
 	root := ui.Canvas(m.h)
 	w := m.w - 2
 	root.AddLayers(lipgloss.NewLayer(m.header(w)).X(1))
@@ -874,6 +877,7 @@ func (m *Model) prLine(g group, bar ui.Seg, bg color.Color, w int) string {
 	}
 	l := ui.L(bar, ui.S(fold, ui.Dim), ui.S(fmt.Sprintf("%s#%d", shortRepo(g.pr.Repo), g.pr.Number), ui.FgS(ui.Cyan).Bold(true)),
 		ui.S(" "+g.pr.Title, ui.Title))
+	l = append(l, m.marks[g.pr.ID]...)
 	if g.pr.Author == m.me {
 		l = append(l, ui.S("  yours", ui.Dim))
 	} else {

@@ -119,3 +119,21 @@ func TestWorstChecks(t *testing.T) {
 		t.Errorf("none %s", got)
 	}
 }
+
+// A mark is from the chain among the list's pull requests, until the whole
+// stack is known.
+func TestMarks(t *testing.T) {
+	none := func(gh.PullRequest) (Stack, bool) { return Stack{}, false }
+	m := Marks([]gh.PullRequest{tax, solo, auth, cart}, none)
+	if got := m[cart.ID].Text(); got != "  ⧉ 2/3" {
+		t.Errorf("chain: %q", got)
+	}
+	if m[solo.ID] != nil {
+		t.Error("marked one in no stack")
+	}
+	whole := Of(cart, gh.Family{Native: gh.Stack{Base: "main", Members: []gh.PullRequest{merged, auth, cart, tax}}})
+	known := func(gh.PullRequest) (Stack, bool) { return whole, true }
+	if got := Marks([]gh.PullRequest{tax, auth, cart}, known)[cart.ID].Text(); got != "  ⧉ 3/4" {
+		t.Errorf("known: %q", got)
+	}
+}

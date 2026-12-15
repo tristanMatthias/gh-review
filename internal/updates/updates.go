@@ -18,6 +18,7 @@ import (
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest"
 	"github.com/tristanmatthias/gh-review/internal/pullrequest/checks"
+	"github.com/tristanmatthias/gh-review/internal/stack"
 	statedir "github.com/tristanmatthias/gh-review/internal/state"
 	"github.com/tristanmatthias/gh-review/internal/store"
 	"github.com/tristanmatthias/gh-review/internal/ui"
@@ -142,8 +143,9 @@ type (
 
 type Model struct {
 	store     *store.Store
-	all       []card // every update, dismissed or not
-	cards     []card // shown
+	marks     map[string]ui.Line // where pull requests are in their stacks
+	all       []card             // every update, dismissed or not
+	cards     []card             // shown
 	ci        map[string]*ciInfo
 	dismissed map[string]bool
 	undo      []string
@@ -548,6 +550,7 @@ func (m *Model) Hovers() bool   { return m.backdrop.Hovers() }
 func (m *Model) Hover(x, y int) { m.backdrop.Point(x, y) }
 
 func (m *Model) View() *lipgloss.Layer {
+	m.marks = stack.Marks(m.store.PRs.Data, m.store.KnownStack)
 	root := m.view()
 	m.backdrop.Show = showing() // it fades from one to the next
 	if m.peek != nil {
@@ -675,7 +678,7 @@ func (m *Model) renderCard(c card, sel bool, w int) string {
 		ui.Spread(badge, age, in, bg),
 		ui.L().Render(in, bg),
 		line(ui.L(ui.S(ui.Truncate(title, in), ui.Title))),
-		line(append(ui.L(ui.S(where, ui.FgS(ui.Teal)), ui.S("  "+branch, ui.Dim)), conflictMark(c)...)),
+		line(append(append(ui.L(ui.S(where, ui.FgS(ui.Teal)), ui.S("  "+branch, ui.Dim)), m.marks[c.pr.ID]...), conflictMark(c)...)),
 	}
 	lines = append(lines, m.what(c, in, bg)...)
 	for len(lines) < cardH-3 {
