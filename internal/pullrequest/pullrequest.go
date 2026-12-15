@@ -95,6 +95,10 @@ var keys = append(ui.TabKeys(len(tabs), func(m *Model) int { return m.tab }, (*M
 	{Key: ui.K.PR.Title, Help: "edit title", Icon: "🏷️", When: func(m *Model) bool { return m.s.Detail != nil && m.s.Detail.CanUpdate }, Do: func(m *Model) tea.Cmd { return m.s.EditTitle() },
 		Doc: "Edits the pull request's title. `ctrl+s` saves, `esc` cancels. To edit the description, press `e` on it in the [conversation](@pullrequest/conversation)."},
 	{Key: ui.K.Diff.Conflicts, When: func(m *Model) bool { return m.s.Conflicting() }, Do: (*Model).showConflicts}, // from any tab: see the Files tab's
+	// the app takes these keys, so a quick ctrl+k ctrl+k goes two up
+	{Key: ui.K.Stack.Down, Label: ui.K.Stack.Down.Label() + "/" + ui.K.Stack.Up.Label(), Help: "below / above in its stack", Icon: "⤵️", When: (*Model).InStack, Shot: "pr-stack-below",
+		ShotSetup: []string{"esc", "/", "r", "o", "t", "a", "t", "e", "enter", "g", "enter", "2"}, // #419's files
+		Doc:       "Opens the pull request below this one in its [stack](@stack), nearer the trunk, on the tab you're on: from the Files tab, the next one's files. `ctrl+k` opens the one above. The header says where in its stack it is, like *3 of 4 in stack auth*. It takes the place of this one, so `esc` still goes back to where you came from."},
 	{Key: ui.K.List.Refresh, Help: "refresh", Icon: "🔄", Doc: "Reloads the pull request.", Do: func(m *Model) tea.Cmd { return m.s.Refresh() }},
 	{Key: ui.K.App.Back, Help: "back", Icon: "🔙", Doc: "Goes back to where you opened it from.", Do: (*Model).back},
 }...)
@@ -232,8 +236,41 @@ func (m *Model) back() tea.Cmd {
 		m.setZen(false)
 		return nil
 	}
-	m.diff.Leave()
+	m.Leave()
 	return ui.Pop()
+}
+
+// Leave is for when the screen goes: where you were in the diff is kept.
+func (m *Model) Leave() { m.diff.Leave() }
+
+// Tab is the open tab, for OnTab.
+func (m *Model) Tab() int { return m.tab }
+
+// OnTab opens the screen on tab i: the one another pull request was on.
+func (m *Model) OnTab(i int) *Model {
+	m.tab = max(0, min(i, len(tabs)-1))
+	return m
+}
+
+// InStack is whether it's in a stack, as far as is known.
+func (m *Model) InStack() bool { return m.s.Stack.In() && m.s.Stack.Index(m.s.PR.ID) >= 0 }
+
+// Step is the one d above it in its stack (below, d < 0), if there's one.
+func (m *Model) Step(d int) (gh.PullRequest, bool) { return m.s.Stack.Step(m.s.PR.ID, d) }
+
+// stackLine says where in its stack it is, for the end of the header's
+// title line: "3 of 4 in stack auth", or "3/4" when the title needs the room.
+func (m *Model) stackLine(title ui.Line, w int) ui.Line {
+	if !m.InStack() {
+		return nil
+	}
+	st := m.s.Stack
+	i := st.Index(m.s.PR.ID)
+	l := ui.L(ui.Gap(2), ui.S("⧉ ", ui.FgS(ui.Blue)), ui.S(fmt.Sprintf("%d of %d", i+1, len(st.Members)), ui.Soft), ui.S(" in stack ", ui.Dim), ui.S(st.Name, ui.FgS(ui.Blue)), ui.Gap(1))
+	if title.Width()+l.Width() > w {
+		l = ui.L(ui.Gap(2), ui.S("⧉ ", ui.FgS(ui.Blue)), ui.S(fmt.Sprintf("%d/%d", i+1, len(st.Members)), ui.Soft), ui.Gap(1))
+	}
+	return l
 }
 
 func (m *Model) pane() pane { return tabs[m.tab].Pane(m) }
@@ -316,7 +353,7 @@ func (m *Model) View() *lipgloss.Layer {
 	// card's background so there's no seam between frame and fill.
 	panel := ui.Panel{Fill: ui.BgRaised}
 	inner := panel.Inner(m.w)
-	lines := []string{title.Render(inner, ui.BgRaised), meta.Render(inner, ui.BgRaised)}
+	lines := []string{ui.Spread(title, m.stackLine(title, inner), inner, ui.BgRaised), meta.Render(inner, ui.BgRaised)}
 	if d := m.s.Detail; d != nil && len(d.Reviewers) > 0 {
 		lines = append(lines, append(ui.L(ui.Gap(1)), ui.Reviewers(d.Reviewers, inner-1)...).Render(inner, ui.BgRaised))
 	}
