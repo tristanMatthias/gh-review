@@ -272,7 +272,19 @@ func (w *World) seed() {
 		w.say(alex, 4*h, "Inherits for now; sales wants it unlimited but that's a separate change."),
 	).Resolved = true
 
-	// ---- yours: a three-PR stack ----
+	// ---- yours: a stack of four, in GitHub's stacks: the first is in ----
+	table := w.add(prSpec{repo: "acme/api", number: 416, author: alex, title: "auth: add a refresh token table", state: "MERGED",
+		head: "auth/token-table", base: "main", decision: "APPROVED", checks: "SUCCESS", created: 4 * d, updated: 1 * d,
+		body: "Groundwork for the auth stack: a table for refresh tokens, with the family each one belongs to.",
+		files: []File{{Path: "migrations/0042_refresh_tokens.sql", New: true, Patch: newFile(
+			"CREATE TABLE refresh_tokens (",
+			"  id         TEXT PRIMARY KEY,",
+			"  user_id    TEXT NOT NULL REFERENCES users (id),",
+			"  family     TEXT NOT NULL,",
+			"  used       BOOLEAN NOT NULL DEFAULT FALSE,",
+			"  expires_at TIMESTAMPTZ NOT NULL",
+			");",
+		)}}})
 	store := w.add(prSpec{repo: "acme/api", number: 418, author: alex, title: "auth: extract token store",
 		head: "auth/token-store", base: "main", decision: "APPROVED", checks: "SUCCESS", created: 2 * d, updated: 5 * h,
 		body: "First of three: moves token persistence behind a `TokenStore` interface so the next PRs can change it safely. No behaviour change.",
@@ -291,7 +303,7 @@ func (w *World) seed() {
 	rate.Asked, rate.AskedTeams = []User{priya, devon}, []string{"platform"}
 	w.reviewBy(store, devon, "APPROVED", 5*h, "")
 	rotate := w.add(prSpec{repo: "acme/api", number: 419, author: alex, title: "auth: rotate refresh tokens on use",
-		head: "auth/rotate", base: "auth/token-store", decision: "REVIEW_REQUIRED", checks: "SUCCESS", created: 2 * d, updated: 3 * h,
+		head: "auth/rotate", base: "auth/token-store", decision: "REVIEW_REQUIRED", checks: "FAILURE", created: 2 * d, updated: 3 * h,
 		body: "Second of three: every refresh issues a new token and invalidates the old one. Reusing an old token revokes the whole family.",
 		files: []File{{Path: "internal/auth/refresh.go", Patch: hunk(40, 40, "func (s *Service) Refresh(ctx context.Context, id string) (Pair, error) {",
 			" \ttok, err := s.store.Find(ctx, id)",
@@ -310,7 +322,7 @@ func (w *World) seed() {
 			" }",
 		)}}})
 	w.reviewBy(rotate, devon, "COMMENTED", 3*h, "Logic looks right. Holding approval until #418 merges.")
-	w.add(prSpec{repo: "acme/api", number: 420, author: alex, title: "auth: revoke sessions on password change",
+	revoke := w.add(prSpec{repo: "acme/api", number: 420, author: alex, title: "auth: revoke sessions on password change",
 		head: "auth/revoke", base: "auth/rotate", draft: true, decision: "REVIEW_REQUIRED", checks: "PENDING", created: 1 * d, updated: 40 * m,
 		body: "Third of three. WIP: still needs the email notification.",
 		files: []File{{Path: "internal/auth/password.go", Patch: hunk(72, 72, "func (s *Service) ChangePassword(ctx context.Context, u User, pw string) error {",
@@ -323,6 +335,8 @@ func (w *World) seed() {
 			" \treturn nil",
 			" }",
 		)}}})
+
+	w.Stack(table, store, rotate, revoke)
 
 	// ---- yours: approved, and failing ----
 	dark := w.add(prSpec{repo: "acme/web", number: 233, author: alex, title: "Dark mode for the settings page",
