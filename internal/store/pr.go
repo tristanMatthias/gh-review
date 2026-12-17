@@ -11,6 +11,7 @@ import (
 	"github.com/tristanmatthias/gh-review/internal/conflicts"
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/stack"
+	"github.com/tristanmatthias/gh-review/internal/ui"
 )
 
 // How much is kept of what there's one of for each pull request, job or
@@ -140,6 +141,24 @@ func (s *Store) shareStack(st stack.Stack) {
 		if q := s.PR(m).Stack; !q.Has && !q.busy {
 			q.set(st)
 		}
+	}
+}
+
+// MakeStack makes a chain of branches a GitHub stack, and says how it went
+// with a stack.MadeMsg. Once it's one, each of it asks GitHub for its stack
+// again.
+func (s *Store) MakeStack(st stack.Stack) tea.Cmd {
+	return func() tea.Msg {
+		err := s.GH.MakeStack(st.Repo, st.Numbers())
+		return doMsg{func() tea.Cmd {
+			cmds := []tea.Cmd{ui.Emit(stack.MadeMsg{Key: st.Key, Err: err})}
+			for _, p := range st.Members {
+				if err == nil {
+					cmds = append(cmds, s.PR(p).Stack.Invalidate())
+				}
+			}
+			return tea.Batch(cmds...)
+		}}
 	}
 }
 

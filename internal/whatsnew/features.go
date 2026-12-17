@@ -13,6 +13,21 @@ import (
 // started, all of it, the oldest first, as a tour.
 var Features = []Feature{
 	{
+		ID: "make-stacks", In: "v0.14.0", PR: 61, At: "pullrequest", Icon: "🧩",
+		Title: "Make it a GitHub stack",
+		Text:  "Open a pull request in a chain of branches GitHub doesn't know is a stack, and gh-review offers to make it one, so everyone sees the stack on github.com. `ctrl+s` makes it, `esc` doesn't, and `n` never asks about those again. `ctrl+s` in the stack (`a`) makes one any time.",
+		Clip: Clip{Show: Screen, Height: 21, Trim: Trim{Top: 1, Bottom: 2},
+			Before: []Step{
+				{World: func(w *sim.World) { w.Stacks = nil }}, // alex's auth pull requests, only chained
+				{Key: ui.K.App.GoTo}, {Type: "acme/api#419"},
+			},
+			Steps: []Step{
+				{Key: ui.K.Nav.Enter, Say: "a chain of branches GitHub doesn't know is a stack", Hold: 3200 * time.Millisecond},
+				{Key: ui.K.Stack.Make, Say: "make it one", Busy: 900 * time.Millisecond, Hold: look},
+				{Key: ui.K.Stack.Show, Say: "a GitHub stack, for everyone", Hold: last},
+			}},
+	},
+	{
 		ID: "stacks", In: "v0.14.0", PR: 59, At: "pullrequest", Icon: "🧱",
 		Title: "Move through a stack",
 		Text:  "`a` shows the whole stack a pull request is in, from the pull request or a list: each one's state, CI and review, merged ones too. `enter` or `1`-`9` opens one, and on a pull request `ctrl+j` and `ctrl+k` go to the one below or above, on the same tab.",

@@ -60,6 +60,10 @@ var keys = append(ui.ListKeys(func(m *Modal) *ui.List { return &m.list }, "pull 
 		}
 		return nil
 	}},
+	{Key: ui.K.Stack.Make, Help: "make it a GitHub stack", When: func(m *Modal) bool { return m.stack.Chain() }, Do: func(m *Modal) tea.Cmd {
+		m.done = true
+		return ui.Emit(AskMsg{From: m.From, Stack: m.stack})
+	}},
 	{Key: ui.K.Stack.Close, Help: "close", Do: func(m *Modal) tea.Cmd { m.done = true; return nil }},
 }...)
 
@@ -146,7 +150,11 @@ func (m *Modal) View() string {
 		})
 		trunk := ui.L(ui.Gap(4), ui.S("└ ", ui.FgS(ui.Border)), ui.S(m.stack.Base, ui.FgS(ui.Teal)))
 		box.Body = []string{body, trunk.Render(inner, nil)}
-		box.Keys = []ui.Hint{{Key: "j/k", Label: "move"}, {Key: ui.K.Nav.Enter.Label(), Label: "open"}, {Key: "1-" + fmt.Sprint(min(9, len(m.stack.Members))), Label: "jump"}, {Key: "esc", Label: "close"}}
+		box.Keys = []ui.Hint{{Key: "j/k", Label: "move"}, {Key: ui.K.Nav.Enter.Label(), Label: "open"}, {Key: "1-" + fmt.Sprint(min(9, len(m.stack.Members))), Label: "jump"}}
+		if m.stack.Chain() {
+			box.Keys = append(box.Keys, ui.Hint{Key: ui.K.Stack.Make.Label(), Label: "make it a GitHub stack"})
+		}
+		box.Keys = append(box.Keys, ui.Hint{Key: "esc", Label: "close"})
 	}
 	return box.Render(m.w)
 }

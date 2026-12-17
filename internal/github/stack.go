@@ -84,6 +84,7 @@ func (c *Client) Stack(id string) (Stack, error) {
 type Family struct {
 	Native Stack
 	Open   []PullRequest // the 100 updated last
+	Stacks bool          // GitHub has stacks here: a chain could be made one
 }
 
 // openFields is a pull request's repository's open pull requests.
@@ -122,13 +123,51 @@ func (c *Client) Family(id string) (Family, error) {
 	var q familyQuery
 	if err := c.gql.Query("Family", &q, vars); err == nil {
 		p := q.Node.PullRequest
-		return Family{Native: p.stackFields.toDomain(), Open: p.openFields.toDomain()}, nil
+		return Family{Native: p.stackFields.toDomain(), Open: p.openFields.toDomain(), Stacks: true}, nil
 	}
 	var r chainQuery
 	if err := c.gql.Query("Chain", &r, vars); err != nil {
 		return Family{}, err
 	}
 	return Family{Open: r.Node.PullRequest.toDomain()}, nil
+}
+
+// MakeStack makes the pull requests numbered in repo a GitHub stack, from
+// the bottom: each one's base must be the head of the one before. If the
+// bottom ones are a stack already, the rest go on top of it.
+func (c *Client) MakeStack(repo string, numbers []int) error {
+	if len(numbers) < 2 {
+		return errors.New("a stack needs two pull requests or more")
+	}
+	path := "repos/" + repo + "/stacks"
+	var have []struct {
+		Number       int
+		Open         bool
+		PullRequests []struct{ Number int } `json:"pull_requests"`
+	}
+	if err := c.rest.Get(fmt.Sprintf("%s?pull_request=%d", path, numbers[0]), &have); err != nil {
+		return err
+	}
+	add := numbers
+	for _, s := range have {
+		if n := len(s.PullRequests); s.Open && n > 0 {
+			if i := slices.Index(numbers, s.PullRequests[n-1].Number); i >= 0 {
+				add, path = numbers[i+1:], fmt.Sprintf("%s/%d/add", path, s.Number)
+			}
+		}
+	}
+	if len(add) == 0 {
+		return nil // it's a stack already
+	}
+	b, err := json.Marshal(map[string][]int{"pull_requests": add})
+	if err != nil {
+		return err
+	}
+	if err := c.rest.Post(path, bytes.NewReader(b), nil); err != nil {
+		return err
+	}
+	c.wrote.Add(1)
+	return nil
 }
 
 // How often, and how many times, to ask how a merge is going.
