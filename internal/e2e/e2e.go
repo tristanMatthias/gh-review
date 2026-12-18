@@ -40,8 +40,18 @@ type Session struct {
 }
 
 // Start launches gh-review on a fresh simulated world. stateDir isolates
-// read markers; it should be empty and private to this session.
+// read markers; it should be empty and private to this session. It knows
+// it's a pretend project, as the demo does (see app.Model.Sandbox).
 func Start(t uitest.TB, stateDir string) *Session {
+	t.Helper()
+	s := StartAsYours(t, stateDir)
+	s.App.Sandbox()
+	return s
+}
+
+// StartAsYours is Start, with gh-review thinking it's on your own pull
+// requests.
+func StartAsYours(t uitest.TB, stateDir string) *Session {
 	t.Helper()
 	_ = os.Setenv("GH_REVIEW_STATE_DIR", stateDir)
 	_ = os.Setenv("GH_REVIEW_NO_UPDATE_CHECK", "1")

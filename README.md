@@ -43,7 +43,9 @@ check off.
 every screen and feature, with screenshots and animations. Try it without touching real
 pull requests: `gh review --demo` runs against a simulated GitHub project.
 
-Press `?` on any screen to see its keys.
+Press `?` on any screen to see its keys. New to it? `gh review tutorial`, or
+`ctrl+t` from anywhere, teaches it in eight short stories, pressing the real
+keys on a pretend project.
 
 ![Updates](internal/updates/screenshots/updates.svg)
 

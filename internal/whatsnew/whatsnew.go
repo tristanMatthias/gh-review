@@ -151,10 +151,8 @@ func New(r Recorder, rs Lister) *News {
 			n.features = append(n.features, f)
 		}
 	}
-	if newcomer.Get(false) { // a tour, from what's been here longest
-		n.perVisit = 1
-		n.features = slices.Clone(Features)
-		slices.Reverse(n.features)
+	if newcomer.Get(false) { // it's all new: the tutorial teaches it (see Newcomer)
+		n.features = nil
 	}
 	if n.version == "" || n.was != "" && !update.Newer(n.version, n.was) {
 		n.launched = true
@@ -170,6 +168,10 @@ func New(r Recorder, rs Lister) *News {
 func Rehearse(r Recorder, rs Lister) *News {
 	return &News{features: In(update.Version()), record: r, releases: rs, version: update.Version(), perVisit: len(Features), seen: map[string]time.Time{}, forget: true}
 }
+
+// Newcomer is whether gh-review is new to whoever's running it: they're
+// offered the tutorial, not told of features one by one.
+func (n *News) Newcomer() bool { return n != nil && newcomer.Get(false) }
 
 // Hush has nothing come up by itself: the releases still open when asked for.
 func (n *News) Hush() { n.quiet = true }

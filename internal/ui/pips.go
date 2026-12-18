@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image/color"
 	"math"
 	"runtime"
 	"time"
@@ -99,6 +100,15 @@ func (p Pips) Line() Line {
 		}
 	}
 	return l
+}
+
+// Pulse is a colour that swells from a to b and back every period, for
+// something that wants pressing. It keeps the screen animating.
+func Pulse(a, b color.Color, period time.Duration) color.Color {
+	KeepAnimating()
+	p := palette.Load()
+	t := (1 - math.Cos(2*math.Pi*phase(Now(), period))) / 2 // eased: it lingers at each end
+	return mixable(a, p.bg, p).BlendLab(mixable(b, p.bg, p), t).Clamped()
 }
 
 // phase is how far through a cycle now is, 0–1.

@@ -88,15 +88,16 @@ func TestWhatsNewIsShownOnce(t *testing.T) {
 	visit("P", "enter").Lacks("✦ New") // nor the rest, so soon
 }
 
-// Someone new to it all hears of one thing at a time, and nothing of an
-// update they didn't make.
+// Someone new to it all isn't told of features one by one: the tutorial
+// teaches them (see tutorial.First).
 func TestWhatsNewToANewcomer(t *testing.T) {
 	s := Start(t, t.TempDir())
-	s.App.WhatsNew(whatsnew.New(clips, whatsnew.DemoReleases))
-	s.Press("j") // the oldest there is, where it is
-	s.Contains("✦ New feature in v0.8.0", "Start with what needs you")
-	s.Lacks("1 of")
-	s.Press("esc", "P", "enter") // and no more today
+	n := whatsnew.New(clips, whatsnew.DemoReleases)
+	s.App.WhatsNew(n)
+	if !n.Newcomer() {
+		t.Fatal("not new")
+	}
+	s.Press("j", "P", "enter")
 	s.Lacks("✦ New")
 }
 
