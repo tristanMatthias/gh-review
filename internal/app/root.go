@@ -6,6 +6,7 @@ import (
 
 	"github.com/tristanmatthias/gh-review/internal/feedback"
 	"github.com/tristanmatthias/gh-review/internal/stack"
+	"github.com/tristanmatthias/gh-review/internal/tutorial"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/update"
 )
@@ -33,29 +34,7 @@ func (r Root) Box() *feedback.Box { return r.box }
 func (r Root) Depth() int { return len(r.stack) }
 
 // Overlay names the modal open over the screen, if any.
-func (r Root) Overlay() string {
-	switch {
-	case r.box.Open():
-		return "feedback"
-	case r.composer.Open:
-		return "composer"
-	case r.ask != nil:
-		return "ask"
-	case r.desc != nil:
-		return "description"
-	case r.stacked != nil:
-		return "stack"
-	case r.offer != nil:
-		return "stack-offer"
-	case r.update.open:
-		return "update"
-	case r.help.Open:
-		return "help"
-	case r.news.Open():
-		return "news"
-	}
-	return ""
-}
+func (r Root) Overlay() string { return r.overlay() }
 
 // Layer is the part of the last frame with an ID: "composer", "pr-header".
 func (r Root) Layer(id string) *lipgloss.Layer { return r.comp.GetLayer(id) }
@@ -85,6 +64,9 @@ func (r Root) Shots() []ui.Shot {
 		{Name: "stack-offer", Title: "Make it a GitHub stack", Icon: "🧩", KeyLabel: ui.K.Stack.Make.Label(), Pkg: "stack", Ready: r.onStacked, Msg: stack.AskMsg{},
 			Featured: "Stacked your branches without telling GitHub? Make them a stack everyone sees, in a key.",
 			Doc:      "When a pull request you open is in a chain of branches GitHub doesn't know is a [stack](https://docs.github.com/pull-requests/get-started/about-stacked-prs), gh-review offers to make it one, once you have it open: on github.com, people otherwise see those pull requests one by one. It comes up once a run, and only for chains you wrote all of. `ctrl+s` makes the stack, `esc` leaves it for now, and `n` never asks about those pull requests again, unless the chain grows. `ctrl+s` in the stack (`a`) asks any time, for anyone's chain. If the bottom of the chain is a stack already, the rest go on top of it."},
+		{Name: "tutorial", Title: "Learn gh-review", Icon: "🎓", KeyLabel: ui.K.App.Tour.Label(), Pkg: "tutorial", Keys: ui.K.App.Tour.Press(),
+			Featured: "Learn gh-review in eight short stories, pressing the real keys, on a pretend project.",
+			Doc:      "Opens the tutorial: eight short stories, one for each thing gh-review is for, with a card for each step saying what to press. The screen dims around what the step is about, and the card moves on once you've done it. Stories you've finished turn green. It runs on a pretend project, so nothing goes to GitHub: from your own pull requests, `ctrl+t` goes to it, and `q` brings you back. `gh review tutorial` starts it from the shell."},
 		{Name: "open-link", Title: "Open a link", Icon: "🎫", KeyLabel: ui.K.App.GoTo.Label(), Pkg: "app", Keys: ui.K.App.GoTo.Press(), Type: "acme/api#412",
 			Featured: "Paste any link, anywhere: a pull request, a comment, a line of code or of a failing log. It opens right there.",
 			Doc:      "Opens what a link goes to, at the exact spot: a pull request, a comment, thread or review, a file or line of the diff, or a workflow run, job, step or line of its log. Whatever `y` copies, this opens, and so do links copied from GitHub. You don't need the key: paste the link on any screen. `O` gives you a field to type in. It finds the link in the middle of a pasted message, and also takes Graphite's links and `owner/repo#12`. `gh review <link>` starts there."},
@@ -127,3 +109,6 @@ var demoRelease = update.Release{Tag: "v1.4.0", Notes: `### 🚀 Features
 
 - **reviews:** Stacks with a merged base no longer disappear
 - Keep the scroll position when a refresh lands`}
+
+// Tour is the tutorial, if it's running.
+func (r Root) Tour() *tutorial.Tour { return r.tour }

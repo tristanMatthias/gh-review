@@ -13,6 +13,19 @@ import (
 // started, all of it, the oldest first, as a tour.
 var Features = []Feature{
 	{
+		ID: "tutorial", In: "v0.14.0", PR: 62, At: "updates", Icon: "🎓",
+		Title: "Learn it, a few keys at a time",
+		Text:  "`ctrl+t` opens eight short stories, one for each thing gh-review is for. A card says what to press, the screen dims around what it's about, and it moves on once you've done it, for real, on a pretend project: nothing goes to GitHub. Stories you finish turn green.",
+		Clip: Clip{Show: Screen, Height: 21, Trim: Trim{Top: 1, Bottom: 2},
+			Before: []Step{{Key: ui.K.App.Tour}, {Key: ui.K.Nav.Enter}},
+			Steps: []Step{
+				{Say: "a card says what to press", Hold: look},
+				{Key: ui.K.App.Help, Say: "you press it, for real", Hold: look},
+				{Key: ui.K.Nav.Cancel, Say: "and it moves on", Hold: look},
+				{Key: ui.K.App.Reviews, Say: "a step at a time", Hold: last},
+			}},
+	},
+	{
 		ID: "make-stacks", In: "v0.14.0", PR: 61, At: "pullrequest", Icon: "🧩",
 		Title: "Make it a GitHub stack",
 		Text:  "Open a pull request in a chain of branches GitHub doesn't know is a stack, and gh-review offers to make it one, so everyone sees the stack on github.com. `ctrl+s` makes it, `esc` doesn't, and `n` never asks about those again. `ctrl+s` in the stack (`a`) makes one any time.",

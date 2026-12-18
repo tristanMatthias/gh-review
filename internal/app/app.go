@@ -15,6 +15,7 @@ import (
 	gh "github.com/tristanmatthias/gh-review/internal/github"
 	"github.com/tristanmatthias/gh-review/internal/stack"
 	"github.com/tristanmatthias/gh-review/internal/store"
+	"github.com/tristanmatthias/gh-review/internal/tutorial"
 	"github.com/tristanmatthias/gh-review/internal/ui"
 	"github.com/tristanmatthias/gh-review/internal/ui/backdrop"
 	"github.com/tristanmatthias/gh-review/internal/update"
@@ -57,6 +58,11 @@ type Model struct {
 	ask      *ui.Asker       // a field to fill in, in front of everything
 	desc     *description    // the description being read, in front of everything
 	stacked  *stack.Modal    // a pull request's stack, in front of everything
+	tour     *tutorial.Tour  // the tutorial, on a pretend project; nil for none
+	sandbox  bool            // it's a pretend project: the tutorial can run here
+	tourOnly bool            // gh-review was started for the tutorial: leaving it quits
+	wantTour bool            // quit to take the tutorial
+	bare     bool            // drawing without the tutorial, for it to look at
 	offer    *stack.Offer    // to make a chain of branches a GitHub stack
 	offered  map[string]bool // the stacks offered this run, by key
 	box      *feedback.Box   // ! from anywhere
@@ -181,6 +187,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	_, cmd := m.handle(msg)
 	cmd = tea.Batch(cmd, m.store.Sync())
 	m.offerStack()
+	m.checkTour()
 	cmd = tea.Batch(cmd, m.news.Check(m.calm(), ui.Route(m.top()), m.shows, m.w))
 	if m.w > 0 && m.body != m.bodyH() { // zen mode came or went
 		m.resize()
@@ -256,6 +263,8 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	case foundMsg:
 		return m, m.found(msg)
+	case tutorial.LeaveMsg:
+		return m, m.leaveTour()
 	case stack.OpenMsg:
 		return m, m.openInStack(msg.PR)
 	case stack.AskMsg:
@@ -295,6 +304,9 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if ui.K.App.ForceQuit.Matches(msg) {
 			m.box.Keep()
 			return m, tea.Quit
+		}
+		if cmd, taken := m.tourKey(msg); taken {
+			return m, cmd
 		}
 		if m.news.Open() {
 			return m, m.news.Update(msg, m.w)
@@ -448,7 +460,7 @@ var onPR = []struct {
 
 // modal is whether something in front of the screen has the keys.
 func (m *Model) modal() bool {
-	return m.composer.Open || m.box.Open() || m.confirm != nil || m.pick != nil || m.ask != nil || m.desc != nil || m.stacked != nil || m.offer != nil || m.update.open || m.help.Open || m.news.Open()
+	return m.composer.Open || m.box.Open() || m.confirm != nil || m.pick != nil || m.ask != nil || m.desc != nil || m.stacked != nil || m.offer != nil || m.update.open || m.help.Open || m.news.Open() || m.tour.Menu()
 }
 
 // handsOff is how long since a key before something may come up by itself.
@@ -456,7 +468,7 @@ const handsOff = 700 * time.Millisecond
 
 // calm is whether nothing would be interrupted.
 func (m *Model) calm() bool {
-	return m.w > 0 && !m.modal() && !m.composer.Waiting() && !m.box.Busy() && !m.zen() && !m.top().Typing()
+	return m.w > 0 && !m.modal() && !m.composer.Waiting() && !m.box.Busy() && !m.zen() && !m.top().Typing() && m.tour == nil // the tutorial has the floor
 }
 
 // shows is whether you're at a place: a route ("pullrequest", which all its
@@ -620,6 +632,7 @@ func (m *Model) View() tea.View {
 	m.comp = lipgloss.NewCompositor(layers...)
 
 	canvas := lipgloss.NewCanvas(m.w, m.h).Compose(m.comp)
+	m.drawTour(canvas) // first: what it covers isn't a hole for the background
 	backdrop.Cut(canvas)
 	m.frame = canvas.Render()
 	v := tea.NewView(m.frame)
@@ -724,6 +737,7 @@ func (m *Model) helpSections() []ui.HelpSection {
 	global.Items = append(global.Items,
 		ui.HelpItem{Key: ui.K.App.Describe.Label(), Desc: "description"},
 		ui.HelpItem{Key: ui.K.Stack.Show.Label(), Desc: "its stack"},
+		ui.HelpItem{Key: ui.K.App.Tour.Label(), Desc: "learn gh-review"},
 		ui.HelpItem{Key: ui.K.App.GoTo.Label(), Desc: "open a link (or paste it)"},
 		ui.HelpItem{Key: ui.K.App.CopyLink.Label(), Desc: "copy link"},
 		ui.HelpItem{Key: ui.K.App.CopyBranch.Label(), Desc: "copy branch name"},
