@@ -137,3 +137,35 @@ func TestMarks(t *testing.T) {
 		t.Errorf("known: %q", got)
 	}
 }
+
+// A chain is offered as a GitHub stack only where GitHub has stacks, while
+// every one of it is open, and not once it's GitHub's own.
+func TestUnofficial(t *testing.T) {
+	open := []gh.PullRequest{auth, cart, tax}
+	s := Of(cart, gh.Family{Open: open, Stacks: true})
+	if !s.Unofficial() || !slices.Equal(s.Numbers(), []int{1, 2, 3}) {
+		t.Fatalf("a chain where there are stacks: %v %v", s.Unofficial(), s.Numbers())
+	}
+	if Of(cart, gh.Family{Open: open}).Unofficial() {
+		t.Error("offered where there are no stacks")
+	}
+	if !Of(cart, gh.Family{Open: open}).Chain() {
+		t.Error("not a chain where there are no stacks")
+	}
+	if Of(merged, gh.Family{Open: []gh.PullRequest{after}, Stacks: true}).Unofficial() {
+		t.Error("offered with a merged one in it")
+	}
+	native := gh.Family{Native: gh.Stack{Base: "main", Members: open}, Open: open, Stacks: true}
+	if Of(cart, native).Unofficial() || Of(cart, native).Chain() {
+		t.Error("offered GitHub's own stack")
+	}
+	mine := s
+	mine.Members = []gh.PullRequest{{Author: "alex"}, {Author: "alex"}}
+	if !mine.By("alex") || mine.By("priya") || mine.By("") {
+		t.Error("By")
+	}
+	mine.Members[1].Author = "priya"
+	if mine.By("alex") {
+		t.Error("By someone else's")
+	}
+}

@@ -45,6 +45,8 @@ func (r Root) Overlay() string {
 		return "description"
 	case r.stacked != nil:
 		return "stack"
+	case r.offer != nil:
+		return "stack-offer"
 	case r.update.open:
 		return "update"
 	case r.help.Open:
@@ -80,6 +82,9 @@ func (r Root) Shots() []ui.Shot {
 		{Name: "stack", Title: "See its stack", Icon: "🧱", KeyLabel: ui.K.Stack.Show.Label(), Pkg: "stack", Keys: ui.K.Stack.Show.Press(), Ready: r.onStacked,
 			Featured: "See the whole stack a pull request is in, and jump to any of it.",
 			Doc:      "Shows the whole stack of the pull request you're on, or the one selected in Updates, Reviews or the inbox, top to bottom over the trunk. Each row has its state, CI, review, ⚠ conflicts, size and author, with merged and closed ones faded. `j`/`k` and `enter`, or `1`-`9` for the one at that place, open one in place of the pull request on screen; `esc` closes it."},
+		{Name: "stack-offer", Title: "Make it a GitHub stack", Icon: "🧩", KeyLabel: ui.K.Stack.Make.Label(), Pkg: "stack", Ready: r.onStacked, Msg: stack.AskMsg{},
+			Featured: "Stacked your branches without telling GitHub? Make them a stack everyone sees, in a key.",
+			Doc:      "When a pull request you open is in a chain of branches GitHub doesn't know is a [stack](https://docs.github.com/pull-requests/get-started/about-stacked-prs), gh-review offers to make it one, once you have it open: on github.com, people otherwise see those pull requests one by one. It comes up once a run, and only for chains you wrote all of. `ctrl+s` makes the stack, `esc` leaves it for now, and `n` never asks about those pull requests again, unless the chain grows. `ctrl+s` in the stack (`a`) asks any time, for anyone's chain. If the bottom of the chain is a stack already, the rest go on top of it."},
 		{Name: "open-link", Title: "Open a link", Icon: "🎫", KeyLabel: ui.K.App.GoTo.Label(), Pkg: "app", Keys: ui.K.App.GoTo.Press(), Type: "acme/api#412",
 			Featured: "Paste any link, anywhere: a pull request, a comment, a line of code or of a failing log. It opens right there.",
 			Doc:      "Opens what a link goes to, at the exact spot: a pull request, a comment, thread or review, a file or line of the diff, or a workflow run, job, step or line of its log. Whatever `y` copies, this opens, and so do links copied from GitHub. You don't need the key: paste the link on any screen. `O` gives you a field to type in. It finds the link in the middle of a pasted message, and also takes Graphite's links and `owner/repo#12`. `gh review <link>` starts there."},

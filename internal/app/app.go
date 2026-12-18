@@ -52,14 +52,16 @@ type Model struct {
 	page     int
 	stack    []ui.Screen // stack[0] is the current page's screen
 	composer ui.Composer
-	confirm  *ui.ConfirmMsg // a yes/no question in front of everything
-	pick     *ui.Picker     // a list to choose from, in front of everything
-	ask      *ui.Asker      // a field to fill in, in front of everything
-	desc     *description   // the description being read, in front of everything
-	stacked  *stack.Modal   // a pull request's stack, in front of everything
-	box      *feedback.Box  // ! from anywhere
-	start    *gh.Ref        // the pull request to open on
-	restart  bool           // quit to run the version just installed
+	confirm  *ui.ConfirmMsg  // a yes/no question in front of everything
+	pick     *ui.Picker      // a list to choose from, in front of everything
+	ask      *ui.Asker       // a field to fill in, in front of everything
+	desc     *description    // the description being read, in front of everything
+	stacked  *stack.Modal    // a pull request's stack, in front of everything
+	offer    *stack.Offer    // to make a chain of branches a GitHub stack
+	offered  map[string]bool // the stacks offered this run, by key
+	box      *feedback.Box   // ! from anywhere
+	start    *gh.Ref         // the pull request to open on
+	restart  bool            // quit to run the version just installed
 	// shimmering: a frame is on its way for the skeletons on screen
 	shimmering bool
 	help       ui.Help // the ? overlay
@@ -178,6 +180,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	_, cmd := m.handle(msg)
 	cmd = tea.Batch(cmd, m.store.Sync())
+	m.offerStack()
 	cmd = tea.Batch(cmd, m.news.Check(m.calm(), ui.Route(m.top()), m.shows, m.w))
 	if m.w > 0 && m.body != m.bodyH() { // zen mode came or went
 		m.resize()
@@ -255,6 +258,12 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.found(msg)
 	case stack.OpenMsg:
 		return m, m.openInStack(msg.PR)
+	case stack.AskMsg:
+		return m, m.askToStack(msg)
+	case stack.MakeMsg:
+		return m, m.store.MakeStack(msg.Stack)
+	case stack.MadeMsg:
+		return m, m.made(msg)
 	case store.ChangedMsg:
 		m.described() // then on to every screen
 		m.restack()
@@ -327,6 +336,13 @@ func (m *Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmd, done := m.stacked.Update(msg)
 			if done {
 				m.stacked = nil
+			}
+			return m, cmd
+		}
+		if m.offer != nil {
+			cmd, done := m.offer.Update(msg)
+			if done {
+				m.offer = nil
 			}
 			return m, cmd
 		}
@@ -432,7 +448,7 @@ var onPR = []struct {
 
 // modal is whether something in front of the screen has the keys.
 func (m *Model) modal() bool {
-	return m.composer.Open || m.box.Open() || m.confirm != nil || m.pick != nil || m.ask != nil || m.desc != nil || m.stacked != nil || m.update.open || m.help.Open || m.news.Open()
+	return m.composer.Open || m.box.Open() || m.confirm != nil || m.pick != nil || m.ask != nil || m.desc != nil || m.stacked != nil || m.offer != nil || m.update.open || m.help.Open || m.news.Open()
 }
 
 // handsOff is how long since a key before something may come up by itself.
@@ -537,6 +553,9 @@ func (m *Model) resize() {
 	if m.stacked != nil {
 		m.stacked.SetSize(m.w, m.h)
 	}
+	if m.offer != nil {
+		m.offer.SetSize(m.w, m.h)
+	}
 	for _, s := range m.screens() {
 		s.SetSize(m.w, m.body)
 	}
@@ -573,6 +592,9 @@ func (m *Model) View() tea.View {
 	}
 	if m.stacked != nil {
 		layers = append(layers, ui.Center(m.stacked.View(), m.w, m.h, 12, "stack"))
+	}
+	if m.offer != nil {
+		layers = append(layers, ui.Center(m.offer.View(), m.w, m.h, 13, "stack-offer"))
 	}
 	if m.ask != nil {
 		layers = append(layers, ui.Center(m.ask.View(m.w), m.w, m.h, 15, "ask"))

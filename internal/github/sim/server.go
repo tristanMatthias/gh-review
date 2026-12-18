@@ -80,6 +80,10 @@ func (w *World) RoundTrip(r *http.Request) (*http.Response, error) {
 	if m := mergePath.FindStringSubmatch(r.URL.Path); m != nil {
 		return w.mergeAsync(r, m), nil
 	}
+	if m := stacksPath.FindStringSubmatch(r.URL.Path); m != nil {
+		w.count("Stacks " + r.Method)
+		return w.stacks(r, m), nil
+	}
 	if m := ciPath.FindStringSubmatch(r.URL.Path); m != nil {
 		return w.actions(r, m[1], m), nil
 	}

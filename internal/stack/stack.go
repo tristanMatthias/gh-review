@@ -20,6 +20,33 @@ type Stack struct {
 	Base    string // the branch the bottom one targets: the trunk
 	Members []gh.PullRequest
 	Native  bool // it's GitHub's own stack, not only a chain of branches
+	// Stackable is that GitHub has stacks where it is, so a chain could
+	// be made one (see Unofficial).
+	Stackable bool
+}
+
+// Chain is whether it's only a chain of branches, which could be made a
+// GitHub stack: every one is open, as a stack can only be made of those.
+func (s Stack) Chain() bool {
+	return s.In() && !s.Native && !slices.ContainsFunc(s.Members, func(p gh.PullRequest) bool { return p.State != gh.StateOpen })
+}
+
+// Unofficial is whether it's a chain GitHub could make a stack, but
+// hasn't: on github.com, people see its pull requests one by one.
+func (s Stack) Unofficial() bool { return s.Chain() && s.Stackable }
+
+// By is whether login wrote every one of it.
+func (s Stack) By(login string) bool {
+	return login != "" && !slices.ContainsFunc(s.Members, func(p gh.PullRequest) bool { return p.Author != login })
+}
+
+// Numbers are its pull requests' numbers, from the bottom.
+func (s Stack) Numbers() []int {
+	out := make([]int, len(s.Members))
+	for i, p := range s.Members {
+		out[i] = p.Number
+	}
+	return out
 }
 
 // In is whether there's a stack: two or more.
@@ -73,7 +100,9 @@ func Of(pr gh.PullRequest, f gh.Family) Stack {
 	}
 	for _, g := range chains(prs, func(i int) bool { return i == 0 || Live(prs[i]) }) {
 		if g.Stack != nil && g.Stack.Index(pr.ID) >= 0 {
-			return *g.Stack
+			st := *g.Stack
+			st.Stackable = f.Stacks
+			return st
 		}
 	}
 	return Stack{}

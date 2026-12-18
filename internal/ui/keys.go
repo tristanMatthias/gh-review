@@ -71,8 +71,9 @@ var K = struct {
 	PR struct{ Title, Merge, Draft, Submit, Zen, Squash, MergeCommit, Rebase, Approve, RequestChanges, SeeConflicts Key }
 	// Stack is a pull request's stack: Show opens it in front of anything,
 	// from a pull request or one selected in a list; Up and Down open the
-	// one above or below the pull request on screen.
-	Stack struct{ Show, Close, Up, Down Key }
+	// one above or below the pull request on screen. Make makes a chain of
+	// branches a GitHub stack; asked to, Later and Never say no.
+	Stack struct{ Show, Close, Up, Down, Make, Later, Never Key }
 	// Reviews is the dashboard's own.
 	Reviews struct{ FoldStack Key }
 	// Inbox is the list of comments' own.
@@ -141,7 +142,8 @@ var K = struct {
 		Title: key("E"), Merge: key("M"), Draft: key("D"), Submit: key("S"), Zen: key("Z"), Squash: key("ctrl+s"), MergeCommit: key("ctrl+g"), Rebase: key("ctrl+r"),
 		Approve: key("ctrl+y"), RequestChanges: key("ctrl+x"), SeeConflicts: key("ctrl+o"),
 	},
-	Stack:   struct{ Show, Close, Up, Down Key }{Show: key("a"), Close: key("esc", "q", "a"), Up: key("ctrl+k"), Down: key("ctrl+j")},
+	Stack: struct{ Show, Close, Up, Down, Make, Later, Never Key }{Show: key("a"), Close: key("esc", "q", "a"), Up: key("ctrl+k"), Down: key("ctrl+j"),
+		Make: key("ctrl+s"), Later: key("esc"), Never: key("n")},
 	Reviews: struct{ FoldStack Key }{FoldStack: key("space", "l")},
 	Inbox:   struct{ ByTime Key }{ByTime: key("T")},
 	Conversation: struct{ Read, ShowInDiff, Close, NextItem, PrevItem Key }{

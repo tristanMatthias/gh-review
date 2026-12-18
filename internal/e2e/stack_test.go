@@ -164,3 +164,86 @@ func TestStackChain(t *testing.T) {
 	s.Contains("branches · #419 is 2 of 3")
 	s.Lacks("auth: add a refresh token table")
 }
+
+// Opening a pull request in a chain of branches GitHub hasn't made a stack
+// offers to make it one: ctrl+s does, and then it is, for everyone.
+func TestStackOffer(t *testing.T) {
+	start := func(dir string) *Session {
+		s := Start(t, dir)
+		s.World.Stacks = nil // alex's auth chain, as GitHub has it: three pull requests
+		return s
+	}
+	open := func(s *Session, pr string) {
+		s.Press("O")
+		s.Type(pr)
+		s.Press("enter")
+	}
+
+	s := start(t.TempDir())
+	open(s, "acme/api#419")
+	if s.App.Overlay() != "stack-offer" {
+		t.Fatalf("overlay %q", s.App.Overlay())
+	}
+	s.Contains("Make it a GitHub stack?", "#418, #419 and #420 are a chain of branches", "auth: revoke sessions", "└ main", "^s make it a stack")
+	s.Press("ctrl+s")
+	s.Contains("✓ #418, #419 and #420 are a GitHub stack", "2 of 3 in stack")
+	if s.App.Overlay() != "" || len(s.World.Stacks) != 1 || len(s.World.Stacks[0]) != 3 {
+		t.Fatalf("overlay %q, stacks %v", s.App.Overlay(), s.World.Stacks)
+	}
+	s.Press("a")
+	s.Contains("GitHub stack · #419 is 2 of 3")
+	s.Lacks("make it a GitHub stack")
+
+	// esc: not now, nor again this run
+	s = start(t.TempDir())
+	open(s, "acme/api#419")
+	s.Press("esc")
+	if s.App.Overlay() != "" || s.App.Depth() != 2 {
+		t.Fatalf("esc: overlay %q, depth %d", s.App.Overlay(), s.App.Depth())
+	}
+	s.Press("ctrl+j") // #418, in the same chain
+	s.Contains("1 of 3 in stack")
+	if s.App.Overlay() != "" {
+		t.Fatal("asked again")
+	}
+	s.Press("a", "ctrl+s") // unless you ask
+	if s.App.Overlay() != "stack-offer" {
+		t.Fatalf("from the stack: overlay %q", s.App.Overlay())
+	}
+
+	// n: never, for these
+	dir := t.TempDir()
+	s = start(dir)
+	open(s, "acme/api#419")
+	s.Press("n")
+	s.Contains("you won't be asked about these again")
+	s = start(dir)
+	open(s, "acme/api#420")
+	s.Contains("3 of 3 in stack")
+	if s.App.Overlay() != "" {
+		t.Fatal("asked after never")
+	}
+
+	// GitHub says no: why, and try again
+	s = start(t.TempDir())
+	s.World.Refuse = "Resource not accessible by integration"
+	open(s, "acme/api#419")
+	s.Press("ctrl+s")
+	s.Contains("Resource not accessible by integration", "^s try again")
+	s.World.Refuse = ""
+	s.Press("ctrl+s")
+	s.Contains("are a GitHub stack")
+
+	// not all yours: it's not for you to ask
+	s = start(t.TempDir())
+	for _, p := range s.World.PRs {
+		if p.Repo == "acme/api" && p.Number == 420 {
+			p.Author.Login = "priya"
+		}
+	}
+	open(s, "acme/api#419")
+	s.Contains("2 of 3 in stack")
+	if s.App.Overlay() != "" {
+		t.Fatal("asked about someone else's")
+	}
+}
